@@ -7,6 +7,8 @@
 #include <string.h>
 #include <stdint.h>
 #include "psx_platform.h"
+#include "config.h"
+#include "version.h"
 #include "../psx/psx_mem.h"
 #include "../gpu/gpu.h"
 #include "../gpu/gfx_platform.h"
@@ -160,6 +162,12 @@ int main(int argc, char **argv)
         if (sl) snprintf(installed, sizeof installed, "%.*sDigimonWorld.dat", (int)(sl - a0 + 1), a0);
         else snprintf(installed, sizeof installed, "DigimonWorld.dat");
     }
+    {   /* DigimonWorld.ini na pasta do executavel; as opcoes da linha de comando vem depois */
+        char ini[1024];
+        snprintf(ini, sizeof ini, "%.*sDigimonWorld.ini", (int)(strlen(installed) - strlen("DigimonWorld.dat")), installed);
+        dw_config_load(ini);
+        { extern int dw_audio_off, dw_cd_enable_movies; dw_audio_off = !dw_cfg.som; dw_cd_enable_movies = dw_cfg.videos; }
+    }
     setvbuf(stdout, NULL, _IONBF, 0);   /* o log sai mesmo se o programa cair */
     windowed = 1;
     if (dw_psx_ram_init()) return 1;
@@ -222,7 +230,10 @@ int main(int argc, char **argv)
     windowed = 0;
     if (frame_limit < 0) frame_limit = 600;
 #else
-    if (windowed && dw_present_init("Digimon World (port nativo)", 3)) return 1;
+    {
+        extern DwConfig dw_cfg;
+        if (windowed && dw_present_init("Digimon World (port nativo) v" DW_VERSAO, dw_cfg.escala)) return 1;
+    }
 #endif
     dw_vsync_hook = on_vsync;
     printf("[port] iniciando o jogo\n");

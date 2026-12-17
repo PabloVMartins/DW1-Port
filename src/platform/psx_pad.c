@@ -14,7 +14,56 @@ enum { P_L2 = 1 << 0, P_R2 = 1 << 1, P_L1 = 1 << 2, P_R1 = 1 << 3, P_TRI = 1 << 
 uint32_t dw_pad_script;   /* entrada automatica (testes): ORed ao estado */
 
 #ifdef DW_HAVE_SDL3
+#include <string.h>
+#include "config.h"
 static SDL_Gamepad *pad;
+/* mapeamento vindo do DigimonWorld.ini, na ordem de dw_cfg_button_names */
+static const uint32_t bit_of[DW_NBUTTONS] = { P_UP, P_DOWN, P_LEFT, P_RIGHT, P_CRO, P_CIR, P_SQU, P_TRI,
+                                              P_L1, P_R1, P_L2, P_R2, P_STA, P_SEL };
+#define MAXK 4
+static SDL_Scancode keys[DW_NBUTTONS][MAXK];
+static int padb[DW_NBUTTONS][MAXK];   /* >= 0: botao; -1 - eixo: gatilho; -100: nada */
+static int mapped;
+
+static int pad_name(const char *n)
+{
+    static const struct { const char *n; int v; } t[] = {
+        {"sul", SDL_GAMEPAD_BUTTON_SOUTH}, {"leste", SDL_GAMEPAD_BUTTON_EAST}, {"oeste", SDL_GAMEPAD_BUTTON_WEST},
+        {"norte", SDL_GAMEPAD_BUTTON_NORTH}, {"lb", SDL_GAMEPAD_BUTTON_LEFT_SHOULDER}, {"rb", SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER},
+        {"l3", SDL_GAMEPAD_BUTTON_LEFT_STICK}, {"r3", SDL_GAMEPAD_BUTTON_RIGHT_STICK}, {"start", SDL_GAMEPAD_BUTTON_START},
+        {"select", SDL_GAMEPAD_BUTTON_BACK}, {"back", SDL_GAMEPAD_BUTTON_BACK}, {"dpup", SDL_GAMEPAD_BUTTON_DPAD_UP},
+        {"dpdown", SDL_GAMEPAD_BUTTON_DPAD_DOWN}, {"dpleft", SDL_GAMEPAD_BUTTON_DPAD_LEFT}, {"dpright", SDL_GAMEPAD_BUTTON_DPAD_RIGHT},
+        {"lt", -1 - SDL_GAMEPAD_AXIS_LEFT_TRIGGER}, {"rt", -1 - SDL_GAMEPAD_AXIS_RIGHT_TRIGGER} };
+    size_t i;
+    for (i = 0; i < sizeof t / sizeof t[0]; i++) if (!SDL_strcasecmp(n, t[i].n)) return t[i].v;
+    return -100;
+}
+
+static void build_map(void)
+{
+    int i, j;
+    mapped = 1;
+    for (i = 0; i < DW_NBUTTONS; i++) {
+        char tmp[96], *tok, *save = NULL;
+        for (j = 0; j < MAXK; j++) { keys[i][j] = SDL_SCANCODE_UNKNOWN; padb[i][j] = -100; }
+        snprintf(tmp, sizeof tmp, "%s", dw_cfg.teclas[i]);
+        for (j = 0, tok = SDL_strtok_r(tmp, ",", &save); tok && j < MAXK; tok = SDL_strtok_r(NULL, ",", &save)) {
+            while (*tok == ' ') tok++;
+            { size_t l = strlen(tok); while (l && tok[l - 1] == ' ') tok[--l] = 0; }
+            keys[i][j] = SDL_GetScancodeFromName(tok);
+            if (keys[i][j] == SDL_SCANCODE_UNKNOWN) fprintf(stderr, "[port] tecla desconhecida no DigimonWorld.ini: %s\n", tok);
+            else j++;
+        }
+        snprintf(tmp, sizeof tmp, "%s", dw_cfg.controle[i]);
+        for (j = 0, tok = SDL_strtok_r(tmp, ",", &save); tok && j < MAXK; tok = SDL_strtok_r(NULL, ",", &save)) {
+            while (*tok == ' ') tok++;
+            { size_t l = strlen(tok); while (l && tok[l - 1] == ' ') tok[--l] = 0; }
+            padb[i][j] = pad_name(tok);
+            if (padb[i][j] == -100) fprintf(stderr, "[port] botao desconhecido no DigimonWorld.ini: %s\n", tok);
+            else j++;
+        }
+    }
+}
 #endif
 
 uint32_t dw_pad_state(void)
@@ -24,20 +73,13 @@ uint32_t dw_pad_state(void)
     const bool *k;
     if (!SDL_WasInit(SDL_INIT_VIDEO)) return b;
     k = SDL_GetKeyboardState(NULL);
-    if (k[SDL_SCANCODE_UP]) b |= P_UP;
-    if (k[SDL_SCANCODE_DOWN]) b |= P_DOWN;
-    if (k[SDL_SCANCODE_LEFT]) b |= P_LEFT;
-    if (k[SDL_SCANCODE_RIGHT]) b |= P_RIGHT;
-    if (k[SDL_SCANCODE_Z] || k[SDL_SCANCODE_K]) b |= P_CRO;
-    if (k[SDL_SCANCODE_X] || k[SDL_SCANCODE_L]) b |= P_CIR;
-    if (k[SDL_SCANCODE_A] || k[SDL_SCANCODE_J]) b |= P_SQU;
-    if (k[SDL_SCANCODE_S] || k[SDL_SCANCODE_I]) b |= P_TRI;
-    if (k[SDL_SCANCODE_Q]) b |= P_L1;
-    if (k[SDL_SCANCODE_W]) b |= P_R1;
-    if (k[SDL_SCANCODE_E]) b |= P_L2;
-    if (k[SDL_SCANCODE_R]) b |= P_R2;
-    if (k[SDL_SCANCODE_RETURN]) b |= P_STA;
-    if (k[SDL_SCANCODE_BACKSPACE] || k[SDL_SCANCODE_RSHIFT]) b |= P_SEL;
+    if (!mapped) build_map();
+    {
+        int i, j;
+        for (i = 0; i < DW_NBUTTONS; i++)
+            for (j = 0; j < MAXK; j++)
+                if (keys[i][j] != SDL_SCANCODE_UNKNOWN && k[keys[i][j]]) b |= bit_of[i];
+    }
     if (pad && !SDL_GamepadConnected(pad)) {           /* desconectado */
         fprintf(stderr, "[port] controle desconectado\n");
         SDL_CloseGamepad(pad); pad = NULL;
@@ -64,20 +106,14 @@ uint32_t dw_pad_state(void)
         }
     }
     if (pad) {
-        if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_UP)) b |= P_UP;
-        if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_DOWN)) b |= P_DOWN;
-        if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_LEFT)) b |= P_LEFT;
-        if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) b |= P_RIGHT;
-        if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_SOUTH)) b |= P_CRO;
-        if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_EAST)) b |= P_CIR;
-        if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_WEST)) b |= P_SQU;
-        if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_NORTH)) b |= P_TRI;
-        if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)) b |= P_L1;
-        if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) b |= P_R1;
-        if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 16000) b |= P_L2;
-        if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 16000) b |= P_R2;
-        if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_START)) b |= P_STA;
-        if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_BACK)) b |= P_SEL;
+        int i, j;
+        for (i = 0; i < DW_NBUTTONS; i++)
+            for (j = 0; j < MAXK; j++) {
+                int v = padb[i][j];
+                if (v == -100) continue;
+                if (v >= 0 ? SDL_GetGamepadButton(pad, (SDL_GamepadButton)v)
+                           : SDL_GetGamepadAxis(pad, (SDL_GamepadAxis)(-1 - v)) > 16000) b |= bit_of[i];
+            }
         {
             int x = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX), y = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY);
             if (x < -16000) b |= P_LEFT;

@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "psx_platform.h"
+#include "config.h"
 #include "../psx/mips.h"
 #include "../spu/spu.h"
 
@@ -214,6 +215,10 @@ static void emit(int16_t *pcm, int frames)
 {
     extern void dw_xa_mix(int16_t *pcm, int frames);
     dw_xa_mix(pcm, frames);
+    if (dw_cfg.volume < 100) {          /* volume geral do DigimonWorld.ini */
+        int i;
+        for (i = 0; i < frames * 2; i++) pcm[i] = (int16_t)(pcm[i] * dw_cfg.volume / 100);
+    }
     if (dw_audio_sink) dw_audio_sink(pcm, frames);
     if (wav) { fwrite(pcm, 4, (size_t)frames, wav); wav_bytes += (uint32_t)frames * 4; }
 }

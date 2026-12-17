@@ -1,0 +1,18 @@
+#ifndef DW_CONFIG_H
+#define DW_CONFIG_H
+/* Configuracoes do usuario (DigimonWorld.ini). Ordem dos botoes: cima, baixo, esquerda,
+   direita, x, circulo, quadrado, triangulo, l1, r1, l2, r2, start, select. */
+#define DW_NBUTTONS 14
+
+typedef struct {
+    int escala, tela_cheia, suavizar, proporcao;
+    int volume, volume_videos, som, videos;
+    char teclas[DW_NBUTTONS][96];
+    char controle[DW_NBUTTONS][96];
+} DwConfig;
+
+extern DwConfig dw_cfg;
+extern const char *const dw_cfg_button_names[DW_NBUTTONS];
+void dw_config_load(const char *path);
+
+#endif

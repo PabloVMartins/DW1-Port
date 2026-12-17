@@ -12,6 +12,7 @@
 #include <math.h>
 #include <sys/types.h>
 #include "psx_platform.h"
+#include "config.h"
 
 extern int dw_cd_read_raw(uint32_t lba, uint8_t *out2352);   /* psx_cd.c */
 extern uint32_t dw_cd_get_lba(void);
@@ -195,7 +196,8 @@ void dw_xa_mix(int16_t *pcm, int frames)
     int i;
     if ((!streaming && xa_w == xa_r) || !xa_ring) return;
     for (i = 0; i < frames && xa_r < xa_w; i++, xa_r++) {
-        int l = pcm[2 * i] + xa_ring[(xa_r % XA_RING) * 2], r = pcm[2 * i + 1] + xa_ring[(xa_r % XA_RING) * 2 + 1];
+        int l = pcm[2 * i] + xa_ring[(xa_r % XA_RING) * 2] * dw_cfg.volume_videos / 100;
+        int r = pcm[2 * i + 1] + xa_ring[(xa_r % XA_RING) * 2 + 1] * dw_cfg.volume_videos / 100;
         pcm[2 * i] = (int16_t)(l > 32767 ? 32767 : l < -32768 ? -32768 : l);
         pcm[2 * i + 1] = (int16_t)(r > 32767 ? 32767 : r < -32768 ? -32768 : r);
     }

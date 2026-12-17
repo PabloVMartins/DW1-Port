@@ -10,7 +10,13 @@ CONTROLES
   jogo aberto.
   Teclado: setas = direcional, Z = X, X = bolinha, A = quadrado, S = triangulo,
            Q/W = L1/R1, E/R = L2/R2, Enter = START, Backspace = SELECT.
-  F12 = salva uma foto da tela (tela_NNN.ppm). Feche pelo X da janela.
+  Alt+Enter = tela cheia. F12 = salva uma foto da tela (tela_NNN.ppm). Feche pelo X da janela.
+
+CONFIGURACOES
+  DigimonWorld.ini, nesta pasta (criado na primeira vez que o jogo abre; abra no Bloco de
+  Notas): tamanho da janela, tela cheia, proporcao (4:3, esticar, inteiro), imagem nitida ou
+  suavizada, volume geral e dos videos, pular videos e as teclas/botoes de cada comando.
+  Apague o arquivo para voltar ao padrao.
 
 MEMORY CARD
   O cartao da porta 1 e o arquivo cartao1.mcd nesta pasta (criado na primeira vez).

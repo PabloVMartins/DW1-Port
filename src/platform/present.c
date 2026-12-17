@@ -4,6 +4,7 @@
 #include <SDL3/SDL.h>
 #include <stdint.h>
 #include <stdio.h>
+#include "config.h"
 
 static SDL_Window *win;
 static SDL_Renderer *ren;
@@ -45,9 +46,11 @@ int dw_present_init(const char *titulo, int escala)
             dw_audio_sink = audio_sink;
         }
     }
-    win = SDL_CreateWindow(titulo, 320 * escala, 240 * escala, SDL_WINDOW_RESIZABLE);
+    win = SDL_CreateWindow(titulo, 320 * escala, 240 * escala,
+                           SDL_WINDOW_RESIZABLE | (dw_cfg.tela_cheia ? SDL_WINDOW_FULLSCREEN : 0));
     ren = win ? SDL_CreateRenderer(win, NULL) : NULL;
     if (!ren) { SDL_Log("janela: %s", SDL_GetError()); return 1; }
+    if (dw_cfg.tela_cheia) SDL_HideCursor();
     next_ns = SDL_GetTicksNS();
     px = SDL_malloc(1024 * 512 * 4);
     return px ? 0 : 1;
@@ -90,6 +93,12 @@ int dw_present_frame(void)
     while (SDL_PollEvent(&e))
         if (e.type == SDL_EVENT_QUIT) running = 0;
         else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_F12 && !e.key.repeat) dw_present_snapshot();
+        else if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && (e.key.mod & SDL_KMOD_ALT) &&
+                 (e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER)) {          /* Alt+Enter: tela cheia */
+            int full = (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) != 0;
+            SDL_SetWindowFullscreen(win, !full);
+            if (full) SDL_ShowCursor(); else SDL_HideCursor();
+        }
         else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_F11 && !e.key.repeat) {
             extern FILE *dw_ot_dump;
             static int n;
@@ -103,14 +112,31 @@ int dw_present_frame(void)
     if (!tex || w != tex_w || h != tex_h) {
         if (tex) SDL_DestroyTexture(tex);
         tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, w, h);
-        if (tex) SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
+        if (tex) SDL_SetTextureScaleMode(tex, dw_cfg.suavizar ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
         tex_w = w; tex_h = h;
-        SDL_SetRenderLogicalPresentation(ren, w, h, SDL_LOGICAL_PRESENTATION_LETTERBOX);
     }
     if (tex) SDL_UpdateTexture(tex, NULL, px, w * 4);
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
     SDL_RenderClear(ren);
-    if (tex) SDL_RenderTexture(ren, tex, NULL, NULL);
+    if (tex) {
+        /* a TV mostra qualquer modo do PS1 (256..640 x 240/480) em 4:3 */
+        int ow = 0, oh = 0;
+        SDL_FRect dst;
+        SDL_GetRenderOutputSize(ren, &ow, &oh);
+        if (dw_cfg.proporcao == 1) { dst.x = 0; dst.y = 0; dst.w = (float)ow; dst.h = (float)oh; }
+        else {
+            float tw = 4.0f, th = 3.0f, k;
+            if (dw_cfg.proporcao == 2) {                 /* inteiro: multiplo exato de 320x240 */
+                int m = ow / 320 < oh / 240 ? ow / 320 : oh / 240;
+                if (m < 1) m = 1;
+                tw = (float)(320 * m); th = (float)(240 * m);
+                k = 1.0f;
+            } else k = (float)ow / tw < (float)oh / th ? (float)ow / tw : (float)oh / th;
+            dst.w = tw * k; dst.h = th * k;
+            dst.x = ((float)ow - dst.w) / 2; dst.y = ((float)oh - dst.h) / 2;
+        }
+        SDL_RenderTexture(ren, tex, NULL, &dst);
+    }
     SDL_RenderPresent(ren);
     return running;
 }

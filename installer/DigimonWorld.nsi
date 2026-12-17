@@ -4,7 +4,7 @@
 !include "LogicLib.nsh"
 
 !define NOME "Digimon World (port nativo)"
-!define VERSAO "0.1 experimental"
+!define VERSAO "0.2 experimental"
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\DigimonWorldPortNativo"
 
 Name "${NOME}"
@@ -128,6 +128,7 @@ Section "Uninstall"
   Delete "$INSTDIR\DigimonWorld.dat"
   Delete "$INSTDIR\DigimonWorld.dat.tmp"
   Delete "$INSTDIR\LEIA-ME.txt"
+  Delete "$INSTDIR\DigimonWorld.ini"
   Delete "$INSTDIR\Jogar gravando para depuracao.bat"
   Delete "$INSTDIR\Desinstalar.exe"
   IfFileExists "$INSTDIR\cartao1.mcd" 0 +3

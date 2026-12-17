@@ -1,0 +1,115 @@
+/* Configuracoes do usuario: DigimonWorld.ini na pasta do executavel.
+   Criado com os valores padrao na primeira vez. Opcoes da linha de comando tem prioridade. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#include "config.h"
+
+DwConfig dw_cfg = {
+    3,   /* escala */
+    0,   /* tela_cheia */
+    0,   /* suavizar */
+    0,   /* proporcao: 0 = 4:3, 1 = esticar, 2 = inteiro */
+    100, /* volume */
+    100, /* volume_videos */
+    1,   /* som */
+    1,   /* videos */
+    {    /* teclas (nomes do SDL) por botao do PS1 */
+        "Up", "Down", "Left", "Right", "Z, K", "X, L", "A, J", "S, I",
+        "Q", "W", "E", "R", "Return", "Backspace, Right Shift"
+    },
+    {    /* controle */
+        "dpup", "dpdown", "dpleft", "dpright", "sul", "leste", "oeste", "norte",
+        "lb", "rb", "lt", "rt", "start", "select"
+    }
+};
+
+const char *const dw_cfg_button_names[DW_NBUTTONS] = {
+    "cima", "baixo", "esquerda", "direita", "x", "circulo", "quadrado", "triangulo",
+    "l1", "r1", "l2", "r2", "start", "select"
+};
+
+static void trim(char *s)
+{
+    char *e;
+    while (isspace((unsigned char)*s)) memmove(s, s + 1, strlen(s));
+    e = s + strlen(s);
+    while (e > s && isspace((unsigned char)e[-1])) *--e = 0;
+}
+
+static void write_default(const char *path)
+{
+    FILE *f = fopen(path, "w");
+    int i;
+    if (!f) return;
+    fprintf(f,
+        "; Configuracoes do Digimon World (port nativo).\n"
+        "; Apague este arquivo para voltar aos valores padrao.\n\n"
+        "[janela]\n"
+        "; tamanho inicial da janela (1 = 320x240, 2 = 640x480, 3 = 960x720...)\n"
+        "escala = %d\n"
+        "; 1 = comecar em tela cheia (Alt+Enter alterna durante o jogo)\n"
+        "tela_cheia = %d\n"
+        "; 0 = pixels nitidos, 1 = imagem suavizada\n"
+        "suavizar = %d\n"
+        "; 4:3 (padrao), esticar (ocupa a janela toda) ou inteiro (so multiplos exatos, sem distorcao)\n"
+        "proporcao = 4:3\n\n"
+        "[som]\n"
+        "; 0 = sem som\n"
+        "som = %d\n"
+        "; volume geral e dos videos, de 0 a 100\n"
+        "volume = %d\n"
+        "volume_videos = %d\n\n"
+        "[videos]\n"
+        "; 0 = pula a abertura e os videos finais\n"
+        "mostrar = %d\n\n"
+        "[teclado]\n"
+        "; nomes das teclas como no SDL (ex.: Up, Return, Space, Left Shift, Keypad 8);\n"
+        "; mais de uma tecla por botao separadas por virgula\n",
+        dw_cfg.escala, dw_cfg.tela_cheia, dw_cfg.suavizar, dw_cfg.som, dw_cfg.volume, dw_cfg.volume_videos, dw_cfg.videos);
+    for (i = 0; i < DW_NBUTTONS; i++) fprintf(f, "%s = %s\n", dw_cfg_button_names[i], dw_cfg.teclas[i]);
+    fprintf(f, "\n[controle]\n"
+               "; botoes do controle: sul, leste, oeste, norte (posicao, como no PlayStation),\n"
+               "; lb, rb, lt, rt, l3, r3, start, select, dpup, dpdown, dpleft, dpright\n");
+    for (i = 0; i < DW_NBUTTONS; i++) fprintf(f, "%s = %s\n", dw_cfg_button_names[i], dw_cfg.controle[i]);
+    fclose(f);
+}
+
+void dw_config_load(const char *path)
+{
+    FILE *f = fopen(path, "r");
+    char line[512], sec[32] = "";
+    if (!f) { write_default(path); return; }
+    while (fgets(line, sizeof line, f)) {
+        char *eq, *k, *v;
+        int i, n;
+        trim(line);
+        if (!line[0] || line[0] == ';' || line[0] == '#') continue;
+        if (line[0] == '[') { snprintf(sec, sizeof sec, "%.*s", (int)strcspn(line + 1, "]"), line + 1); continue; }
+        if (!(eq = strchr(line, '='))) continue;
+        *eq = 0; k = line; v = eq + 1;
+        trim(k); trim(v);
+        for (i = 0; k[i]; i++) k[i] = (char)tolower((unsigned char)k[i]);
+        n = atoi(v);
+        if (!strcmp(sec, "janela")) {
+            if (!strcmp(k, "escala") && n >= 1 && n <= 10) dw_cfg.escala = n;
+            else if (!strcmp(k, "tela_cheia")) dw_cfg.tela_cheia = n != 0;
+            else if (!strcmp(k, "suavizar")) dw_cfg.suavizar = n != 0;
+            else if (!strcmp(k, "proporcao")) dw_cfg.proporcao = !strncmp(v, "esticar", 7) ? 1 : (!strncmp(v, "inteiro", 7) ? 2 : 0);
+        } else if (!strcmp(sec, "som")) {
+            if (!strcmp(k, "som")) dw_cfg.som = n != 0;
+            else if (!strcmp(k, "volume")) dw_cfg.volume = n < 0 ? 0 : (n > 100 ? 100 : n);
+            else if (!strcmp(k, "volume_videos")) dw_cfg.volume_videos = n < 0 ? 0 : (n > 100 ? 100 : n);
+        } else if (!strcmp(sec, "videos")) {
+            if (!strcmp(k, "mostrar")) dw_cfg.videos = n != 0;
+        } else if (!strcmp(sec, "teclado") || !strcmp(sec, "controle")) {
+            for (i = 0; i < DW_NBUTTONS; i++)
+                if (!strcmp(k, dw_cfg_button_names[i])) {
+                    char *dst = !strcmp(sec, "teclado") ? dw_cfg.teclas[i] : dw_cfg.controle[i];
+                    snprintf(dst, sizeof dw_cfg.teclas[i], "%s", v);
+                }
+        }
+    }
+    fclose(f);
+}
