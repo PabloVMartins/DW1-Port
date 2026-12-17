@@ -76,11 +76,13 @@ for o in btl:80052AE0 std:80052AE0 vs:80052AE0 kar:80053800 eab:80060000 endi:80
          trn:80088800 trn2:80088800; do
   LDX="$LDX -Wl,--defsym=${U}${o%%:*}_START=0x${o##*:}"
 done
+# fontes do menu inicial embutidas (assets/fonts)
+python3 "$ROOT/tools/embed_fonts.py" "$OBJ/fonts_data.c"
 # 2) bibliotecas do port
 PSRC="src/gs/*.c src/gte/gte.c src/gte/libgte_math.c src/gpu/libgpu_api.c src/gpu/gpu.c \
-      src/platform/psx_cd.c src/platform/psx_sys.c src/platform/psx_pad.c src/platform/psx_stubs.c src/platform/psx_card.c src/platform/psx_snd.c src/platform/psx_movie.c src/platform/install.c src/platform/fatal_msg.c src/platform/config.c src/platform/launcher.c src/spu/spu.c \
+      src/platform/psx_cd.c src/platform/psx_sys.c src/platform/psx_pad.c src/platform/psx_stubs.c src/platform/psx_card.c src/platform/psx_snd.c src/platform/psx_movie.c src/platform/install.c src/platform/fatal_msg.c src/platform/config.c src/ui/launcher_sdl.c src/spu/spu.c \
       src/platform/game_main.c src/platform/psx_ram.c src/platform/nullpage.c src/psx/psx_mem.c src/psx/mips.c src/disc/disc.c"
-[ -n "$SDL" ] && PSRC="$PSRC src/platform/present.c"
+[ -n "$SDL" ] && PSRC="$PSRC src/platform/present.c src/ui/ui.c $OBJ/fonts_data.c"
 cd "$ROOT"
 # icone opcional do executavel (Windows): DW_ICON=arquivo.ico
 RES=""
@@ -94,7 +96,7 @@ if [ "$TARGET" = win ]; then
   printf '1 24 "%s"\n' "$OBJ/res/app.manifest" >> "$OBJ/res/recursos.rc"
   i686-w64-mingw32-windres "$OBJ/res/recursos.rc" -O coff -o "$OBJ/res/recursos.res" && RES="$OBJ/res/recursos.res"
 fi
-$CC $CF $SDLF -Isrc/compat -I"$PSYQ" -Isrc/gte -Isrc/gpu $PSRC "$OBJ"/*.o $RES $LDX $SDLL -lm -o "$OUT"
+$CC $CF -fexec-charset=UTF-8 $SDLF -Isrc/compat -I"$PSYQ" -Isrc/gte -Isrc/gpu $PSRC "$OBJ"/*.o $RES $LDX $SDLL -lm -o "$OUT"
 # todos os dados precisam ficar abaixo de 16 MB (enderecos de 24 bits nas primitivas)
 NM=nm; [ "$TARGET" = win ] && NM=i686-w64-mingw32-nm
 MAXA=$($NM "$OUT" | awk '$2 ~ /^[bBdD]$/ {print $1}' | sort | tail -1)

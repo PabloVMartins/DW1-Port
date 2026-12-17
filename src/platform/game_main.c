@@ -232,9 +232,9 @@ int main(int argc, char **argv)
     if (frame_limit < 0) frame_limit = 600;
 #else
     {   /* janela de configuracoes antes do jogo (so quando aberto sem opcoes) */
-        extern int dw_launcher_run(const char *), dw_launcher_shift(void);
+        extern int dw_launcher_run(const char *, int), dw_launcher_shift(void);
         if (windowed && !has_opts && (dw_cfg.configurador || dw_launcher_shift())) {
-            if (!dw_launcher_run(ini)) return 0;
+            if (!dw_launcher_run(ini, exe != NULL)) return 0;
             { extern int dw_audio_off, dw_cd_enable_movies; dw_audio_off = !dw_cfg.som; dw_cd_enable_movies = dw_cfg.videos && dw_cd_enable_movies; }
         }
     }

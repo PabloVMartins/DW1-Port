@@ -28,6 +28,8 @@ static char card_path[1024] = "cartao1.mcd";
 static long mc_cmd, mc_res;
 static int mc_pending;
 
+const char *dw_card_get_path(void) { return card_path; }
+
 void dw_card_set_path(const char *p)
 {
     snprintf(card_path, sizeof card_path, "%s", p);

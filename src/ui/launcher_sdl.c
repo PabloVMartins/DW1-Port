@@ -1,0 +1,195 @@
+/* Janela do menu inicial (SDL3): mostra o que ui.c desenha e traduz mouse, teclado e
+   controle. "Jogar" grava o DigimonWorld.ini e o jogo segue no mesmo processo. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include "ui.h"
+#include "../platform/config.h"
+#include "../platform/version.h"
+
+#ifdef DW_HAVE_SDL3
+#include <SDL3/SDL.h>
+
+#define REPO_URL "https://github.com/PabloVMartins/DW1-Port"
+const char *dw_card_get_path(void);
+
+/* conta os saves do Digimon World e os blocos usados no memory card */
+static void card_info(Ui *ui)
+{
+    FILE *f = fopen(dw_card_get_path(), "rb");
+    unsigned char d[2048];
+    int b;
+    snprintf(ui->card_path, sizeof ui->card_path, "%s", dw_card_get_path());
+    ui->card_exists = 0; ui->card_saves = 0; ui->card_blocks = 0;
+    if (!f) return;
+    if (fread(d, 1, sizeof d, f) == sizeof d && d[0] == 'M' && d[1] == 'C') {
+        ui->card_exists = 1;
+        for (b = 1; b < 16; b++) {
+            const unsigned char *e = d + b * 128;
+            if ((e[0] & 0xF0) == 0x50) ui->card_blocks++;
+            if (e[0] == 0x51 && !memcmp(e + 10, "BASLUS-01032", 12)) ui->card_saves++;
+        }
+    }
+    fclose(f);
+}
+
+static void backup_card(Ui *ui)
+{
+    char dst[1100];
+    FILE *in, *out;
+    unsigned char buf[4096];
+    size_t n;
+    time_t t = time(NULL);
+    struct tm *tm = localtime(&t);
+    const char *src = dw_card_get_path(), *dot = strrchr(src, '.');
+    snprintf(dst, sizeof dst, "%.*s_copia_%04d%02d%02d_%02d%02d%02d.mcd", (int)(dot ? dot - src : (long)strlen(src)), src,
+             tm->tm_year + 1900, tm->tm_mon + 1, tm->tm_mday, tm->tm_hour, tm->tm_min, tm->tm_sec);
+    in = fopen(src, "rb");
+    out = in ? fopen(dst, "wb") : NULL;
+    if (!in || !out) { snprintf(ui->message, sizeof ui->message, "Não consegui fazer a cópia."); if (in) fclose(in); return; }
+    while ((n = fread(buf, 1, sizeof buf, in)) > 0) fwrite(buf, 1, n, out);
+    fclose(in); fclose(out);
+    {
+        const char *b1 = strrchr(dst, '/'), *b2 = strrchr(dst, '\\\\');
+        const char *base = b1 > b2 ? b1 : b2;
+        snprintf(ui->message, sizeof ui->message, "Cópia feita: %s", base ? base + 1 : dst);
+    }
+}
+
+static const char *pad_cfg_name(int button)
+{
+    switch (button) {
+    case SDL_GAMEPAD_BUTTON_SOUTH: return "sul";
+    case SDL_GAMEPAD_BUTTON_EAST: return "leste";
+    case SDL_GAMEPAD_BUTTON_WEST: return "oeste";
+    case SDL_GAMEPAD_BUTTON_NORTH: return "norte";
+    case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return "lb";
+    case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return "rb";
+    case SDL_GAMEPAD_BUTTON_LEFT_STICK: return "l3";
+    case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return "r3";
+    case SDL_GAMEPAD_BUTTON_START: return "start";
+    case SDL_GAMEPAD_BUTTON_BACK: return "select";
+    case SDL_GAMEPAD_BUTTON_DPAD_UP: return "dpup";
+    case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return "dpdown";
+    case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return "dpleft";
+    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return "dpright";
+    }
+    return NULL;
+}
+
+int dw_launcher_run(const char *ini_path, int data_ok)
+{
+    SDL_Window *win;
+    SDL_Renderer *ren;
+    SDL_Texture *tex = NULL;
+    SDL_Gamepad *pad = NULL;
+    uint32_t *fb = NULL;
+    int tw = 0, th = 0, result = -1, mdown = 0, trig[2] = { 0, 0 };
+    char folder[1024];
+    Ui ui;
+
+    SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON, "1");
+    SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON_SMALL, "1");
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return 1;          /* sem janela: segue para o jogo */
+    win = SDL_CreateWindow("Digimon World (port nativo) v" DW_VERSAO, UI_W, UI_H, SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    ren = win ? SDL_CreateRenderer(win, NULL) : NULL;
+    if (!ren) { if (win) SDL_DestroyWindow(win); return 1; }
+
+    ui_init(&ui);
+    ui.version = DW_VERSAO;
+    ui.url = REPO_URL;
+    ui.data_ok = data_ok;
+    card_info(&ui);
+    snprintf(folder, sizeof folder, "%s", ini_path);
+    {
+        char *a = strrchr(folder, '/'), *b = strrchr(folder, '\\\\'), *sl = a > b ? a : b;
+        if (sl) *sl = 0; else snprintf(folder, sizeof folder, ".");
+    }
+
+    while (result < 0) {
+        SDL_Event e;
+        UiInput in;
+        int pw = 0, ph = 0;
+        char keyname[64] = "";
+        const char *padname = NULL;
+        float scale;
+        memset(&in, 0, sizeof in);
+        SDL_WaitEventTimeout(NULL, 250);      /* redesenha so com eventos (ou 4x por segundo) */
+        while (SDL_PollEvent(&e)) {
+            switch (e.type) {
+            case SDL_EVENT_QUIT: result = 0; break;
+            case SDL_EVENT_MOUSE_BUTTON_DOWN: if (e.button.button == SDL_BUTTON_LEFT) { mdown = 1; in.mclick = 1; } break;
+            case SDL_EVENT_MOUSE_BUTTON_UP: if (e.button.button == SDL_BUTTON_LEFT) { mdown = 0; in.mrelease = 1; } break;
+            case SDL_EVENT_MOUSE_WHEEL: in.wheel += e.wheel.y; break;
+            case SDL_EVENT_KEY_DOWN:
+                if (e.key.repeat) break;
+                if (e.key.scancode == SDL_SCANCODE_ESCAPE) in.key_esc = 1;
+                else if (ui.capturing && !ui.cap_pad) snprintf(keyname, sizeof keyname, "%s", SDL_GetScancodeName(e.key.scancode));
+                else if (e.key.scancode == SDL_SCANCODE_RETURN || e.key.scancode == SDL_SCANCODE_KP_ENTER) in.key_enter = 1;
+                break;
+            case SDL_EVENT_GAMEPAD_ADDED: if (!pad) pad = SDL_OpenGamepad(e.gdevice.which); break;
+            case SDL_EVENT_GAMEPAD_REMOVED:
+                if (pad && SDL_GetGamepadID(pad) == e.gdevice.which) { SDL_CloseGamepad(pad); pad = NULL; }
+                break;
+            case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+                if (ui.capturing && ui.cap_pad) padname = pad_cfg_name(e.gbutton.button);
+                else if (e.gbutton.button == SDL_GAMEPAD_BUTTON_START) in.pad_start = 1;
+                break;
+            case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+                if (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER || e.gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) {
+                    int k = e.gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, on = e.gaxis.value > 16000;
+                    if (on && !trig[k] && ui.capturing && ui.cap_pad) padname = k ? "rt" : "lt";
+                    trig[k] = on;
+                }
+                break;
+            }
+        }
+        if (result >= 0) break;
+        if (!pad) {
+            int n = 0;
+            SDL_JoystickID *ids = SDL_GetGamepads(&n);
+            if (ids && n > 0) pad = SDL_OpenGamepad(ids[0]);
+            SDL_free(ids);
+        }
+        snprintf(ui.pad_name, sizeof ui.pad_name, "%s", pad && SDL_GetGamepadName(pad) ? SDL_GetGamepadName(pad) : "");
+        SDL_GetMouseState(&in.mx, &in.my);
+        in.mdown = mdown;
+        in.key_name = keyname[0] ? keyname : NULL;
+        in.pad_name = padname;
+        in.time = (double)SDL_GetTicks() / 1000.0;
+
+        SDL_GetWindowSizeInPixels(win, &pw, &ph);
+        scale = (float)pw / UI_W;
+        if (!tex || pw != tw || ph != th) {
+            if (tex) SDL_DestroyTexture(tex);
+            free(fb);
+            tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, pw, ph);
+            fb = malloc((size_t)pw * (size_t)ph * 4);
+            tw = pw; th = ph;
+        }
+        ui_frame(&ui, fb, pw, ph, scale, &in);
+        switch (ui.action) {
+        case UI_PLAY: result = 1; break;
+        case UI_QUIT: result = 0; break;
+        case UI_OPEN_FOLDER: SDL_OpenURL(folder); break;
+        case UI_OPEN_URL: SDL_OpenURL(REPO_URL); break;
+        case UI_BACKUP_CARD: backup_card(&ui); card_info(&ui); break;
+        }
+        SDL_UpdateTexture(tex, NULL, fb, pw * 4);
+        SDL_RenderClear(ren);
+        SDL_RenderTexture(ren, tex, NULL, NULL);
+        SDL_RenderPresent(ren);
+    }
+    if (result == 1) dw_config_save(ini_path);
+    if (pad) SDL_CloseGamepad(pad);
+    if (tex) SDL_DestroyTexture(tex);
+    free(fb);
+    SDL_DestroyRenderer(ren);
+    SDL_DestroyWindow(win);
+    return result;
+}
+#else
+int dw_launcher_run(const char *ini_path, int data_ok) { (void)ini_path; (void)data_ok; return 1; }
+#endif
