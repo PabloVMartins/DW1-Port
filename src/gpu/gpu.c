@@ -965,6 +965,7 @@ int gpu_interp_render(Gpu *g, float t)
                 if (cnt > best) { best = cnt; cam_dx = d2x[a2]; cam_dy = d2y[a2]; }
             }
         }
+        if (getenv("DW_CAMDUMP")) fprintf(stderr, "[cam] t=%.2f cam %.2f,%.2f n2d=%d\n", t, cam_dx, cam_dy, n2d);
         if (getenv("DW_LINEDUMP")) {
             for (i = 0; i < il_new.n; i++) if (il_new.c[i].type == HC_LINE)
                 fprintf(stderr, "[lin t=%.2f] #%d (%d,%d)-(%d,%d) ok=%d clip=%d,%d\n", t, i, il_new.c[i].v[0].x, il_new.c[i].v[0].y, il_new.c[i].v[1].x, il_new.c[i].v[1].y, okv[i], il_new.c[i].st.clip_x1, il_new.c[i].st.clip_y1);
@@ -1141,6 +1142,9 @@ static void poly(Gpu *g, const uint32_t *w, int n)
             v[k].fx += (float)g->ofs_x; v[k].fy += (float)g->ofs_y; v[k].hp = dw_pgxp_draw;
             { extern long dw_pgxp_cnt[2]; dw_pgxp_cnt[1]++; }
         } else { xys[k] = xy; v[k].hp = 0; }
+        /* vertice montado na pilha: so as sombras (semitransparentes) usam essa identidade;
+           pecas de cenario montadas assim casariam errado entre quadros e tremeriam */
+        if ((v[k].id & 2u) && !semi) v[k].id = 0;
         v[k].r = (int)(col & 0xFF); v[k].g = (int)((col >> 8) & 0xFF); v[k].b = (int)((col >> 16) & 0xFF);
         v[k].u = (int)(tc & 0xFF); v[k].v = (int)((tc >> 8) & 0xFF);
         if (tex && k == 0) { clutx = (int)((tc >> 16) & 0x3F) * 16; cluty = (int)((tc >> 22) & 0x1FF); }
@@ -1152,6 +1156,7 @@ static void poly(Gpu *g, const uint32_t *w, int n)
         for (k = 0; k < nv; k++)
             if (!v[k].id && dw_pgxp_vcache_get(xys[k], &v[k].fx, &v[k].fy, &v[k].fz, &v[k].id)) {
                 v[k].fx += (float)g->ofs_x; v[k].fy += (float)g->ofs_y; v[k].hp = dw_pgxp_draw;
+                if ((v[k].id & 2u) && !semi) v[k].id = 0;
             }
     }
     tri(g, v[0], v[1], v[2], tex, semi, raw, clutx, cluty);

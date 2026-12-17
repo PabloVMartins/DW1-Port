@@ -190,8 +190,11 @@ uint32_t dw_pgxp_frame;   /* incrementado a cada quadro mostrado (+2) */
 static struct { uint32_t addr, stamp, n; } occ_tab[1 << OCC_BITS];
 static uint32_t vertex_id(uint32_t src)
 {
-    uint32_t h, i, n;
+    uint32_t h, i, n, stk;
+    char here;
     if (!src) return 0;
+    /* origem na pilha (sombras, efeitos): marcada no bit 1 da identidade */
+    stk = (src + 0x10000u > (uint32_t)(uintptr_t)&here && src < (uint32_t)(uintptr_t)&here + 0x100000u) ? 2u : 0u;
     h = (src * 2654435761u) >> (32 - OCC_BITS);
     for (i = 0; i < 8; i++) {
         uint32_t k = (h + i) & ((1u << OCC_BITS) - 1);
@@ -200,7 +203,7 @@ static uint32_t vertex_id(uint32_t src)
             n = occ_tab[k].n++;
             h = src * 0x9E3779B1u ^ (n + 1) * 0x85EBCA77u;
             h ^= h >> 15; h *= 0xC2B2AE3Du; h ^= h >> 13;
-            return h | 1u;
+            return (h & ~3u) | 1u | stk;
         }
     }
     return 0;
