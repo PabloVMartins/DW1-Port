@@ -22,3 +22,19 @@ int dw_launcher_shift(void)
     return 0;
 #endif
 }
+
+/* numero de processadores logicos (para as threads da GPU) */
+#ifndef _WIN32
+#include <unistd.h>
+#endif
+int dw_cpu_count(void)
+{
+#ifdef _WIN32
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    return (int)si.dwNumberOfProcessors;
+#else
+    long n = sysconf(_SC_NPROCESSORS_ONLN);
+    return n > 0 ? (int)n : 1;
+#endif
+}

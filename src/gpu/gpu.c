@@ -63,6 +63,7 @@ void gpu_move_image(Gpu *g, int sx, int sy, int dx, int dy, int w, int h)
     free(tmp);
     if (g->hv) {
         int S = g->hs, HW = GPU_VRAM_W * S, HH = GPU_VRAM_H * S, i, j;
+        gpu_hflush(g);
         uint16_t *t2 = (uint16_t *)malloc((size_t)w * h * S * S * 2);
         if (!t2) { h_from_native(g, dx, dy, w, h); return; }
         for (j = 0; j < h * S; j++)
@@ -223,7 +224,21 @@ static void line(Gpu *g, Vtx a, Vtx b, int semi)
    Cada pixel da VRAM original vira um bloco hs x hs em g->hv. Os vertices sao multiplicados
    por hs e as amostras ficam nos cantos dos subpixels: o subpixel (x*hs, y*hs) coincide com o
    pixel (x, y) original. Cores e coordenadas de textura sao interpoladas por subpixel
-   (planos incrementais); as texturas vem sempre da VRAM original. */
+   (planos incrementais); as texturas vem sempre da VRAM original.
+   Os comandos de alta resolucao entram numa fila (com o estado da GPU no momento) e sao
+   executados em lote por varias threads, cada uma numa faixa de linhas: como cada faixa
+   executa todos os comandos na ordem, o resultado e identico ao sequencial. O lote e
+   executado antes de qualquer transferencia na VRAM e antes de mostrar a imagem. */
+#include <pthread.h>
+
+typedef struct {
+    int clip_x1, clip_y1, clip_x2, clip_y2;
+    int tp_x, tp_y, tp_abr, tp_depth;
+    int tw_mask_x, tw_mask_y, tw_off_x, tw_off_y;
+    int set_mask, check_mask;
+} HState;
+typedef struct { const Gpu *g; HState st; int y0, y1; } HCtx;
+
 /* posicao na VRAM grande, dando a volta nas bordas (3x nao e potencia de 2: usa resto) */
 static inline uint16_t *hvp(const Gpu *g, int X, int Y)
 {
@@ -234,36 +249,34 @@ static inline uint16_t *hvp(const Gpu *g, int X, int Y)
 }
 #define HV(g, X, Y) (*hvp((g), (X), (Y)))
 
-static void h_from_native(Gpu *g, int x, int y, int w, int h)
+static int h_fetch(const HCtx *cx, int u, int v, int clutx, int cluty)
 {
-    int S = g->hs, i, j, a, b;
-    for (j = 0; j < h; j++)
-        for (i = 0; i < w; i++) {
-            uint16_t c = g->vram[(y + j) & (GPU_VRAM_H - 1)][(x + i) & (GPU_VRAM_W - 1)];
-            for (b = 0; b < S; b++)
-                for (a = 0; a < S; a++) HV(g, (x + i) * S + a, (y + j) * S + b) = c;
-        }
+    const Gpu *g = cx->g;
+    const HState *st = &cx->st;
+    uint16_t word;
+    int idx;
+    u &= 0xFF; v &= 0xFF;
+    u = (u & ~(st->tw_mask_x * 8)) | ((st->tw_off_x & st->tw_mask_x) * 8);
+    v = (v & ~(st->tw_mask_y * 8)) | ((st->tw_off_y & st->tw_mask_y) * 8);
+    if (st->tp_depth == 0) {
+        word = g->vram[(st->tp_y + v) & 511][(st->tp_x + u / 4) & 1023];
+        idx = (word >> ((u & 3) * 4)) & 0xF;
+        return g->vram[cluty & 511][(clutx + idx) & 1023];
+    }
+    if (st->tp_depth == 1) {
+        word = g->vram[(st->tp_y + v) & 511][(st->tp_x + u / 2) & 1023];
+        idx = (word >> ((u & 1) * 8)) & 0xFF;
+        return g->vram[cluty & 511][(clutx + idx) & 1023];
+    }
+    return g->vram[(st->tp_y + v) & 511][(st->tp_x + u) & 1023];
 }
 
-void gpu_set_scale(Gpu *g, int s)
+static void h_put(const HCtx *cx, int X, int Y, int r, int gr, int b, int istex, int texel, int semi, int raw)
 {
-    if (s < 1) s = 1;
-    if (s > 4) s = 4;
-    free(g->hv);
-    g->hv = NULL;
-    g->hs = 1;
-    if (s == 1) return;
-    g->hv = (uint16_t *)malloc((size_t)GPU_VRAM_W * s * GPU_VRAM_H * s * 2);
-    if (!g->hv) return;
-    g->hs = s;
-    h_from_native(g, 0, 0, GPU_VRAM_W, GPU_VRAM_H);
-}
-
-static void h_put(Gpu *g, int X, int Y, int r, int gr, int b, int istex, int texel, int semi, int raw)
-{
-    uint16_t *p = &HV(g, X, Y), back = *p;
+    const HState *st = &cx->st;
+    uint16_t *p = &HV(cx->g, X, Y), back = *p;
     int cr, cg, cb, stp = 0, doblend = semi;
-    if (g->check_mask && (back & 0x8000)) return;
+    if (st->check_mask && (back & 0x8000)) return;
     if (istex) {
         cr = texel & 31; cg = (texel >> 5) & 31; cb = (texel >> 10) & 31;
         stp = (texel >> 15) & 1;
@@ -277,15 +290,17 @@ static void h_put(Gpu *g, int X, int Y, int r, int gr, int b, int istex, int tex
         cr = r >> 3; cg = gr >> 3; cb = b >> 3;
     }
     if (doblend) {
-        cr = blend(g->tp_abr, back & 31, cr);
-        cg = blend(g->tp_abr, (back >> 5) & 31, cg);
-        cb = blend(g->tp_abr, (back >> 10) & 31, cb);
+        cr = blend(st->tp_abr, back & 31, cr);
+        cg = blend(st->tp_abr, (back >> 5) & 31, cg);
+        cb = blend(st->tp_abr, (back >> 10) & 31, cb);
     }
-    *p = (uint16_t)(cr | (cg << 5) | (cb << 10) | (((stp | g->set_mask) & 1) << 15));
+    *p = (uint16_t)(cr | (cg << 5) | (cb << 10) | (((stp | st->set_mask) & 1) << 15));
 }
 
-static void h_tri(Gpu *g, Vtx a, Vtx b, Vtx c, int tex, int semi, int raw, int clutx, int cluty)
+static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int raw, int clutx, int cluty)
 {
+    const Gpu *g = cx->g;
+    const HState *st = &cx->st;
     int S = g->hs, minx, maxx, miny, maxy, x, y, tl0, tl1, tl2;
     int64_t area, e0r, e1r, e2r, d0x, d1x, d2x, d0y, d1y, d2y;
     double ia, A[5], dAx[5], dAy[5], row[5];
@@ -296,10 +311,10 @@ static void h_tri(Gpu *g, Vtx a, Vtx b, Vtx c, int tex, int semi, int raw, int c
     area = edge(a.x, a.y, b.x, b.y, c.x, c.y);
     if (area == 0) return;
     if (area < 0) { Vtx t = b; b = c; c = t; area = -area; }
-    minx = imax(imin(a.x, imin(b.x, c.x)), g->clip_x1 * S);
-    maxx = imin(imax(a.x, imax(b.x, c.x)), g->clip_x2 * S + S - 1);
-    miny = imax(imin(a.y, imin(b.y, c.y)), g->clip_y1 * S);
-    maxy = imin(imax(a.y, imax(b.y, c.y)), g->clip_y2 * S + S - 1);
+    minx = imax(imin(a.x, imin(b.x, c.x)), st->clip_x1 * S);
+    maxx = imin(imax(a.x, imax(b.x, c.x)), st->clip_x2 * S + S - 1);
+    miny = imax(imax(imin(a.y, imin(b.y, c.y)), st->clip_y1 * S), cx->y0);
+    maxy = imin(imin(imax(a.y, imax(b.y, c.y)), st->clip_y2 * S + S - 1), cx->y1 - 1);
     if (minx > maxx || miny > maxy) return;
     tl0 = top_left(b.x, b.y, c.x, c.y);
     tl1 = top_left(c.x, c.y, a.x, a.y);
@@ -321,6 +336,14 @@ static void h_tri(Gpu *g, Vtx a, Vtx b, Vtx c, int tex, int semi, int raw, int c
             dAy[k] = ((double)d0y * va[k] + (double)d1y * vb[k] + (double)d2y * vc[k]) * ia;
         }
     }
+    /* limites de UV do poligono: entre as amostras do original, a interpolacao pode cair no
+       texel vizinho de fora da regiao (ex.: olhos/bocas trocados por MoveImage); o
+       original nunca le fora do intervalo dos vertices, entao limitamos a ele */
+    {
+        double ulo = imin(a.u, imin(b.u, c.u)), uhi = imax(a.u, imax(b.u, c.u));
+        double vlo = imin(a.v, imin(b.v, c.v)), vhi = imax(a.v, imax(b.v, c.v));
+#define UCL(x) ((int)((x) < ulo ? ulo : (x) > uhi ? uhi : (x) + 1e-6))
+#define VCL(x) ((int)((x) < vlo ? vlo : (x) > vhi ? vhi : (x) + 1e-6))
     {
         int gour = !(a.r == b.r && b.r == c.r && a.g == b.g && b.g == c.g && a.b == b.b && b.b == c.b);
         int cr = a.r, cg = a.g, cb = a.b;
@@ -350,14 +373,14 @@ static void h_tri(Gpu *g, Vtx a, Vtx b, Vtx c, int tex, int semi, int raw, int c
                 double rr = A[0] + dAx[0] * n0, rg = A[1] + dAx[1] * n0, rb = A[2] + dAx[2] * n0;
                 double ru = A[3] + dAx[3] * n0, rv = A[4] + dAx[4] * n0;
                 uint16_t *dst = &HV(g, xs, y);
-                if (tex && !semi && !g->check_mask && !g->tw_mask_x && !g->tw_mask_y) {
+                if (tex && !semi && !st->check_mask && !st->tw_mask_x && !st->tw_mask_y) {
                     /* caminho rapido: textura opaca (com ou sem iluminacao), leitura direta */
                     const uint16_t *clut = g->vram[cluty & 511];
-                    uint16_t setm = (uint16_t)(g->set_mask ? 0x8000 : 0);
-                    int depth = g->tp_depth, tpx = g->tp_x, tpy = g->tp_y;
+                    uint16_t setm = (uint16_t)(st->set_mask ? 0x8000 : 0);
+                    int depth = st->tp_depth, tpx = st->tp_x, tpy = st->tp_y;
                     int plain = raw || (!gour && cr == 0x80 && cg == 0x80 && cb == 0x80);
                     for (x = xs; x <= xe; x++, dst++) {
-                        int u = (int)(ru + 1e-6) & 0xFF, v = (int)(rv + 1e-6) & 0xFF, texel;
+                        int u = UCL(ru) & 0xFF, v = VCL(rv) & 0xFF, texel;
                         const uint16_t *trow = g->vram[(tpy + v) & 511];
                         if (depth == 0) texel = clut[(clutx + ((trow[(tpx + (u >> 2)) & 1023] >> ((u & 3) * 4)) & 0xF)) & 1023];
                         else if (depth == 1) texel = clut[(clutx + ((trow[(tpx + (u >> 1)) & 1023] >> ((u & 1) * 8)) & 0xFF)) & 1023];
@@ -380,10 +403,10 @@ static void h_tri(Gpu *g, Vtx a, Vtx b, Vtx c, int tex, int semi, int raw, int c
                 } else {
                     for (x = xs; x <= xe; x++) {
                         int texel = 0;
-                        if (tex) texel = fetch_tex(g, (int)(ru + 1e-6), (int)(rv + 1e-6), clutx, cluty);
+                        if (tex) texel = h_fetch(cx, UCL(ru), VCL(rv), clutx, cluty);
                         if (!tex || texel) {
                             if (gour) { cr = (int)(rr + 1e-6); cg = (int)(rg + 1e-6); cb = (int)(rb + 1e-6); }
-                            h_put(g, x, y, cr, cg, cb, tex, texel, semi, raw);
+                            h_put(cx, x, y, cr, cg, cb, tex, texel, semi, raw);
                         }
                         if (gour) { rr += dAx[0]; rg += dAx[1]; rb += dAx[2]; }
                         if (tex) { ru += dAx[3]; rv += dAx[4]; }
@@ -394,24 +417,29 @@ static void h_tri(Gpu *g, Vtx a, Vtx b, Vtx c, int tex, int semi, int raw, int c
             for (k = 0; k < 5; k++) A[k] += dAy[k];
         }
     }
+    }
+#undef UCL
+#undef VCL
     (void)row;
 }
 
-static void h_block(Gpu *g, int X, int Y, int r, int gr, int b, int semi)
+static void h_block(const HCtx *cx, int X, int Y, int r, int gr, int b, int semi)
 {
-    int S = g->hs, i, j;
+    const HState *st = &cx->st;
+    int S = cx->g->hs, i, j;
     for (j = 0; j < S; j++)
         for (i = 0; i < S; i++) {
             int xx = X + i, yy = Y + j;
-            if (xx < g->clip_x1 * S || xx > g->clip_x2 * S + S - 1 || yy < g->clip_y1 * S || yy > g->clip_y2 * S + S - 1) continue;
-            h_put(g, xx, yy, r, gr, b, 0, 0, semi, 0);
+            if (yy < cx->y0 || yy >= cx->y1) continue;
+            if (xx < st->clip_x1 * S || xx > st->clip_x2 * S + S - 1 || yy < st->clip_y1 * S || yy > st->clip_y2 * S + S - 1) continue;
+            h_put(cx, xx, yy, r, gr, b, 0, 0, semi, 0);
         }
 }
 
 /* linha com a mesma espessura visual do original (1 pixel = hs subpixels) */
-static void h_line(Gpu *g, Vtx a, Vtx b, int semi)
+static void h_line(const HCtx *cx, Vtx a, Vtx b, int semi)
 {
-    int S = g->hs, dx = b.x - a.x, dy = b.y - a.y, n, i, X0, Y0, last_x = 1 << 30, last_y = 1 << 30;
+    int S = cx->g->hs, dx = b.x - a.x, dy = b.y - a.y, n, i, X0, Y0, last_x = 1 << 30, last_y = 1 << 30;
     if (abs(dx) > 1023 || abs(dy) > 511) return;
     n = imax(abs(dx), abs(dy)) * S;
     X0 = a.x * S; Y0 = a.y * S;
@@ -423,25 +451,171 @@ static void h_line(Gpu *g, Vtx a, Vtx b, int semi)
         int bl = n ? a.b + (b.b - a.b) * i / n : a.b;
         if (X == last_x && Y == last_y) continue;
         if (semi && (i % S) && i != n) continue;   /* semitransparente: um bloco por pixel original */
-        h_block(g, X, Y, r, gr, bl, semi);
+        h_block(cx, X, Y, r, gr, bl, semi);
         last_x = X; last_y = Y;
     }
 }
 
-static void h_rect(Gpu *g, int x, int y, int rw, int rh, int u0, int v0, int tex, int semi, int raw,
+static void h_rect(const HCtx *cx, int x, int y, int rw, int rh, int u0, int v0, int tex, int semi, int raw,
                    int clutx, int cluty, int r, int gr, int b)
 {
-    int S = g->hs, X, Y, X0 = x * S, Y0 = y * S;
-    int cx1 = g->clip_x1 * S, cx2 = g->clip_x2 * S + S - 1, cy1 = g->clip_y1 * S, cy2 = g->clip_y2 * S + S - 1;
+    const HState *st = &cx->st;
+    int S = cx->g->hs, X, Y, X0 = x * S, Y0 = y * S;
+    int cx1 = st->clip_x1 * S, cx2 = st->clip_x2 * S + S - 1, cy1 = imax(st->clip_y1 * S, cx->y0), cy2 = imin(st->clip_y2 * S + S - 1, cx->y1 - 1);
     for (Y = imax(Y0, cy1); Y < imin(Y0 + rh * S, cy2 + 1); Y++)
         for (X = imax(X0, cx1); X < imin(X0 + rw * S, cx2 + 1); X++) {
             int texel = 0;
             if (tex) {
-                texel = fetch_tex(g, u0 + (X - X0) / S, v0 + (Y - Y0) / S, clutx, cluty);
+                texel = h_fetch(cx, u0 + (X - X0) / S, v0 + (Y - Y0) / S, clutx, cluty);
                 if (texel == 0) continue;
             }
-            h_put(g, X, Y, r, gr, b, tex, texel, semi, raw);
+            h_put(cx, X, Y, r, gr, b, tex, texel, semi, raw);
         }
+}
+
+/* ---------- fila e threads ---------- */
+enum { HC_TRI, HC_RECT, HC_LINE };
+typedef struct {
+    uint8_t type, tex, semi, raw;
+    int clutx, cluty;
+    Vtx v[3];
+    int x, y, w, h, u0, v0, r, gr, b;
+    HState st;
+} HCmd;
+static HCmd *hq;
+static int hq_n, hq_cap;
+static int h_nthreads = 1;
+static pthread_t h_th[15];
+static pthread_mutex_t h_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t h_go = PTHREAD_COND_INITIALIZER, h_done = PTHREAD_COND_INITIALIZER;
+static int h_gen, h_pending, h_nbands, h_by0, h_by1;
+static Gpu *h_g;
+
+static HState h_state(const Gpu *g)
+{
+    HState st;
+    st.clip_x1 = g->clip_x1; st.clip_y1 = g->clip_y1; st.clip_x2 = g->clip_x2; st.clip_y2 = g->clip_y2;
+    st.tp_x = g->tp_x; st.tp_y = g->tp_y; st.tp_abr = g->tp_abr; st.tp_depth = g->tp_depth;
+    st.tw_mask_x = g->tw_mask_x; st.tw_mask_y = g->tw_mask_y; st.tw_off_x = g->tw_off_x; st.tw_off_y = g->tw_off_y;
+    st.set_mask = g->set_mask; st.check_mask = g->check_mask;
+    return st;
+}
+
+static HCmd *h_push(Gpu *g, int type)
+{
+    void gpu_hflush(Gpu *g);
+    HCmd *c;
+    if (hq_n == hq_cap) {
+        if (hq_cap >= 16384) gpu_hflush(g);
+        else { hq_cap = hq_cap ? hq_cap * 2 : 1024; hq = (HCmd *)realloc(hq, sizeof *hq * (size_t)hq_cap); }
+    }
+    c = &hq[hq_n++];
+    c->type = (uint8_t)type;
+    c->st = h_state(g);
+    return c;
+}
+
+static void h_run_band(Gpu *g, int band)
+{
+    int i, span = h_by1 - h_by0;
+    HCtx cx;
+    cx.g = g;
+    cx.y0 = h_by0 + (int)((int64_t)span * band / h_nbands);
+    cx.y1 = h_by0 + (int)((int64_t)span * (band + 1) / h_nbands);
+    if (cx.y0 >= cx.y1) return;
+    for (i = 0; i < hq_n; i++) {
+        const HCmd *c = &hq[i];
+        cx.st = c->st;
+        switch (c->type) {
+        case HC_TRI: h_tri(&cx, c->v[0], c->v[1], c->v[2], c->tex, c->semi, c->raw, c->clutx, c->cluty); break;
+        case HC_RECT: h_rect(&cx, c->x, c->y, c->w, c->h, c->u0, c->v0, c->tex, c->semi, c->raw, c->clutx, c->cluty, c->r, c->gr, c->b); break;
+        case HC_LINE: h_line(&cx, c->v[0], c->v[1], c->semi); break;
+        }
+    }
+}
+
+static void *h_worker(void *arg)
+{
+    int band = (int)(intptr_t)arg, seen = 0;
+    for (;;) {
+        pthread_mutex_lock(&h_mu);
+        while (h_gen == seen) pthread_cond_wait(&h_go, &h_mu);
+        seen = h_gen;
+        pthread_mutex_unlock(&h_mu);
+        h_run_band(h_g, band);
+        pthread_mutex_lock(&h_mu);
+        if (--h_pending == 0) pthread_cond_signal(&h_done);
+        pthread_mutex_unlock(&h_mu);
+    }
+    return NULL;
+}
+
+void gpu_set_threads(int n)
+{
+    int i;
+    if (n < 1) n = 1;
+    if (n > 16) n = 16;
+    if (h_nthreads > 1 || n == 1) { if (h_nthreads == 1) h_nthreads = n; return; }  /* so configura uma vez */
+    for (i = 1; i < n; i++)
+        if (pthread_create(&h_th[i - 1], NULL, h_worker, (void *)(intptr_t)i)) { n = i; break; }
+    h_nthreads = n;
+}
+
+/* executa a fila de alta resolucao */
+void gpu_hflush(Gpu *g)
+{
+    int i, S = g->hs;
+    if (!hq_n) return;
+    /* faixa de linhas usada pelo lote (recortes dos comandos) */
+    h_by0 = 1 << 30; h_by1 = 0;
+    for (i = 0; i < hq_n; i++) {
+        h_by0 = imin(h_by0, hq[i].st.clip_y1 * S);
+        h_by1 = imax(h_by1, (hq[i].st.clip_y2 + 1) * S);
+    }
+    h_g = g;
+    h_nbands = h_nthreads;
+    if (h_nthreads <= 1 || h_by1 - h_by0 < 64) {
+        h_nbands = 1;
+        h_run_band(g, 0);
+    } else {
+        pthread_mutex_lock(&h_mu);
+        h_pending = h_nthreads - 1;
+        h_gen++;
+        pthread_cond_broadcast(&h_go);
+        pthread_mutex_unlock(&h_mu);
+        h_run_band(g, 0);
+        pthread_mutex_lock(&h_mu);
+        while (h_pending) pthread_cond_wait(&h_done, &h_mu);
+        pthread_mutex_unlock(&h_mu);
+    }
+    hq_n = 0;
+}
+
+static void h_from_native(Gpu *g, int x, int y, int w, int h)
+{
+    int S = g->hs, i, j, a, b;
+    gpu_hflush(g);
+    for (j = 0; j < h; j++)
+        for (i = 0; i < w; i++) {
+            uint16_t c = g->vram[(y + j) & (GPU_VRAM_H - 1)][(x + i) & (GPU_VRAM_W - 1)];
+            for (b = 0; b < S; b++)
+                for (a = 0; a < S; a++) HV(g, (x + i) * S + a, (y + j) * S + b) = c;
+        }
+}
+
+void gpu_set_scale(Gpu *g, int s)
+{
+    if (s < 1) s = 1;
+    if (s > 4) s = 4;
+    gpu_hflush(g);
+    free(g->hv);
+    g->hv = NULL;
+    g->hs = 1;
+    if (s == 1) return;
+    g->hv = (uint16_t *)malloc((size_t)GPU_VRAM_W * s * GPU_VRAM_H * s * 2);
+    if (!g->hv) return;
+    g->hs = s;
+    h_from_native(g, 0, 0, GPU_VRAM_W, GPU_VRAM_H);
 }
 
 /* ---------- decodificacao de pacotes ---------- */
@@ -479,8 +653,14 @@ static void poly(Gpu *g, const uint32_t *w, int n)
     tri(g, v[0], v[1], v[2], tex, semi, raw, clutx, cluty);
     if (quad) tri(g, v[1], v[2], v[3], tex, semi, raw, clutx, cluty);
     if (g->hv) {
-        h_tri(g, v[0], v[1], v[2], tex, semi, raw, clutx, cluty);
-        if (quad) h_tri(g, v[1], v[2], v[3], tex, semi, raw, clutx, cluty);
+        HCmd *c = h_push(g, HC_TRI);
+        c->tex = (uint8_t)tex; c->semi = (uint8_t)semi; c->raw = (uint8_t)raw; c->clutx = clutx; c->cluty = cluty;
+        c->v[0] = v[0]; c->v[1] = v[1]; c->v[2] = v[2];
+        if (quad) {
+            c = h_push(g, HC_TRI);
+            c->tex = (uint8_t)tex; c->semi = (uint8_t)semi; c->raw = (uint8_t)raw; c->clutx = clutx; c->cluty = cluty;
+            c->v[0] = v[1]; c->v[1] = v[2]; c->v[2] = v[3];
+        }
     }
 }
 
@@ -508,7 +688,7 @@ static void lines(Gpu *g, const uint32_t *w, int n)
             b = cur;
             if (dw_gpu_trace) fprintf(stderr, "[gpu] linha cmd %02X (%d,%d)-(%d,%d) cor %06X n=%d\n", cmd, a.x, a.y, b.x, b.y, col, n);
             line(g, a, b, semi);
-            if (g->hv) h_line(g, a, b, semi);
+            if (g->hv) { HCmd *c = h_push(g, HC_LINE); c->semi = (uint8_t)semi; c->v[0] = a; c->v[1] = b; }
             a = b;
         }
         else { a = cur; have = 1; }
@@ -549,7 +729,12 @@ static void rect(Gpu *g, const uint32_t *w, int n)
             }
             put(g, x + i, y + j, r, gr, b, tex, texel, semi, raw);
         }
-    }    if (g->hv) h_rect(g, x, y, rw, rh, u0, v0, tex, semi, raw, clutx, cluty, r, gr, b);
+    }
+    if (g->hv) {
+        HCmd *c = h_push(g, HC_RECT);
+        c->x = x; c->y = y; c->w = rw; c->h = rh; c->u0 = u0; c->v0 = v0; c->tex = (uint8_t)tex; c->semi = (uint8_t)semi;
+        c->raw = (uint8_t)raw; c->clutx = clutx; c->cluty = cluty; c->r = r; c->gr = gr; c->b = b;
+    }
 }
 
 /* quantas palavras o comando GP0 em w[0] ocupa (no maximo n) */
@@ -678,12 +863,24 @@ void gpu_display_rgba(const Gpu *g, uint32_t *out, int max_w, int max_h, int *w,
 {
     int ww = imin(g->disp_w, max_w), hh = imin(g->disp_h, max_h), x, y;
     if (g->hv && !g->disp_rgb24 && g->disp_enabled) {      /* resolucao interna maior */
-        int S = g->hs, W = imin(g->disp_w * S, max_w), H = imin(g->disp_h * S, max_h);
+        int S;
+        gpu_hflush((Gpu *)g);
+        S = g->hs;
+        {
+        int W = imin(g->disp_w * S, max_w), H = imin(g->disp_h * S, max_h);
         *w = W; *h = H;
-        for (y = 0; y < H; y++)
-            for (x = 0; x < W; x++)
-                out[y * W + x] = rgb15_to_rgba(HV(g, g->disp_x * S + x, g->disp_y * S + y));
+        for (y = 0; y < H; y++) {
+            int X0 = g->disp_x * S;
+            if (X0 + W <= GPU_VRAM_W * S) {          /* linha sem dar a volta: ponteiro direto */
+                const uint16_t *row = hvp(g, X0, g->disp_y * S + y);
+                uint32_t *o = &out[y * W];
+                for (x = 0; x < W; x++) o[x] = rgb15_to_rgba(row[x]);
+            } else
+                for (x = 0; x < W; x++)
+                    out[y * W + x] = rgb15_to_rgba(HV(g, X0 + x, g->disp_y * S + y));
+        }
         return;
+        }
     }
     *w = ww; *h = hh;
     for (y = 0; y < hh; y++) {

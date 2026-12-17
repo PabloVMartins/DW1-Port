@@ -17,8 +17,13 @@ static uint32_t *px;   /* fora do .bss: so o host usa */
 static SDL_AudioStream *audio;
 static void audio_sink(const int16_t *pcm, int frames)
 {
-    /* no maximo ~150 ms na fila: se o jogo atrasar, descarta em vez de acumular atraso */
-    if (SDL_GetAudioStreamQueued(audio) > 44100 * 4 * 15 / 100) return;
+    static const int16_t zeros[44100 * 2 * 6 / 100];
+    int q = SDL_GetAudioStreamQueued(audio);
+    /* no maximo ~200 ms na fila: se o jogo atrasar, descarta em vez de acumular atraso */
+    if (q > 44100 * 4 * 20 / 100) return;
+    /* fila esvaziou (quadro atrasado): recomeca com ~60 ms de folga, para um atraso
+       isolado nao virar uma sequencia de estalos */
+    if (q < 44100 * 4 / 100) SDL_PutAudioStreamData(audio, zeros, sizeof zeros);
     SDL_PutAudioStreamData(audio, pcm, frames * 4);
 }
 

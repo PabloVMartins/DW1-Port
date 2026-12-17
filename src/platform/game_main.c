@@ -91,6 +91,17 @@ static void on_vsync(void)
         uint32_t b = dw_pad_state();
         if (b != last) { fprintf(rec_out, "%ld %X\n", frames, (unsigned)b); fflush(rec_out); last = b; }
     }
+    if (getenv("DW_HICHECK") && dw_gpu.hv && !dw_gpu.disp_rgb24) {   /* depuracao: alta resolucao x original */
+        int S = dw_gpu.hs, x, y, bad = 0, bx = -1, by = -1;
+        for (y = 0; y < dw_gpu.disp_h; y++)
+            for (x = 0; x < dw_gpu.disp_w; x++) {
+                int X = (dw_gpu.disp_x + x) * S, Y = (dw_gpu.disp_y + y) * S;
+                uint16_t a = dw_gpu.vram[(dw_gpu.disp_y + y) & 511][(dw_gpu.disp_x + x) & 1023];
+                uint16_t b = dw_gpu.hv[(size_t)(Y % (512 * S)) * 1024 * S + (X % (1024 * S))];
+                if ((a & 0x7FFF) != (b & 0x7FFF)) { if (!bad) { bx = x; by = y; } bad++; }
+            }
+        if (bad) fprintf(stderr, "[hicheck] quadro %ld: %d pixels diferentes (primeiro em %d,%d)\n", frames, bad, bx, by);
+    }
     if (getenv("DW_TRACE_LAST") && frame_limit >= 0 && frames == frame_limit - 1) { extern int dw_gpu_trace; dw_gpu_trace = 1; }
     {   /* depuracao: DW_SNAP=N grava snap_<quadro>.ppm a cada N quadros */
         static long every = -1;
@@ -149,7 +160,7 @@ int main(int argc, char **argv)
     PsxExeInfo info;
     int i, have_disc = 0, cartao_dado = 0;
     static char installed[1024], ini[1024];
-    int has_opts = 0;
+    int has_opts = 0, gpu_threads_opt = 0;
 
     if (argc >= 3 && !strcmp(argv[1], "--verificar")) { extern int dw_verify_image(const char *); return dw_verify_image(argv[2]); }
     if (argc >= 4 && !strcmp(argv[1], "--instalar")) { extern int dw_install_image(const char *, const char *); return dw_install_image(argv[2], argv[3]); }
@@ -180,6 +191,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--png") && i + 1 < argc) ppm_out = argv[++i];
         else if (!strcmp(argv[i], "--debug")) dw_debug = 1;
         else if (!strcmp(argv[i], "--janela")) windowed = 1;
+        else if (!strcmp(argv[i], "--threads") && i + 1 < argc) gpu_threads_opt = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--resolucao") && i + 1 < argc) dw_cfg.resolucao = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--sem-videos")) { extern int dw_cd_enable_movies; dw_cd_enable_movies = 0; }
         else if (!strcmp(argv[i], "--sem-som")) { extern int dw_audio_off; dw_audio_off = 1; }
@@ -248,6 +260,11 @@ int main(int argc, char **argv)
 #endif
     dw_vsync_hook = on_vsync;
     printf("[port] iniciando o jogo\n");
+    {   /* threads da GPU de alta resolucao: uma por processador (ate 8) */
+        extern int dw_cpu_count(void);
+        int n = gpu_threads_opt > 0 ? gpu_threads_opt : dw_cpu_count();
+        gpu_set_threads(n > 8 ? 8 : n);
+    }
     gpu_set_scale(&dw_gpu, dw_cfg.resolucao);
     return dw_game_main();
 }

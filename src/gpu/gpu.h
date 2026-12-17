@@ -54,6 +54,10 @@ void gpu_fill_rect(Gpu *g, int x, int y, int w, int h, uint8_t r, uint8_t gr, ui
 
 /* Escala da resolucao interna (1 = original, ate 4). */
 void gpu_set_scale(Gpu *g, int s);
+/* Threads para desenhar a imagem de alta resolucao (chamar uma vez; 1 = sem threads). */
+void gpu_set_threads(int n);
+/* Executa os comandos de alta resolucao pendentes (antes de ler g->hv diretamente). */
+void gpu_hflush(Gpu *g);
 
 /* Converte a area de exibicao para RGBA8888 (byte 0 = R). Devolve largura/altura. */
 void gpu_display_rgba(const Gpu *g, uint32_t *out, int max_w, int max_h, int *w, int *h);
