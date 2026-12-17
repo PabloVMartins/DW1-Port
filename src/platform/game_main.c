@@ -139,6 +139,7 @@ static uint8_t *read_file(const char *path, size_t *n)
 }
 
 void dw_fatal(const char *msg);   /* fatal_msg.c */
+char dw_capture_dir[1024] = "Capturas";   /* F12 (present.c) */
 
 int main(int argc, char **argv)
 {
@@ -166,6 +167,7 @@ int main(int argc, char **argv)
     {   /* DigimonWorld.ini na pasta do executavel; as opcoes da linha de comando vem depois */
         snprintf(ini, sizeof ini, "%.*sDigimonWorld.ini", (int)(strlen(installed) - strlen("DigimonWorld.dat")), installed);
         dw_config_load(ini);
+        { snprintf(dw_capture_dir, sizeof dw_capture_dir, "%.*sCapturas", (int)(strlen(installed) - strlen("DigimonWorld.dat")), installed); }
         { extern int dw_audio_off, dw_cd_enable_movies; dw_audio_off = !dw_cfg.som; dw_cd_enable_movies = dw_cfg.videos; }
     }
     setvbuf(stdout, NULL, _IONBF, 0);   /* o log sai mesmo se o programa cair */

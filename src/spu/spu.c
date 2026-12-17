@@ -1,9 +1,10 @@
 /* SPU do PlayStation em software (ver spu.h).
    Baseado na documentacao publica do hardware (psx-spx): ADPCM de 16 bytes por bloco,
    envelope ADSR com passos/ciclos, varredura de volume, ruido e o algoritmo de reverb.
-   Interpolacao entre amostras: linear (o hardware usa uma tabela gaussiana). */
+   Interpolacao entre amostras: gaussiana de 4 pontos, com a tabela do hardware. */
 #include "spu.h"
 #include <string.h>
+#include "spu_gauss.h"
 
 #define RAM_BYTES 0x80000
 
@@ -21,7 +22,7 @@ typedef struct {
     int pos;              /* amostra dentro do bloco (0..28) */
     int16_t buf[28];
     int16_t hist[2];      /* duas ultimas amostras decodificadas (filtro ADPCM) */
-    int16_t prev, cur;    /* para interpolacao */
+    int16_t h[4];         /* 4 ultimas amostras (mais antiga primeiro) para a interpolacao */
     uint8_t flags;        /* flags do bloco atual */
     int phase;
     Env env;
@@ -136,8 +137,8 @@ static void decode_block(Voice *v)
 static void next_sample(Voice *v, int i)
 {
     if (v->need_block) decode_block(v);
-    v->prev = v->cur;
-    v->cur = v->buf[v->pos++];
+    v->h[0] = v->h[1]; v->h[1] = v->h[2]; v->h[2] = v->h[3];
+    v->h[3] = v->buf[v->pos++];
     if (v->pos >= 28) {           /* fim do bloco */
         if (v->flags & 1) {
             endx |= 1u << i;
@@ -156,7 +157,7 @@ static void key_on(int i)
     v->addr = (uint32_t)R(i * 16 + 6) * 8;
     v->counter = 0;
     v->hist[0] = v->hist[1] = 0;
-    v->prev = v->cur = 0;
+    memset(v->h, 0, sizeof v->h);
     v->need_block = 1;
     v->phase = PH_ATTACK;
     v->env.level = 0;
@@ -316,7 +317,13 @@ void spu_render(int16_t *out, int n)
             }
             if (step > 0x3FFF) step = 0x4000;
             if (non & (1u << i)) s = (int16_t)noise_level;
-            else s = v->prev + (((v->cur - v->prev) * (int32_t)(v->counter & 0xFFF)) >> 12);
+            else {
+                int g = (int)((v->counter >> 4) & 0xFF);
+                s  = (gauss[0x0FF - g] * v->h[0]) >> 15;
+                s += (gauss[0x1FF - g] * v->h[1]) >> 15;
+                s += (gauss[0x100 + g] * v->h[2]) >> 15;
+                s += (gauss[0x000 + g] * v->h[3]) >> 15;
+            }
             adsr_tick(v, i);
             s = (s * v->env.level) >> 15;
             v->out = s;

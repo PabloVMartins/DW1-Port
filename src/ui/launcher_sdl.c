@@ -174,6 +174,12 @@ int dw_launcher_run(const char *ini_path, int data_ok)
         case UI_PLAY: result = 1; break;
         case UI_QUIT: result = 0; break;
         case UI_OPEN_FOLDER: SDL_OpenURL(folder); break;
+        case UI_OPEN_SHOTS: {
+            char shots[1100];
+            snprintf(shots, sizeof shots, "%s/Capturas", folder);
+            SDL_CreateDirectory(shots);
+            SDL_OpenURL(shots);
+            break; }
         case UI_OPEN_URL: SDL_OpenURL(REPO_URL); break;
         case UI_BACKUP_CARD: backup_card(&ui); card_info(&ui); break;
         }

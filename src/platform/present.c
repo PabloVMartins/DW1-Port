@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include "config.h"
+extern int dw_debug;
 
 static SDL_Window *win;
 static SDL_Renderer *ren;
@@ -56,34 +57,40 @@ int dw_present_init(const char *titulo, int escala)
     return px ? 0 : 1;
 }
 
-/* F12: grava tela_NNN.ppm e vram_NNN.ppm na pasta atual (para depuracao) */
+/* F12: salva a tela em PNG (2x) na pasta Capturas, ao lado do executavel.
+   Com --debug tambem grava a VRAM inteira (vram_NNN.ppm) para depuracao. */
+extern char dw_capture_dir[1024];   /* game_main.c */
+int dw_png_write(const char *path, const uint32_t *rgba, int w, int h, int scale);
 void dw_present_snapshot(void)
 {
     static int n;
-    char nm[64];
-    FILE *f;
-    int x, y, w = 0, h = 0;
+    char nm[1200];
+    int w = 0, h = 0;
+    SDL_Time t = 0;
+    SDL_DateTime dt;
     n++;
-    snprintf(nm, sizeof nm, "vram_%03d.ppm", n);
-    f = fopen(nm, "wb");
-    if (f) {
-        fprintf(f, "P6\n1024 512\n255\n");
-        for (y = 0; y < 512; y++) for (x = 0; x < 1024; x++) {
-            uint16_t c = dw_gpu.vram[y][x];
-            unsigned char rgb[3] = { (unsigned char)((c & 31) << 3), (unsigned char)(((c >> 5) & 31) << 3), (unsigned char)(((c >> 10) & 31) << 3) };
-            fwrite(rgb, 1, 3, f);
-        }
-        fclose(f);
-    }
+    SDL_CreateDirectory(dw_capture_dir);
+    SDL_GetCurrentTime(&t);
+    SDL_TimeToDateTime(t, &dt, true);
     gpu_display_rgba(&dw_gpu, px, 1024, 512, &w, &h);
-    snprintf(nm, sizeof nm, "tela_%03d.ppm", n);
-    f = fopen(nm, "wb");
-    if (f && w > 0) {
-        fprintf(f, "P6\n%d %d\n255\n", w, h);
-        for (y = 0; y < w * h; y++) { unsigned char c[3] = { (unsigned char)px[y], (unsigned char)(px[y] >> 8), (unsigned char)(px[y] >> 16) }; fwrite(c, 1, 3, f); }
+    snprintf(nm, sizeof nm, "%s/digimon_%04d%02d%02d_%02d%02d%02d.png", dw_capture_dir,
+             dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second);
+    if (w > 0 && dw_png_write(nm, px, w, h, 2) == 0) fprintf(stderr, "[port] F12: %s\n", nm);
+    if (dw_debug) {
+        FILE *f;
+        int x, y;
+        snprintf(nm, sizeof nm, "%s/vram_%03d.ppm", dw_capture_dir, n);
+        f = fopen(nm, "wb");
+        if (f) {
+            fprintf(f, "P6\n1024 512\n255\n");
+            for (y = 0; y < 512; y++) for (x = 0; x < 1024; x++) {
+                uint16_t c = dw_gpu.vram[y][x];
+                unsigned char rgb[3] = { (unsigned char)((c & 31) << 3), (unsigned char)(((c >> 5) & 31) << 3), (unsigned char)(((c >> 10) & 31) << 3) };
+                fwrite(rgb, 1, 3, f);
+            }
+            fclose(f);
+        }
     }
-    if (f) fclose(f);
-    fprintf(stderr, "[port] F12: gravados vram_%03d.ppm e tela_%03d.ppm\n", n, n);
 }
 
 int dw_present_frame(void)

@@ -543,6 +543,7 @@ static void page_saves(Ui *ui, float y)
     text(F_REG, 12, MAIN_X + 54, y + 90, C_DIM, 0, ui->card_path);
     if (button(MAIN_X + 54, y + 104, 170, 34, "Abrir a pasta", 0)) ui->action = UI_OPEN_FOLDER;
     if (ui->card_exists && button(MAIN_X + 236, y + 104, 230, 34, "Fazer cópia de segurança", 0)) ui->action = UI_BACKUP_CARD;
+    if (button(MAIN_X + MAIN_W - 200, y + 104, 180, 34, "Capturas de tela (F12)", 0)) ui->action = UI_OPEN_SHOTS;
     y += 180;
     section(y, "DICAS", NULL, 0, ui);
     text(F_REG, 13.5f, MAIN_X, y + 30, C_TEXT, 0, "• O arquivo cartao1.mcd tem o formato dos emuladores (DuckStation .mcd, ePSXe .mcr).");
