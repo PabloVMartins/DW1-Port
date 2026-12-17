@@ -1,12 +1,14 @@
 #include <stdio.h>
 #include "gpu.h"
+#include "../gte/gte.h"
+#include <math.h>
 
 #include <stdlib.h>
 #include <string.h>
 
 Gpu dw_gpu;
 
-typedef struct { int x, y, r, g, b, u, v; } Vtx;
+typedef struct { int x, y, r, g, b, u, v; int hp; float fx, fy; } Vtx;  /* hp: fx/fy validos (precisao de geometria) */
 
 static int s11(int v) { return (int)((uint32_t)v << 21) >> 21; }
 static int imin(int a, int b) { return a < b ? a : b; }
@@ -307,7 +309,10 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
     int k;
     if (abs(a.x - b.x) > 1023 || abs(b.x - c.x) > 1023 || abs(a.x - c.x) > 1023) return;
     if (abs(a.y - b.y) > 511 || abs(b.y - c.y) > 511 || abs(a.y - c.y) > 511) return;
-    a.x *= S; a.y *= S; b.x *= S; b.y *= S; c.x *= S; c.y *= S;
+#define HSCALE(p) do { if ((p).hp) { (p).x = (int)lrintf((p).fx * S); (p).y = (int)lrintf((p).fy * S); } \
+                         else { (p).x *= S; (p).y *= S; } } while (0)
+    HSCALE(a); HSCALE(b); HSCALE(c);
+#undef HSCALE
     area = edge(a.x, a.y, b.x, b.y, c.x, c.y);
     if (area == 0) return;
     if (area < 0) { Vtx t = b; b = c; c = t; area = -area; }
@@ -645,6 +650,10 @@ static void poly(Gpu *g, const uint32_t *w, int n)
         if (tex) { if (idx >= n) return; tc = w[idx++]; }
         v[k].x = s11((int)(xy & 0xFFFF)) + g->ofs_x;
         v[k].y = s11((int)(xy >> 16)) + g->ofs_y;
+        v[k].hp = 0;
+        if (g->hv && dw_pgxp_enabled && dw_pgxp_lookup(&w[idx - (tex ? 2 : 1)], xy, &v[k].fx, &v[k].fy)) {
+            v[k].fx += (float)g->ofs_x; v[k].fy += (float)g->ofs_y; v[k].hp = 1;
+        }
         v[k].r = (int)(col & 0xFF); v[k].g = (int)((col >> 8) & 0xFF); v[k].b = (int)((col >> 16) & 0xFF);
         v[k].u = (int)(tc & 0xFF); v[k].v = (int)((tc >> 8) & 0xFF);
         if (tex && k == 0) { clutx = (int)((tc >> 16) & 0x3F) * 16; cluty = (int)((tc >> 22) & 0x1FF); }
@@ -683,7 +692,7 @@ static void lines(Gpu *g, const uint32_t *w, int n)
         cur.x = s11((int)(xy & 0xFFFF)) + g->ofs_x;
         cur.y = s11((int)(xy >> 16)) + g->ofs_y;
         cur.r = (int)(col & 0xFF); cur.g = (int)((col >> 8) & 0xFF); cur.b = (int)((col >> 16) & 0xFF);
-        cur.u = cur.v = 0;
+        cur.u = cur.v = 0; cur.hp = 0;
         if (have) {
             b = cur;
             if (dw_gpu_trace) fprintf(stderr, "[gpu] linha cmd %02X (%d,%d)-(%d,%d) cor %06X n=%d\n", cmd, a.x, a.y, b.x, b.y, col, n);

@@ -16,6 +16,11 @@ typedef struct DwGte {
     int32_t dr[32]; /* registradores de dados   (cop2d) */
     int32_t cr[32]; /* registradores de controle (cop2c) */
     uint32_t unimplemented; /* quantas vezes um comando nao implementado foi chamado */
+    /* precisao de geometria: posicao de tela com fracao para SXY0..2 (valida se
+       sxy_i[k] ainda for igual ao registrador) */
+    float sxy_fx[3], sxy_fy[3];
+    int32_t sxy_i[3];
+    uint8_t sxy_ok[3];
 } DwGte;
 
 extern DwGte dw_gte;
@@ -27,6 +32,13 @@ void     dw_gte_ctc2(int reg, uint32_t v);
 uint32_t dw_gte_cfc2(int reg);
 void     dw_gte_cop2(uint32_t cmd);
 uint32_t dw_gte_divide(uint32_t h, uint32_t sz3); /* exposta para testes */
+
+/* Precisao de geometria (estilo PGXP): ao gravar SXY na memoria, guarda a posicao
+   com fracao numa tabela por endereco; a GPU de alta resolucao consulta. */
+extern int dw_pgxp_enabled;
+void dw_pgxp_st(uintptr_t addr, int reg);          /* grava SXY(reg 12..14) em addr */
+void dw_pgxp_cp(void *dst, const void *src);      /* copia 4 bytes levando a fracao junto */
+int  dw_pgxp_lookup(const void *addr, uint32_t val, float *fx, float *fy);
 
 /* Acesso a memoria do host sem problemas de alinhamento. */
 static inline uint32_t DW_LD32(uintptr_t a) { uint32_t v; __builtin_memcpy(&v, (const void *)a, 4); return v; }

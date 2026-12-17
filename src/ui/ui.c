@@ -451,6 +451,9 @@ static void page_image(Ui *ui, float y)
     y += 54;
     row(y, "Pixels", "Nítidos como no original ou suavizados");
     dw_cfg.suavizar = segmented(MAIN_X + MAIN_W, y + 10, imgq, 2, dw_cfg.suavizar);
+    y += 54;
+    row(y, "Geometria precisa", "Tira o tremor dos modelos 3D (só com resolução 2× ou mais)");
+    dw_cfg.precisao = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.precisao);
 }
 
 static void page_sound(Ui *ui, float y)

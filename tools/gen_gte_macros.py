@@ -112,6 +112,8 @@ def translate(insn, temps, used):
     if mn == "lwc2":
         return "dw_gte_mtc2(%d, DW_LD32(%s));" % (gte_num(args[0]), mem(args[1], used))
     if mn == "swc2":
+        if gte_num(args[0]) in (12, 13, 14):   # SXY: guarda tambem a posicao com fracao
+            return "dw_pgxp_st(%s, %d);" % (mem(args[1], used), gte_num(args[0]))
         return "DW_ST32(%s, dw_gte_mfc2(%d));" % (mem(args[1], used), gte_num(args[0]))
     if mn == "mtc2":
         return "dw_gte_mtc2(%d, %s);" % (gte_num(args[1]), reg(args[0], temps))

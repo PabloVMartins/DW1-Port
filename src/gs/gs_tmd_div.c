@@ -85,7 +85,7 @@ static long div_RotAverageNclip3(DivV *v0, DivV *v1, DivV *v2, u_long *sxy0, u_l
     G_CMD(CMD_NCLIP);
     r = (int32_t)G_MFC2(R_MAC0);
     if (r > 0) {
-        *sxy0 = G_MFC2(R_SXY0); *sxy1 = G_MFC2(R_SXY1); *sxy2 = G_MFC2(R_SXY2);
+        dw_pgxp_st((uintptr_t)sxy0, R_SXY0); dw_pgxp_st((uintptr_t)sxy1, R_SXY1); dw_pgxp_st((uintptr_t)sxy2, R_SXY2);
         *p = G_MFC2(R_IR0);
         G_CMD(CMD_AVSZ3);
         *otz = G_MFC2(R_OTZ);
@@ -99,7 +99,7 @@ static long div_RotAverage3(DivV *v0, DivV *v1, DivV *v2, u_long *sxy0, u_long *
 {
     ld_v(R_VXY0, v0); ld_v(R_VXY1, v1); ld_v(R_VXY2, v2);
     G_CMD(CMD_RTPT);
-    *sxy0 = G_MFC2(R_SXY0); *sxy1 = G_MFC2(R_SXY1); *sxy2 = G_MFC2(R_SXY2);
+    dw_pgxp_st((uintptr_t)sxy0, R_SXY0); dw_pgxp_st((uintptr_t)sxy1, R_SXY1); dw_pgxp_st((uintptr_t)sxy2, R_SXY2);
     *flag = G_CFC2(C_FLAG);
     *p = G_MFC2(R_IR0);
     G_CMD(CMD_AVSZ3);
@@ -119,10 +119,10 @@ static long div_RotAverageNclip4(DivV *v0, DivV *v1, DivV *v2, DivV *v3, u_long 
     G_CMD(CMD_NCLIP);
     r = (int32_t)G_MFC2(R_MAC0);
     if (r > 0) {
-        *sxy0 = G_MFC2(R_SXY0); *sxy1 = G_MFC2(R_SXY1); *sxy2 = G_MFC2(R_SXY2);
+        dw_pgxp_st((uintptr_t)sxy0, R_SXY0); dw_pgxp_st((uintptr_t)sxy1, R_SXY1); dw_pgxp_st((uintptr_t)sxy2, R_SXY2);
         ld_v(R_VXY0, v3);
         G_CMD(CMD_RTPS);
-        *sxy3 = G_MFC2(R_SXY2);
+        dw_pgxp_st((uintptr_t)sxy3, R_SXY2);
         *p = G_MFC2(R_IR0);
         *flag = G_CFC2(C_FLAG) | f1;
         G_CMD(CMD_AVSZ4);
@@ -159,7 +159,7 @@ static u_long *Add_Prim_FT3(u_long *pk, DivPar *par, DivV *a, DivV *b, DivV *c)
     pk[5] = (u_short)b->uv + ((u_long)par->tpage << 16);
     pk[7] = (u_short)c->uv;
     pk[1] = par->code;
-    pk[2] = a->sxy; pk[4] = b->sxy; pk[6] = c->sxy;
+    dw_pgxp_cp(&pk[2], &a->sxy); dw_pgxp_cp(&pk[4], &b->sxy); dw_pgxp_cp(&pk[6], &c->sxy);
     pk[0] = link_ot(par, pk, 0x07000000);
     return pk + 8;
 }
@@ -171,7 +171,7 @@ static u_long *Add_Prim_GT3(u_long *pk, DivPar *par, DivV *a, DivV *b, DivV *c)
     pk[6] = (u_short)b->uv + ((u_long)par->tpage << 16);
     pk[9] = (u_short)c->uv;
     B(a->col, 3) = B(par->code, 3);
-    pk[2] = a->sxy; pk[5] = b->sxy; pk[8] = c->sxy;
+    dw_pgxp_cp(&pk[2], &a->sxy); dw_pgxp_cp(&pk[5], &b->sxy); dw_pgxp_cp(&pk[8], &c->sxy);
     {
         u_long tag = link_ot(par, pk, 0x09000000);
         pk[1] = a->col; pk[4] = b->col; pk[7] = c->col;
@@ -188,7 +188,7 @@ static u_long *Add_Prim_FT4(u_long *pk, DivPar *par, DivV *a, DivV *b, DivV *c, 
     pk[7] = (u_short)c->uv;
     pk[9] = (u_short)d->uv;
     pk[1] = par->code;
-    pk[2] = a->sxy; pk[4] = b->sxy; pk[6] = c->sxy; pk[8] = d->sxy;
+    dw_pgxp_cp(&pk[2], &a->sxy); dw_pgxp_cp(&pk[4], &b->sxy); dw_pgxp_cp(&pk[6], &c->sxy); dw_pgxp_cp(&pk[8], &d->sxy);
     pk[0] = link_ot(par, pk, 0x09000000);
     return pk + 10;
 }
@@ -201,7 +201,7 @@ static u_long *Add_Prim_GT4(u_long *pk, DivPar *par, DivV *a, DivV *b, DivV *c, 
     pk[9] = (u_short)c->uv;
     pk[12] = (u_short)d->uv;
     B(a->col, 3) = B(par->code, 3);
-    pk[2] = a->sxy; pk[5] = b->sxy; pk[8] = c->sxy; pk[11] = d->sxy;
+    dw_pgxp_cp(&pk[2], &a->sxy); dw_pgxp_cp(&pk[5], &b->sxy); dw_pgxp_cp(&pk[8], &c->sxy); dw_pgxp_cp(&pk[11], &d->sxy);
     {
         u_long tag = link_ot(par, pk, 0x0C000000);
         pk[1] = a->col; pk[4] = b->col; pk[7] = c->col; pk[10] = d->col;
@@ -262,7 +262,7 @@ static void st_rtpt3(DivN3 *nd, int with_sz)
     if (with_sz) {
         nd->v[0].sz = G_MFC2(R_SZ1); nd->v[1].sz = G_MFC2(R_SZ2); nd->v[2].sz = G_MFC2(R_SZ3);
     }
-    nd->v[0].sxy = G_MFC2(R_SXY0); nd->v[1].sxy = G_MFC2(R_SXY1); nd->v[2].sxy = G_MFC2(R_SXY2);
+    dw_pgxp_st((uintptr_t)&nd->v[0].sxy, R_SXY0); dw_pgxp_st((uintptr_t)&nd->v[1].sxy, R_SXY1); dw_pgxp_st((uintptr_t)&nd->v[2].sxy, R_SXY2);
 }
 
 static void ld_rtpt3(DivN3 *nd)
@@ -372,7 +372,7 @@ static void rtpt4_first(DivN4 *nd)
 
 static void st_rtpt4_first(DivN4 *nd)
 {
-    nd->v[0].sxy = G_MFC2(R_SXY0); nd->v[1].sxy = G_MFC2(R_SXY1); nd->v[4].sxy = G_MFC2(R_SXY2);
+    dw_pgxp_st((uintptr_t)&nd->v[0].sxy, R_SXY0); dw_pgxp_st((uintptr_t)&nd->v[1].sxy, R_SXY1); dw_pgxp_st((uintptr_t)&nd->v[4].sxy, R_SXY2);
     nd->v[0].sz = G_MFC2(R_SZ1); nd->v[1].sz = G_MFC2(R_SZ2); nd->v[4].sz = G_MFC2(R_SZ3);
     ld_v(R_VXY0, &nd->v[2]); ld_v(R_VXY1, &nd->v[3]);
 }
@@ -399,14 +399,14 @@ static u_long *RCpolyFT4A(u_long *pk, DivPar *par, u_long lv, DivN4 *nd, u_long 
     G_CMD(CMD_RTPT);
     mid4_b(nd, 9);
     if (par->ndiv == lv + 1) {
-        nd->v[2].sxy = G_MFC2(R_SXY0); nd->v[3].sxy = G_MFC2(R_SXY1);
+        dw_pgxp_st((uintptr_t)&nd->v[2].sxy, R_SXY0); dw_pgxp_st((uintptr_t)&nd->v[3].sxy, R_SXY1);
         for (k = 0; k < 4; k++) {
             DivN4 c; kids4(nd, &c, k);
             pk = Add_Prim_FT4(pk, par, NP(&c, 0), NP(&c, 1), NP(&c, 2), NP(&c, 3));
         }
         return pk;
     }
-    nd->v[2].sxy = G_MFC2(R_SXY0); nd->v[3].sxy = G_MFC2(R_SXY1);
+    dw_pgxp_st((uintptr_t)&nd->v[2].sxy, R_SXY0); dw_pgxp_st((uintptr_t)&nd->v[3].sxy, R_SXY1);
     nd->v[2].sz = G_MFC2(R_SZ1); nd->v[3].sz = G_MFC2(R_SZ2);
     nd[1].ra = ra;
     for (k = 0; k < 4; k++) { kids4(nd, nd + 1, k); pk = RCpolyFT4A(pk, par, lv + 1, nd + 1, ra_FT4[k]); }
@@ -427,7 +427,7 @@ static u_long *RCpolyGT4A(u_long *pk, DivPar *par, u_long lv, DivN4 *nd, u_long 
     st_rtpt4_first(nd);
     G_CMD(CMD_RTPT);
     mid4_b(nd, 12); mid4_b(nd, 13); mid4_b(nd, 14);
-    nd->v[2].sxy = G_MFC2(R_SXY0); nd->v[3].sxy = G_MFC2(R_SXY1);
+    dw_pgxp_st((uintptr_t)&nd->v[2].sxy, R_SXY0); dw_pgxp_st((uintptr_t)&nd->v[3].sxy, R_SXY1);
     nd->v[2].sz = G_MFC2(R_SZ1); nd->v[3].sz = G_MFC2(R_SZ2);
     if (par->ndiv == lv + 1) {
         for (k = 0; k < 4; k++) {

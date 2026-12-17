@@ -192,6 +192,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--debug")) dw_debug = 1;
         else if (!strcmp(argv[i], "--janela")) windowed = 1;
         else if (!strcmp(argv[i], "--threads") && i + 1 < argc) gpu_threads_opt = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--precisao") && i + 1 < argc) dw_cfg.precisao = atoi(argv[++i]) != 0;
         else if (!strcmp(argv[i], "--resolucao") && i + 1 < argc) dw_cfg.resolucao = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--sem-videos")) { extern int dw_cd_enable_movies; dw_cd_enable_movies = 0; }
         else if (!strcmp(argv[i], "--sem-som")) { extern int dw_audio_off; dw_audio_off = 1; }
@@ -266,5 +267,6 @@ int main(int argc, char **argv)
         gpu_set_threads(n > 8 ? 8 : n);
     }
     gpu_set_scale(&dw_gpu, dw_cfg.resolucao);
+    {   extern int dw_pgxp_enabled; dw_pgxp_enabled = dw_cfg.precisao && dw_cfg.resolucao > 1; }
     return dw_game_main();
 }

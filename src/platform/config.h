@@ -10,6 +10,7 @@ typedef struct {
     int volume, volume_videos, som, videos;
     char teclas[DW_NBUTTONS][96];
     char controle[DW_NBUTTONS][96];
+    int precisao;   /* geometria precisa (sem tremor) na resolucao interna maior */
 } DwConfig;
 
 extern DwConfig dw_cfg;

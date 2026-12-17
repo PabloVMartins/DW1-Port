@@ -31,7 +31,7 @@
 #define LHU(p, o) DW_LD16((uintptr_t)(p) + (o))
 #define LB(p, o)  ((uint32_t)(int32_t)(int8_t)DW_LD8((uintptr_t)(p) + (o)))
 #define SW(pk, o, v) DW_ST32((uintptr_t)(pk) + (o), (uint32_t)(v))
-#define SWC2(pk, o, r) SW(pk, o, G_MFC2(r))
+#define SWC2(pk, o, r) do { if ((r) >= 12 && (r) <= 14) dw_pgxp_st((uintptr_t)(pk) + (o), (r)); else SW(pk, o, G_MFC2(r)); } while (0)
 
 /* carrega o vetor de indice idx (SVECTOR de 8 bytes) em V0/V1/V2 (reg = 0, 2, 4) */
 static inline void ldv(int reg, const void *tab, uint32_t idx)

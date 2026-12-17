@@ -343,7 +343,7 @@ long RotTransPers(SVECTOR *v0, long *sxy, long *p, long *flag)
 {
     gte_ldv0(v0);
     gte_rtps();
-    *sxy = (long)(int32_t)dw_gte_mfc2(14);
+    dw_pgxp_st((uintptr_t)sxy, 14);
     *p = (long)(int32_t)dw_gte_mfc2(8);
     *flag = (long)(int32_t)dw_gte_cfc2(31);
     return (long)(dw_gte_mfc2(19) >> 2);
@@ -354,9 +354,9 @@ long RotTransPers3(SVECTOR *v0, SVECTOR *v1, SVECTOR *v2, long *sxy0, long *sxy1
 {
     gte_ldv3(v0, v1, v2);
     gte_rtpt();
-    *sxy0 = (long)(int32_t)dw_gte_mfc2(12);
-    *sxy1 = (long)(int32_t)dw_gte_mfc2(13);
-    *sxy2 = (long)(int32_t)dw_gte_mfc2(14);
+    dw_pgxp_st((uintptr_t)sxy0, 12);
+    dw_pgxp_st((uintptr_t)sxy1, 13);
+    dw_pgxp_st((uintptr_t)sxy2, 14);
     *p = (long)(int32_t)dw_gte_mfc2(8);
     *flag = (long)(int32_t)dw_gte_cfc2(31);
     return (long)(dw_gte_mfc2(19) >> 2);
@@ -368,13 +368,13 @@ long RotTransPers4(SVECTOR *v0, SVECTOR *v1, SVECTOR *v2, SVECTOR *v3, long *sxy
     uint32_t f;
     gte_ldv3(v0, v1, v2);
     gte_rtpt();
-    *sxy0 = (long)(int32_t)dw_gte_mfc2(12);
-    *sxy1 = (long)(int32_t)dw_gte_mfc2(13);
-    *sxy2 = (long)(int32_t)dw_gte_mfc2(14);
+    dw_pgxp_st((uintptr_t)sxy0, 12);
+    dw_pgxp_st((uintptr_t)sxy1, 13);
+    dw_pgxp_st((uintptr_t)sxy2, 14);
     f = dw_gte_cfc2(31);
     gte_ldv0(v3);
     gte_rtps();
-    *sxy3 = (long)(int32_t)dw_gte_mfc2(14);
+    dw_pgxp_st((uintptr_t)sxy3, 14);
     *p = (long)(int32_t)dw_gte_mfc2(8);
     *flag = (long)(int32_t)(f | dw_gte_cfc2(31));
     return (long)(dw_gte_mfc2(19) >> 2);
@@ -391,9 +391,9 @@ long RotNclip3(SVECTOR *v0, SVECTOR *v1, SVECTOR *v2, long *sxy0, long *sxy1, lo
     gte_nclip();
     mac0 = (long)(int32_t)dw_gte_mfc2(24);
     if (mac0 <= 0) return mac0;
-    *sxy0 = (long)(int32_t)dw_gte_mfc2(12);
-    *sxy1 = (long)(int32_t)dw_gte_mfc2(13);
-    *sxy2 = (long)(int32_t)dw_gte_mfc2(14);
+    dw_pgxp_st((uintptr_t)sxy0, 12);
+    dw_pgxp_st((uintptr_t)sxy1, 13);
+    dw_pgxp_st((uintptr_t)sxy2, 14);
     *p = (long)(int32_t)dw_gte_mfc2(8);
     *otz = (long)((int32_t)dw_gte_mfc2(19) >> 2);
     return mac0;
@@ -413,12 +413,12 @@ long RotNclip4(SVECTOR *v0, SVECTOR *v1, SVECTOR *v2, SVECTOR *v3, long *sxy0, l
     *flag = (long)(int32_t)f1;
     mac0 = (long)(int32_t)dw_gte_mfc2(24);
     if (mac0 <= 0) return mac0;
-    *sxy0 = (long)(int32_t)dw_gte_mfc2(12);
-    *sxy1 = (long)(int32_t)dw_gte_mfc2(13);
-    *sxy2 = (long)(int32_t)dw_gte_mfc2(14);
+    dw_pgxp_st((uintptr_t)sxy0, 12);
+    dw_pgxp_st((uintptr_t)sxy1, 13);
+    dw_pgxp_st((uintptr_t)sxy2, 14);
     gte_ldv0(v3);
     gte_rtps();
-    *sxy3 = (long)(int32_t)dw_gte_mfc2(14);
+    dw_pgxp_st((uintptr_t)sxy3, 14);
     *p = (long)(int32_t)dw_gte_mfc2(8);
     f2 = dw_gte_cfc2(31);
     *otz = (long)((int32_t)dw_gte_mfc2(19) >> 2);
