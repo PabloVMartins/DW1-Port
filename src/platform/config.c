@@ -7,6 +7,7 @@
 #include "config.h"
 
 DwConfig dw_cfg = {
+    1,   /* configurador: janela de configuracoes antes do jogo */
     3,   /* escala */
     0,   /* tela_cheia */
     0,   /* suavizar */
@@ -38,14 +39,18 @@ static void trim(char *s)
     while (e > s && isspace((unsigned char)e[-1])) *--e = 0;
 }
 
-static void write_default(const char *path)
+void dw_config_save(const char *path)
 {
     FILE *f = fopen(path, "w");
     int i;
     if (!f) return;
     fprintf(f,
         "; Configuracoes do Digimon World (port nativo).\n"
+        "; Pode ser editado aqui ou na janela de configuracoes que abre antes do jogo.\n"
         "; Apague este arquivo para voltar aos valores padrao.\n\n"
+        "[geral]\n"
+        "; 0 = abre o jogo direto, sem a janela de configuracoes\n"
+        "configurar_ao_abrir = %d\n\n"
         "[janela]\n"
         "; tamanho inicial da janela (1 = 320x240, 2 = 640x480, 3 = 960x720...)\n"
         "escala = %d\n"
@@ -54,7 +59,7 @@ static void write_default(const char *path)
         "; 0 = pixels nitidos, 1 = imagem suavizada\n"
         "suavizar = %d\n"
         "; 4:3 (padrao), esticar (ocupa a janela toda) ou inteiro (so multiplos exatos, sem distorcao)\n"
-        "proporcao = 4:3\n\n"
+        "proporcao = %s\n\n"
         "[som]\n"
         "; 0 = sem som\n"
         "som = %d\n"
@@ -67,7 +72,8 @@ static void write_default(const char *path)
         "[teclado]\n"
         "; nomes das teclas como no SDL (ex.: Up, Return, Space, Left Shift, Keypad 8);\n"
         "; mais de uma tecla por botao separadas por virgula\n",
-        dw_cfg.escala, dw_cfg.tela_cheia, dw_cfg.suavizar, dw_cfg.som, dw_cfg.volume, dw_cfg.volume_videos, dw_cfg.videos);
+        dw_cfg.configurador, dw_cfg.escala, dw_cfg.tela_cheia, dw_cfg.suavizar,
+        dw_cfg.proporcao == 1 ? "esticar" : (dw_cfg.proporcao == 2 ? "inteiro" : "4:3"), dw_cfg.som, dw_cfg.volume, dw_cfg.volume_videos, dw_cfg.videos);
     for (i = 0; i < DW_NBUTTONS; i++) fprintf(f, "%s = %s\n", dw_cfg_button_names[i], dw_cfg.teclas[i]);
     fprintf(f, "\n[controle]\n"
                "; botoes do controle: sul, leste, oeste, norte (posicao, como no PlayStation),\n"
@@ -76,11 +82,15 @@ static void write_default(const char *path)
     fclose(f);
 }
 
+DwConfig dw_cfg_padrao;
+
 void dw_config_load(const char *path)
 {
     FILE *f = fopen(path, "r");
     char line[512], sec[32] = "";
-    if (!f) { write_default(path); return; }
+    static int once;
+    if (!once) { dw_cfg_padrao = dw_cfg; once = 1; }
+    if (!f) { dw_config_save(path); return; }
     while (fgets(line, sizeof line, f)) {
         char *eq, *k, *v;
         int i, n;
@@ -92,7 +102,9 @@ void dw_config_load(const char *path)
         trim(k); trim(v);
         for (i = 0; k[i]; i++) k[i] = (char)tolower((unsigned char)k[i]);
         n = atoi(v);
-        if (!strcmp(sec, "janela")) {
+        if (!strcmp(sec, "geral")) {
+            if (!strcmp(k, "configurar_ao_abrir")) dw_cfg.configurador = n != 0;
+        } else if (!strcmp(sec, "janela")) {
             if (!strcmp(k, "escala") && n >= 1 && n <= 10) dw_cfg.escala = n;
             else if (!strcmp(k, "tela_cheia")) dw_cfg.tela_cheia = n != 0;
             else if (!strcmp(k, "suavizar")) dw_cfg.suavizar = n != 0;

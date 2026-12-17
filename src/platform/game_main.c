@@ -147,7 +147,8 @@ int main(int argc, char **argv)
     size_t exe_n = 0;
     PsxExeInfo info;
     int i, have_disc = 0, cartao_dado = 0;
-    static char installed[1024];
+    static char installed[1024], ini[1024];
+    int has_opts = 0;
 
     if (argc >= 3 && !strcmp(argv[1], "--verificar")) { extern int dw_verify_image(const char *); return dw_verify_image(argv[2]); }
     if (argc >= 4 && !strcmp(argv[1], "--instalar")) { extern int dw_install_image(const char *, const char *); return dw_install_image(argv[2], argv[3]); }
@@ -163,7 +164,6 @@ int main(int argc, char **argv)
         else snprintf(installed, sizeof installed, "DigimonWorld.dat");
     }
     {   /* DigimonWorld.ini na pasta do executavel; as opcoes da linha de comando vem depois */
-        char ini[1024];
         snprintf(ini, sizeof ini, "%.*sDigimonWorld.ini", (int)(strlen(installed) - strlen("DigimonWorld.dat")), installed);
         dw_config_load(ini);
         { extern int dw_audio_off, dw_cd_enable_movies; dw_audio_off = !dw_cfg.som; dw_cd_enable_movies = dw_cfg.videos; }
@@ -172,6 +172,7 @@ int main(int argc, char **argv)
     windowed = 1;
     if (dw_psx_ram_init()) return 1;
     { extern void dw_nullpage_install(void); dw_nullpage_install(); }
+    for (i = 1; i < argc; i++) if (argv[i][0] == '-' && argv[i][1] == '-') has_opts = 1;
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--frames") && i + 1 < argc) { frame_limit = atol(argv[++i]); windowed = 0; }
         else if (!strcmp(argv[i], "--png") && i + 1 < argc) ppm_out = argv[++i];
@@ -230,6 +231,13 @@ int main(int argc, char **argv)
     windowed = 0;
     if (frame_limit < 0) frame_limit = 600;
 #else
+    {   /* janela de configuracoes antes do jogo (so quando aberto sem opcoes) */
+        extern int dw_launcher_run(const char *), dw_launcher_shift(void);
+        if (windowed && !has_opts && (dw_cfg.configurador || dw_launcher_shift())) {
+            if (!dw_launcher_run(ini)) return 0;
+            { extern int dw_audio_off, dw_cd_enable_movies; dw_audio_off = !dw_cfg.som; dw_cd_enable_movies = dw_cfg.videos && dw_cd_enable_movies; }
+        }
+    }
     {
         extern DwConfig dw_cfg;
         if (windowed && dw_present_init("Digimon World (port nativo) v" DW_VERSAO, dw_cfg.escala)) return 1;

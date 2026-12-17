@@ -13,10 +13,13 @@ CONTROLES
   Alt+Enter = tela cheia. F12 = salva uma foto da tela (tela_NNN.ppm). Feche pelo X da janela.
 
 CONFIGURACOES
-  DigimonWorld.ini, nesta pasta (criado na primeira vez que o jogo abre; abra no Bloco de
-  Notas): tamanho da janela, tela cheia, proporcao (4:3, esticar, inteiro), imagem nitida ou
-  suavizada, volume geral e dos videos, pular videos e as teclas/botoes de cada comando.
-  Apague o arquivo para voltar ao padrao.
+  Ao abrir o jogo aparece a janela de configuracoes: tamanho da janela, tela cheia,
+  proporcao (4:3, esticar, inteiro), imagem nitida ou suavizada, som, volumes, videos e
+  "Teclado e controle..." (clique no campo e aperte a tecla ou o botao desejado).
+  Clique em Jogar para comecar.
+  Para abrir direto no jogo, desmarque "Mostrar esta janela ao abrir o jogo"; para ve-la de
+  novo, segure Shift ao abrir o jogo.
+  As escolhas ficam em DigimonWorld.ini (pode ser editado no Bloco de Notas tambem).
 
 MEMORY CARD
   O cartao da porta 1 e o arquivo cartao1.mcd nesta pasta (criado na primeira vez).

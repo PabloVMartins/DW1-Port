@@ -36,7 +36,7 @@ SDLF=""; SDLL=""
 if [ -n "$SDL" ]; then
   SDLF="-DDW_HAVE_SDL3 -I$SDL/include"
   if [ "$TARGET" = win ]; then
-    SDLL="-L$SDL/lib -lSDL3 -lgdi32 -luser32 -lwinmm -limm32 -lole32 -loleaut32 -lversion -lsetupapi -lshell32 -ladvapi32 -luuid -lcfgmgr32"
+    SDLL="-L$SDL/lib -lSDL3 -lgdi32 -luser32 -lwinmm -limm32 -lole32 -loleaut32 -lversion -lsetupapi -lshell32 -ladvapi32 -luuid -lcfgmgr32 -lcomctl32"
   else
     SDLL="-L$SDL/lib -lSDL3 -lpthread -ldl -lm"
   fi
@@ -78,15 +78,21 @@ for o in btl:80052AE0 std:80052AE0 vs:80052AE0 kar:80053800 eab:80060000 endi:80
 done
 # 2) bibliotecas do port
 PSRC="src/gs/*.c src/gte/gte.c src/gte/libgte_math.c src/gpu/libgpu_api.c src/gpu/gpu.c \
-      src/platform/psx_cd.c src/platform/psx_sys.c src/platform/psx_pad.c src/platform/psx_stubs.c src/platform/psx_card.c src/platform/psx_snd.c src/platform/psx_movie.c src/platform/install.c src/platform/fatal_msg.c src/platform/config.c src/spu/spu.c \
+      src/platform/psx_cd.c src/platform/psx_sys.c src/platform/psx_pad.c src/platform/psx_stubs.c src/platform/psx_card.c src/platform/psx_snd.c src/platform/psx_movie.c src/platform/install.c src/platform/fatal_msg.c src/platform/config.c src/platform/launcher.c src/spu/spu.c \
       src/platform/game_main.c src/platform/psx_ram.c src/platform/nullpage.c src/psx/psx_mem.c src/psx/mips.c src/disc/disc.c"
 [ -n "$SDL" ] && PSRC="$PSRC src/platform/present.c"
 cd "$ROOT"
 # icone opcional do executavel (Windows): DW_ICON=arquivo.ico
 RES=""
-if [ "$TARGET" = win ] && [ -n "$DW_ICON" ] && [ -f "$DW_ICON" ]; then
-  printf '1 ICON "%s"\n' "$DW_ICON" > "$OBJ/icone.rc"
-  i686-w64-mingw32-windres "$OBJ/icone.rc" -O coff -o "$OBJ/icone.res.o" && RES="$OBJ/icone.res.o"
+if [ "$TARGET" = win ]; then
+  # manifesto (visual moderno dos controles da janela de configuracoes) + icone opcional
+  # fora de $OBJ/*.o (senao entraria duas vezes no link)
+  mkdir -p "$OBJ/res"; rm -f "$OBJ"/*.res.o
+  cp "$ROOT/src/platform/DigimonWorld.manifest" "$OBJ/res/app.manifest"
+  : > "$OBJ/res/recursos.rc"
+  if [ -n "$DW_ICON" ] && [ -f "$DW_ICON" ]; then printf '1 ICON "%s"\n' "$DW_ICON" >> "$OBJ/res/recursos.rc"; fi
+  printf '1 24 "%s"\n' "$OBJ/res/app.manifest" >> "$OBJ/res/recursos.rc"
+  i686-w64-mingw32-windres "$OBJ/res/recursos.rc" -O coff -o "$OBJ/res/recursos.res" && RES="$OBJ/res/recursos.res"
 fi
 $CC $CF $SDLF -Isrc/compat -I"$PSYQ" -Isrc/gte -Isrc/gpu $PSRC "$OBJ"/*.o $RES $LDX $SDLL -lm -o "$OUT"
 # todos os dados precisam ficar abaixo de 16 MB (enderecos de 24 bits nas primitivas)

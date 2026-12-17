@@ -5,6 +5,7 @@
 #define DW_NBUTTONS 14
 
 typedef struct {
+    int configurador;
     int escala, tela_cheia, suavizar, proporcao;
     int volume, volume_videos, som, videos;
     char teclas[DW_NBUTTONS][96];
@@ -12,7 +13,9 @@ typedef struct {
 } DwConfig;
 
 extern DwConfig dw_cfg;
+extern DwConfig dw_cfg_padrao;   /* valores de fabrica */
 extern const char *const dw_cfg_button_names[DW_NBUTTONS];
 void dw_config_load(const char *path);
+void dw_config_save(const char *path);
 
 #endif
