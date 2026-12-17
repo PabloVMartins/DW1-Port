@@ -744,7 +744,7 @@ static uint32_t cmd_sig(const HCmd *c)
     return h;
 }
 
-typedef struct { uint32_t key; float x, y; } IEnt;
+typedef struct { uint32_t key; float x, y, z; } IEnt;
 static IEnt *im_tab;
 static uint32_t im_mask;
 static void im_put(uint32_t key, float x, float y)
@@ -857,19 +857,21 @@ int gpu_interp_render(Gpu *g, float t)
         static uint8_t *okv;
         static int okcap;
         static IEnt *grp;
+        static float gdx[1024], gdy[1024], gdn[1024];   /* deslocamento medio do modelo */
         static uint32_t gmask;
         if (il_new.n > okcap) { okcap = il_new.n; okv = realloc(okv, (size_t)okcap); if (!okv) { okcap = 0; return 0; } }
         if (!grp) { gmask = 1023; grp = calloc(gmask + 1, sizeof *grp); if (!grp) return 0; }
         memset(grp, 0, sizeof *grp * (gmask + 1));
+        memset(gdx, 0, sizeof gdx); memset(gdy, 0, sizeof gdy); memset(gdn, 0, sizeof gdn);
         for (i = 0; i < il_new.n; i++) {
             const HCmd *c = &il_new.c[i];
             int nv = c->type == HC_TRI ? 3 : c->type == HC_LINE ? 2 : c->type == HC_RECT ? 1 : 0;
             float px[3], py[3], nx[3], ny[3];
-            int ok = nv > 0, matched = 0;
+            int ok = nv > 0, matched = 0, mk[3] = { 0, 0, 0 };
             for (k = 0; k < nv; k++) {
                 vpos(c, k, &nx[k], &ny[k]);
                 if (!im_get(knew[i][k], &px[k], &py[k])) { px[k] = nx[k]; py[k] = ny[k]; continue; }
-                matched++;
+                matched++; mk[k] = 1;
                 /* corte de camera / teletransporte: nao interpola */
                 if (fabsf(px[k] - nx[k]) > 32 || fabsf(py[k] - ny[k]) > 32) ok = 0;
             }
@@ -887,39 +889,96 @@ int gpu_interp_render(Gpu *g, float t)
                 }
             }
             okv[i] = (uint8_t)ok;
-            if (c->type == HC_TRI && matched < 3) { okv[i] = 0; ok = 1; }   /* peca nova: sem interpolar, mas nao conta contra o modelo */
+            if (c->type == HC_TRI && matched < 3) { okv[i] = 2; ok = 1; }   /* peca nova: nao conta contra o modelo */
             if (c->type == HC_TRI && c->tex) {
                 uint32_t key = (mix32((uint32_t)c->clutx ^ ((uint32_t)c->cluty << 10) ^ ((uint32_t)c->st.tp_x << 20) ^ ((uint32_t)c->st.tp_y << 5)) | 1u);
                 uint32_t j = mix32(key) & gmask;
                 while (grp[j].key && grp[j].key != key) j = (j + 1) & gmask;
-                if (!grp[j].key) { grp[j].key = key; grp[j].x = 0; grp[j].y = 0; }
+                if (!grp[j].key) { grp[j].key = key; grp[j].x = 0; grp[j].y = 0; grp[j].z = 0; }
                 grp[j].x += 1.0f;
                 if (!ok) grp[j].y += 1.0f;
+                if (okv[i] == 2) grp[j].z += 1.0f;
+                for (k = 0; k < 3; k++)
+                    if (mk[k] && c->v[k].id && fabsf(px[k] - nx[k]) <= 32 && fabsf(py[k] - ny[k]) <= 32) {
+                        gdx[j] += px[k] - nx[k]; gdy[j] += py[k] - ny[k]; gdn[j] += 1.0f;
+                    }
             }
         }
         if (getenv("DW_INTERP_STAT")) {
+            int nt = 0, ntid = 0, nr = 0, nl = 0, nf = 0, nok = 0;
+            for (i = 0; i < il_new.n; i++) {
+                const HCmd *c = &il_new.c[i];
+                if (c->type == HC_TRI) { nt++; if (c->v[0].id || c->v[1].id || c->v[2].id) ntid++; }
+                else if (c->type == HC_RECT) nr++; else if (c->type == HC_LINE) nl++; else nf++;
+                nok += okv[i] == 1;
+            }
+            fprintf(stderr, "[interp] tri %d (com id %d) ret %d lin %d outros %d, interpolaveis %d\n", nt, ntid, nr, nl, nf, nok);
+        }
+        if (getenv("DW_INTERP_STAT")) {
             uint32_t j; int ng = 0, nr = 0;
-            for (j = 0; j <= gmask; j++) if (grp[j].key) { ng++; if (grp[j].y > grp[j].x * 0.08f) { nr++; fprintf(stderr, "  grupo rejeitado %d/%d\n", (int)grp[j].y, (int)grp[j].x); } }
+            for (j = 0; j <= gmask; j++) if (grp[j].key) { ng++; { fprintf(stderr, "  grupo %d/%d novos %d\n", (int)grp[j].y, (int)grp[j].x, (int)grp[j].z); if ((grp[j].y > grp[j].x * 0.08f || grp[j].z > grp[j].x * 0.25f)) nr++; } }
             fprintf(stderr, "[interp] t=%.2f modelos %d, sem interpolar %d\n", t, ng, nr);
+        }
+        if (getenv("DW_PROBE")) {
+            int qx = 0, qy = 0;
+            sscanf(getenv("DW_PROBE"), "%d,%d", &qx, &qy);
+            for (i = 0; i < il_new.n; i++) {
+                const HCmd *c = &il_new.c[i];
+                int mnx, mxx, mny, mxy;
+                if (c->type != HC_TRI) continue;
+                mnx = imin(c->v[0].x, imin(c->v[1].x, c->v[2].x)) - c->st.clip_x1; mxx = imax(c->v[0].x, imax(c->v[1].x, c->v[2].x)) - c->st.clip_x1;
+                mny = imin(c->v[0].y, imin(c->v[1].y, c->v[2].y)) - c->st.clip_y1; mxy = imax(c->v[0].y, imax(c->v[1].y, c->v[2].y)) - c->st.clip_y1;
+                if (qx < mnx - 1 || qx > mxx + 1 || qy < mny || qy > mxy) continue;
+                { int kk; for (kk = 0; kk < 3; kk++) { float ppx = -999, ppy = -999, nnx, nny; vpos(c, kk, &nnx, &nny); im_get(knew[i][kk], &ppx, &ppy);
+                  fprintf(stderr, "   v%d novo %.2f,%.2f antigo %.2f,%.2f\n", kk, nnx, nny, ppx, ppy); } }
+                fprintf(stderr, "[probe t=%.2f] #%d ok=%d tex=%d clut=%d,%d tp=%d,%d ids=%08x,%08x,%08x xs=%d,%d,%d ys=%d,%d,%d\n", t, i, okv[i], c->tex, c->clutx, c->cluty, c->st.tp_x, c->st.tp_y,
+                        c->v[0].id, c->v[1].id, c->v[2].id, c->v[0].x - c->st.clip_x1, c->v[1].x - c->st.clip_x1, c->v[2].x - c->st.clip_x1, c->v[0].y - c->st.clip_y1, c->v[1].y - c->st.clip_y1, c->v[2].y - c->st.clip_y1);
+            }
         }
         /* 2a passada: desenha */
         interp_replaying = 1;
         for (i = 0; i < il_new.n; i++) {
             HCmd c = il_new.c[i];
             int nv = c.type == HC_TRI ? 3 : c.type == HC_LINE ? 2 : c.type == HC_RECT ? 1 : 0;
-            int ok = okv[i];
+            int ok = okv[i] == 1, novo = okv[i] == 2;
             /* so o que cai na area da tela (efeitos desenhados em outras areas da VRAM ficam) */
             if (c.type == HC_LOAD) continue;
             if (c.type == HC_FILL) {
                 if (c.x >= il_bx + il_bw || c.x + c.w <= il_bx || c.y >= il_by + il_bh || c.y + c.h <= il_by) continue;
             } else if (c.st.clip_x1 >= il_bx + il_bw || c.st.clip_x2 < il_bx || c.st.clip_y1 >= il_by + il_bh || c.st.clip_y2 < il_by)
                 continue;
-            if (ok && c.type == HC_TRI && c.tex) {
+            if (c.type == HC_TRI && c.tex && (c.v[0].id || c.v[1].id || c.v[2].id)) {
+                /* peca de modelo 3D: decide pelo modelo inteiro (mesma paleta/pagina) */
                 uint32_t key = (mix32((uint32_t)c.clutx ^ ((uint32_t)c.cluty << 10) ^ ((uint32_t)c.st.tp_x << 20) ^ ((uint32_t)c.st.tp_y << 5)) | 1u);
                 uint32_t j = mix32(key) & gmask;
                 while (grp[j].key && grp[j].key != key) j = (j + 1) & gmask;
-                if (grp[j].key && grp[j].y > grp[j].x * 0.08f) ok = 0;
+                if (grp[j].key && !(grp[j].y > grp[j].x * 0.08f || grp[j].z > grp[j].x * 0.25f)) {
+                    /* modelo interpolado: todas as pecas acompanham (as que mudaram de forma ou
+                       sao novas usam o deslocamento medio do modelo nos vertices sem par),
+                       assim nao abre buraco nem sai espeto */
+                    float ax = gdn[j] > 0 ? gdx[j] / gdn[j] : 0, ay = gdn[j] > 0 ? gdy[j] / gdn[j] : 0;
+                    for (k = 0; k < 3; k++) {
+                        float px, py, nx, ny, x, y;
+                        vpos(&c, k, &nx, &ny);
+                        if (!im_get(knew[i][k], &px, &py) || fabsf(px - nx) > 32 || fabsf(py - ny) > 32) { px = nx + ax; py = ny + ay; }
+                        x = px + (nx - px) * t + c.st.clip_x1; y = py + (ny - py) * t + c.st.clip_y1;
+                        c.v[k].fx = x; c.v[k].fy = y; c.v[k].x = (int)floorf(x); c.v[k].y = (int)floorf(y); c.v[k].hp = 1;
+                    }
+                }
+                else if (grp[j].key) {
+                    /* troca de pose: a forma vai direto para a nova, mas o modelo continua
+                       acompanhando o deslocamento medio (nao fica para tras das outras pecas) */
+                    float ax = gdn[j] > 0 ? gdx[j] / gdn[j] : 0, ay = gdn[j] > 0 ? gdy[j] / gdn[j] : 0;
+                    for (k = 0; k < 3; k++) {
+                        float nx, ny, x, y;
+                        vpos(&c, k, &nx, &ny);
+                        x = nx + ax * (1.0f - t) + c.st.clip_x1; y = ny + ay * (1.0f - t) + c.st.clip_y1;
+                        c.v[k].fx = x; c.v[k].fy = y; c.v[k].x = (int)floorf(x); c.v[k].y = (int)floorf(y); c.v[k].hp = 1;
+                    }
+                }
+                ok = 0;   /* ja resolvido */
             }
+            (void)novo;
             if (ok) {
                 for (k = 0; k < nv; k++) {
                     float px, py, nx, ny, x, y;
@@ -927,7 +986,14 @@ int gpu_interp_render(Gpu *g, float t)
                     if (!im_get(knew[i][k], &px, &py)) continue;
                     if (px == nx && py == ny) continue;
                     x = px + (nx - px) * t + c.st.clip_x1; y = py + (ny - py) * t + c.st.clip_y1;
+                    if (c.type == HC_RECT || !c.v[k].id) {
+                        /* cenario 2D (sem identidade do GTE): anda em pixels inteiros do
+                           original, para os ladrilhos continuarem encaixados sem frestas */
+                        x = nx + c.st.clip_x1 + floorf((px - nx) * (1.0f - t) + 0.5f);
+                        y = ny + c.st.clip_y1 + floorf((py - ny) * (1.0f - t) + 0.5f);
+                    }
                     if (c.type == HC_RECT) { c.rfx = x; c.rfy = y; }
+                    else if (!c.v[k].id) { c.v[k].x = (int)x; c.v[k].y = (int)y; c.v[k].hp = 0; }   /* inteiro: sem crescer bordas */
                     else { c.v[k].fx = x; c.v[k].fy = y; c.v[k].x = (int)floorf(x); c.v[k].y = (int)floorf(y); c.v[k].hp = 1; }
                 }
             }
