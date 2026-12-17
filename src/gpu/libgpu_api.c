@@ -349,6 +349,7 @@ void DrawOTag(u_long *p)
         }
     }
     if (dump) { fclose(dump); fprintf(stderr, "[port] lista de primitivas gravada\n"); }
+    gpu_interp_snapshot(&dw_gpu);   /* texturas como estavam ao desenhar este quadro */
 }
 
 void DrawPrim(void *p)

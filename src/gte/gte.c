@@ -209,7 +209,14 @@ static uint32_t vertex_id(uint32_t src)
 void dw_gte_ldv(int reg, uintptr_t addr)
 {
     dw_gte_mtc2(reg, DW_LD32(addr));
-    if (reg == 0 || reg == 2 || reg == 4) G->vsrc[reg >> 1] = (uint32_t)addr;
+    if (reg == 0 || reg == 2 || reg == 4) {
+        /* vertices montados na pilha (quadros de interface, efeitos) nao tem identidade
+           estavel: o mesmo endereco serve a qualquer coisa */
+        char here;
+        uintptr_t sp = (uintptr_t)&here;
+        if (addr + 0x10000 > sp && addr < sp + 0x100000) addr = 0;
+        G->vsrc[reg >> 1] = (uint32_t)addr;
+    }
 }
 #define PGXP_BITS 18
 static PgxpEnt *pgxp_tab;

@@ -63,6 +63,7 @@ extern int gpu_interp_enabled;
 void gpu_interp_frame_end(Gpu *g);
 int  gpu_interp_render(Gpu *g, float t);
 void gpu_interp_restore(Gpu *g);
+void gpu_interp_snapshot(Gpu *g);
 
 /* Converte a area de exibicao para RGBA8888 (byte 0 = R). Devolve largura/altura. */
 void gpu_display_rgba(const Gpu *g, uint32_t *out, int max_w, int max_h, int *w, int *h);

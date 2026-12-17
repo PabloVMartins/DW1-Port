@@ -542,6 +542,7 @@ static HCmd *h_push(Gpu *g, int type)
         else { hq_cap = hq_cap ? hq_cap * 2 : 1024; hq = (HCmd *)realloc(hq, sizeof *hq * (size_t)hq_cap); }
     }
     c = &hq[hq_n++];
+    memset(c, 0, sizeof *c);   /* campos que o comando nao usa ficam zerados (ex.: linhas) */
     c->type = (uint8_t)type;
     c->st = h_state(g);
     c->ox = g->ofs_x; c->oy = g->ofs_y;
@@ -678,6 +679,7 @@ static int il_fresh;                     /* il_new acabou de chegar */
 static uint16_t *il_backup;
 static size_t il_backup_cap;
 static int il_bx, il_by, il_bw, il_bh, il_dx, il_dy, il_active;
+static uint16_t *il_vram_saved;
 
 static void interp_record(const HCmd *c, int n)
 {
@@ -716,6 +718,19 @@ void gpu_interp_note_write(Gpu *g, int x, int y, int w, int h)
     interp_record(&f, 1);
 }
 
+/* copia da VRAM original no fim de cada DrawOTag: os quadros intermediarios leem as
+   texturas como estavam quando o quadro foi desenhado (a logica do quadro seguinte
+   pode mudar texturas -- textos, icones -- antes do VSync) */
+static uint16_t *snap_cur, *snap_new;
+static int snap_cur_ok, snap_new_ok;
+void gpu_interp_snapshot(Gpu *g)
+{
+    if (!gpu_interp_enabled) return;
+    if (!snap_cur) { snap_cur = malloc(sizeof g->vram); if (!snap_cur) return; }
+    memcpy(snap_cur, g->vram, sizeof g->vram);
+    snap_cur_ok = 1;
+}
+
 /* fim de um quadro do jogo (inicio do VSync) */
 void gpu_interp_frame_end(Gpu *g)
 {
@@ -724,7 +739,8 @@ void gpu_interp_frame_end(Gpu *g)
     il_fresh = 0;
     if (!gpu_interp_enabled || il_cur.n == 0) return;
     t = il_old; il_old = il_new; il_new = il_cur; il_cur = t; il_cur.n = 0;
-    il_fresh = il_old.n > 0;
+    { uint16_t *sw = snap_new; snap_new = snap_cur; snap_cur = sw; snap_new_ok = snap_cur_ok; snap_cur_ok = 0; }
+    il_fresh = il_old.n > 0 && snap_new_ok;
 }
 
 /* identidade dos vertices sem id do GTE: assinatura da primitiva + ocorrencia */
@@ -795,6 +811,32 @@ static void vpos(const HCmd *c, int k, float *x, float *y)
     else { *x = (float)(c->v[k].x - bx); *y = (float)(c->v[k].y - by); }
 }
 
+/* peca 2D grande (ladrilho de cenario): so essas acompanham a camera */
+static int big2d(const HCmd *c)
+{
+    if (c->type == HC_RECT) return c->w >= 32 && c->h >= 32;
+    if (c->type == HC_TRI) {
+        int w = imax(c->v[0].x, imax(c->v[1].x, c->v[2].x)) - imin(c->v[0].x, imin(c->v[1].x, c->v[2].x));
+        int h = imax(c->v[0].y, imax(c->v[1].y, c->v[2].y)) - imin(c->v[0].y, imin(c->v[1].y, c->v[2].y));
+        return w >= 32 && h >= 32;
+    }
+    return 0;
+}
+
+static int list_origin(const HList *L, int *ox, int *oy)
+{
+    int i, j, best = 0, nc = 0;
+    int cx[16], cy[16], cn[16];
+    for (i = 0; i < L->n; i++) {
+        const HCmd *c = &L->c[i];
+        if (c->type >= HC_FILL) continue;
+        for (j = 0; j < nc; j++) if (cx[j] == c->st.clip_x1 && cy[j] == c->st.clip_y1) { cn[j]++; break; }
+        if (j == nc && nc < 16) { cx[nc] = c->st.clip_x1; cy[nc] = c->st.clip_y1; cn[nc] = 1; nc++; }
+    }
+    for (j = 0; j < nc; j++) if (cn[j] > best) { best = cn[j]; *ox = cx[j]; *oy = cy[j]; }
+    return best > 0;
+}
+
 /* desenha o quadro intermediario t (0..1) entre il_old e il_new na area do quadro novo
    e aponta a tela para ela; gpu_interp_restore() desfaz depois de mostrar */
 int gpu_interp_render(Gpu *g, float t)
@@ -806,10 +848,11 @@ int gpu_interp_render(Gpu *g, float t)
     int i, k, S = g->hs, nmax, odx = 0, ody = 0, ndx = 0, ndy = 0, found = 0;
     uint32_t need;
     if (!gpu_interp_enabled || !il_fresh || !g->hv || g->disp_rgb24 || !g->disp_enabled) return 0;
+    if (getenv("DW_INTERP_T1")) t = 1.0f;
     if (il_old.n == 0 || il_new.n == 0) return 0;
     /* deslocamentos de desenho dos dois quadros (buffer da frente x buffer de tras) */
-    for (i = 0; i < il_old.n; i++) if (il_old.c[i].type < HC_FILL) { odx = il_old.c[i].st.clip_x1; ody = il_old.c[i].st.clip_y1; break; }
-    for (i = 0; i < il_new.n; i++) if (il_new.c[i].type < HC_FILL) { ndx = il_new.c[i].st.clip_x1; ndy = il_new.c[i].st.clip_y1; found = 1; break; }
+    /* origem do buffer de cada quadro = a area de desenho mais usada pelos comandos */
+    found = list_origin(&il_old, &odx, &ody) && list_origin(&il_new, &ndx, &ndy);
     if (!found) return 0;
     nmax = il_old.n > il_new.n ? il_old.n : il_new.n;
     if (nmax > kcap) {
@@ -858,6 +901,9 @@ int gpu_interp_render(Gpu *g, float t)
         static int okcap;
         static IEnt *grp;
         static float gdx[1024], gdy[1024], gdn[1024];   /* deslocamento medio do modelo */
+        static float d2x[4096], d2y[4096];               /* deslocamentos do cenario 2D */
+        int n2d = 0;
+        float cam_dx = 0, cam_dy = 0;
         static uint32_t gmask;
         if (il_new.n > okcap) { okcap = il_new.n; okv = realloc(okv, (size_t)okcap); if (!okv) { okcap = 0; return 0; } }
         if (!grp) { gmask = 1023; grp = calloc(gmask + 1, sizeof *grp); if (!grp) return 0; }
@@ -888,6 +934,12 @@ int gpu_interp_render(Gpu *g, float t)
                     if (mx > 3.0f && mx > mn * 1.6f + 2.0f) ok = 0;
                 }
             }
+            if (ok && c->tex && matched == nv && big2d(c) && (c->type == HC_RECT || !(c->v[0].id || c->v[1].id || c->v[2].id))) {
+                /* cenario 2D: guarda o deslocamento (se for o mesmo em todos os vertices) */
+                int same = 1;
+                for (k = 1; k < nv; k++) if (fabsf((px[k] - nx[k]) - (px[0] - nx[0])) > 0.5f || fabsf((py[k] - ny[k]) - (py[0] - ny[0])) > 0.5f) same = 0;
+                if (same && n2d < 4096) { d2x[n2d] = px[0] - nx[0]; d2y[n2d] = py[0] - ny[0]; n2d++; }
+            }
             okv[i] = (uint8_t)ok;
             if (c->type == HC_TRI && matched < 3) { okv[i] = 2; ok = 1; }   /* peca nova: nao conta contra o modelo */
             if (c->type == HC_TRI && c->tex) {
@@ -903,6 +955,19 @@ int gpu_interp_render(Gpu *g, float t)
                         gdx[j] += px[k] - nx[k]; gdy[j] += py[k] - ny[k]; gdn[j] += 1.0f;
                     }
             }
+        }
+        {   /* deslocamento da camera = o mais comum entre as pecas 2D (os ladrilhos do mapa);
+               pecas 2D que nao andam junto (interface, textos) ficam como no quadro novo */
+            int a2, best = 0;
+            for (a2 = 0; a2 < n2d; a2 += (n2d > 256 ? n2d / 256 : 1)) {
+                int b2, cnt = 0;
+                for (b2 = 0; b2 < n2d; b2++) if (fabsf(d2x[b2] - d2x[a2]) < 0.5f && fabsf(d2y[b2] - d2y[a2]) < 0.5f) cnt++;
+                if (cnt > best) { best = cnt; cam_dx = d2x[a2]; cam_dy = d2y[a2]; }
+            }
+        }
+        if (getenv("DW_LINEDUMP")) {
+            for (i = 0; i < il_new.n; i++) if (il_new.c[i].type == HC_LINE)
+                fprintf(stderr, "[lin t=%.2f] #%d (%d,%d)-(%d,%d) ok=%d clip=%d,%d\n", t, i, il_new.c[i].v[0].x, il_new.c[i].v[0].y, il_new.c[i].v[1].x, il_new.c[i].v[1].y, okv[i], il_new.c[i].st.clip_x1, il_new.c[i].st.clip_y1);
         }
         if (getenv("DW_INTERP_STAT")) {
             int nt = 0, ntid = 0, nr = 0, nl = 0, nf = 0, nok = 0;
@@ -935,8 +1000,16 @@ int gpu_interp_render(Gpu *g, float t)
                         c->v[0].id, c->v[1].id, c->v[2].id, c->v[0].x - c->st.clip_x1, c->v[1].x - c->st.clip_x1, c->v[2].x - c->st.clip_x1, c->v[0].y - c->st.clip_y1, c->v[1].y - c->st.clip_y1, c->v[2].y - c->st.clip_y1);
             }
         }
-        /* 2a passada: desenha */
+        /* 2a passada: desenha (com as texturas do momento do quadro) */
         interp_replaying = 1;
+        {
+            static uint16_t *tmpv;
+            if (!tmpv) tmpv = malloc(sizeof g->vram);
+            if (!tmpv) { interp_replaying = 0; return 0; }
+            memcpy(tmpv, g->vram, sizeof g->vram);
+            memcpy(g->vram, snap_new, sizeof g->vram);
+            il_vram_saved = tmpv;
+        }
         for (i = 0; i < il_new.n; i++) {
             HCmd c = il_new.c[i];
             int nv = c.type == HC_TRI ? 3 : c.type == HC_LINE ? 2 : c.type == HC_RECT ? 1 : 0;
@@ -982,6 +1055,15 @@ int gpu_interp_render(Gpu *g, float t)
             /* sem identidade do GTE e sem textura (molduras, linhas, retangulos da
                interface): fica como no quadro novo -- casar por ordem trocaria pecas */
             if (ok && !c.tex && !(c.type == HC_TRI && (c.v[0].id || c.v[1].id || c.v[2].id))) ok = 0;
+            if (ok && (c.type == HC_RECT || (c.type == HC_TRI && !(c.v[0].id || c.v[1].id || c.v[2].id)))) {
+                /* 2D: so interpola ladrilhos grandes que andaram junto com a camera */
+                if (!big2d(&c) || (cam_dx == 0 && cam_dy == 0)) ok = 0;
+                for (k = 0; k < nv && ok; k++) {
+                    float px, py, nx, ny;
+                    vpos(&c, k, &nx, &ny);
+                    if (!im_get(knew[i][k], &px, &py) || fabsf((px - nx) - cam_dx) > 0.5f || fabsf((py - ny) - cam_dy) > 0.5f) ok = 0;
+                }
+            }
             if (ok) {
                 for (k = 0; k < nv; k++) {
                     float px, py, nx, ny, x, y;
@@ -998,6 +1080,8 @@ int gpu_interp_render(Gpu *g, float t)
                     else { c.v[k].fx = x; c.v[k].fy = y; c.v[k].x = (int)floorf(x); c.v[k].y = (int)floorf(y); c.v[k].hp = 1; }
                 }
             }
+            if (getenv("DW_MOVEDUMP") && memcmp(&c, &il_new.c[i], sizeof c))
+                fprintf(stderr, "[mov t=%.2f] #%d tipo %d tex %d (%d,%d)->(%d,%d) ids %x %x %x\n", t, i, c.type, c.tex, il_new.c[i].v[0].x, il_new.c[i].v[0].y, c.v[0].x, c.v[0].y, c.v[0].id, c.v[1].id, c.v[2].id);
             if (hq_n == hq_cap) {
                 if (hq_cap >= 16384) gpu_hflush(g);
                 else { hq_cap = hq_cap ? hq_cap * 2 : 1024; hq = (HCmd *)realloc(hq, sizeof *hq * (size_t)hq_cap); }
@@ -1006,6 +1090,7 @@ int gpu_interp_render(Gpu *g, float t)
         }
     }
     gpu_hflush(g);
+    memcpy(g->vram, il_vram_saved, sizeof g->vram);
     interp_replaying = 0;
     g->disp_x = il_bx; g->disp_y = il_by;
     il_active = 1;
