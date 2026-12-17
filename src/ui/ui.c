@@ -402,6 +402,7 @@ static const char *const naosim[] = { "Não", "Sim" };
 static const char *const escalas[] = { "1×", "2×", "3×", "4×", "5×" };
 static const char *const props[] = { "4:3", "Esticar", "Inteiro" };
 static const char *const imgq[] = { "Nítida", "Suavizada" };
+static const char *const resol[] = { "1× original", "2×", "3×", "4×" };
 
 static void page_play(Ui *ui, float y)
 {
@@ -413,6 +414,9 @@ static void page_play(Ui *ui, float y)
     y += 94;
     section(y, "IMAGEM E SOM", "Todas as configurações", UI_PAGE_IMAGE, ui);
     y += 12;
+    row(y, "Resolução interna", "Modelos 3D e bordas mais nítidos; 4× pede mais do processador");
+    dw_cfg.resolucao = segmented(MAIN_X + MAIN_W, y + 10, resol, 4, dw_cfg.resolucao - 1) + 1;
+    y += 54;
     row(y, "Tamanho da janela", "Tamanho inicial; a janela pode ser redimensionada");
     dw_cfg.escala = segmented(MAIN_X + MAIN_W, y + 10, escalas, 5, (dw_cfg.escala > 5 ? 5 : dw_cfg.escala) - 1) + 1;
     y += 54;
@@ -439,6 +443,9 @@ static void page_image(Ui *ui, float y)
     y += 74;
     section(y, "IMAGEM", NULL, 0, ui);
     y += 12;
+    row(y, "Resolução interna", "Modelos 3D e bordas mais nítidos; 4× pede mais do processador");
+    dw_cfg.resolucao = segmented(MAIN_X + MAIN_W, y + 10, resol, 4, dw_cfg.resolucao - 1) + 1;
+    y += 54;
     row(y, "Proporção", "4:3 como na TV · esticar ocupa tudo · inteiro evita distorção");
     dw_cfg.proporcao = segmented(MAIN_X + MAIN_W, y + 10, props, 3, dw_cfg.proporcao);
     y += 54;

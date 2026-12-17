@@ -31,6 +31,10 @@ typedef struct Gpu {
     int disp_x, disp_y, disp_w, disp_h;
     int disp_rgb24;
     int disp_enabled;
+    /* resolucao interna maior (so para exibir): copia da VRAM hs vezes maior em cada eixo,
+       desenhada junto com a VRAM original; texturas e leituras usam sempre a original */
+    int hs;
+    uint16_t *hv;
     uint32_t prims_drawn; /* estatistica: primitivas executadas */
     uint32_t prims_unknown;
 } Gpu;
@@ -47,6 +51,9 @@ void gpu_load_image(Gpu *g, int x, int y, int w, int h, const uint16_t *src);
 void gpu_store_image(Gpu *g, int x, int y, int w, int h, uint16_t *dst);
 void gpu_move_image(Gpu *g, int sx, int sy, int dx, int dy, int w, int h);
 void gpu_fill_rect(Gpu *g, int x, int y, int w, int h, uint8_t r, uint8_t gr, uint8_t b);
+
+/* Escala da resolucao interna (1 = original, ate 4). */
+void gpu_set_scale(Gpu *g, int s);
 
 /* Converte a area de exibicao para RGBA8888 (byte 0 = R). Devolve largura/altura. */
 void gpu_display_rgba(const Gpu *g, uint32_t *out, int max_w, int max_h, int *w, int *h);

@@ -6,7 +6,7 @@
 
 typedef struct {
     int configurador;
-    int escala, tela_cheia, suavizar, proporcao;
+    int escala, tela_cheia, suavizar, proporcao, resolucao;
     int volume, volume_videos, som, videos;
     char teclas[DW_NBUTTONS][96];
     char controle[DW_NBUTTONS][96];

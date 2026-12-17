@@ -53,7 +53,7 @@ int dw_present_init(const char *titulo, int escala)
     if (!ren) { SDL_Log("janela: %s", SDL_GetError()); return 1; }
     if (dw_cfg.tela_cheia) SDL_HideCursor();
     next_ns = SDL_GetTicksNS();
-    px = SDL_malloc(1024 * 512 * 4);
+    px = SDL_malloc((size_t)1024 * 4 * 512 * 4 * 4);   /* ate a resolucao interna 4x */
     return px ? 0 : 1;
 }
 
@@ -72,10 +72,10 @@ void dw_present_snapshot(void)
     SDL_CreateDirectory(dw_capture_dir);
     SDL_GetCurrentTime(&t);
     SDL_TimeToDateTime(t, &dt, true);
-    gpu_display_rgba(&dw_gpu, px, 1024, 512, &w, &h);
+    gpu_display_rgba(&dw_gpu, px, 4096, 2048, &w, &h);
     snprintf(nm, sizeof nm, "%s/digimon_%04d%02d%02d_%02d%02d%02d.png", dw_capture_dir,
              dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second);
-    if (w > 0 && dw_png_write(nm, px, w, h, 2) == 0) fprintf(stderr, "[port] F12: %s\n", nm);
+    if (w > 0 && dw_png_write(nm, px, w, h, w <= 368 ? 2 : 1) == 0) fprintf(stderr, "[port] F12: %s\n", nm);
     if (dw_debug) {
         FILE *f;
         int x, y;
@@ -114,8 +114,8 @@ int dw_present_frame(void)
             dw_ot_dump = fopen(nm, "w");
         }
 
-    gpu_display_rgba(&dw_gpu, px, 1024, 512, &w, &h);
-    if (w <= 0 || h <= 0) { w = 320; h = 240; SDL_memset(px, 0, 1024 * 512 * 4); }
+    gpu_display_rgba(&dw_gpu, px, 4096, 2048, &w, &h);
+    if (w <= 0 || h <= 0) { w = 320; h = 240; SDL_memset(px, 0, 320 * 240 * 4); }
     if (!tex || w != tex_w || h != tex_h) {
         if (tex) SDL_DestroyTexture(tex);
         tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, w, h);
@@ -142,6 +142,8 @@ int dw_present_frame(void)
             dst.w = tw * k; dst.h = th * k;
             dst.x = ((float)ow - dst.w) / 2; dst.y = ((float)oh - dst.h) / 2;
         }
+        /* imagem maior que a area na tela (resolucao interna alta): reduz com filtro linear */
+        SDL_SetTextureScaleMode(tex, (dw_cfg.suavizar || (float)tex_w > dst.w + 0.5f) ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
         SDL_RenderTexture(ren, tex, NULL, &dst);
     }
     SDL_RenderPresent(ren);

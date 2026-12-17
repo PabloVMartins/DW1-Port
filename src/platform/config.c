@@ -12,6 +12,7 @@ DwConfig dw_cfg = {
     0,   /* tela_cheia */
     0,   /* suavizar */
     0,   /* proporcao: 0 = 4:3, 1 = esticar, 2 = inteiro */
+    2,   /* resolucao interna (1 = original do PS1) */
     100, /* volume */
     100, /* volume_videos */
     1,   /* som */
@@ -59,7 +60,9 @@ void dw_config_save(const char *path)
         "; 0 = pixels nitidos, 1 = imagem suavizada\n"
         "suavizar = %d\n"
         "; 4:3 (padrao), esticar (ocupa a janela toda) ou inteiro (so multiplos exatos, sem distorcao)\n"
-        "proporcao = %s\n\n"
+        "proporcao = %s\n"
+        "; resolucao interna: 1 = original do PS1 (320x240), 2, 3 ou 4 = mais nitida\n"
+        "resolucao = %d\n\n"
         "[som]\n"
         "; 0 = sem som\n"
         "som = %d\n"
@@ -73,7 +76,7 @@ void dw_config_save(const char *path)
         "; nomes das teclas como no SDL (ex.: Up, Return, Space, Left Shift, Keypad 8);\n"
         "; mais de uma tecla por botao separadas por virgula\n",
         dw_cfg.configurador, dw_cfg.escala, dw_cfg.tela_cheia, dw_cfg.suavizar,
-        dw_cfg.proporcao == 1 ? "esticar" : (dw_cfg.proporcao == 2 ? "inteiro" : "4:3"), dw_cfg.som, dw_cfg.volume, dw_cfg.volume_videos, dw_cfg.videos);
+        dw_cfg.proporcao == 1 ? "esticar" : (dw_cfg.proporcao == 2 ? "inteiro" : "4:3"), dw_cfg.resolucao, dw_cfg.som, dw_cfg.volume, dw_cfg.volume_videos, dw_cfg.videos);
     for (i = 0; i < DW_NBUTTONS; i++) fprintf(f, "%s = %s\n", dw_cfg_button_names[i], dw_cfg.teclas[i]);
     fprintf(f, "\n[controle]\n"
                "; botoes do controle: sul, leste, oeste, norte (posicao, como no PlayStation),\n"
@@ -108,6 +111,7 @@ void dw_config_load(const char *path)
             if (!strcmp(k, "escala") && n >= 1 && n <= 10) dw_cfg.escala = n;
             else if (!strcmp(k, "tela_cheia")) dw_cfg.tela_cheia = n != 0;
             else if (!strcmp(k, "suavizar")) dw_cfg.suavizar = n != 0;
+            else if (!strcmp(k, "resolucao") && n >= 1 && n <= 4) dw_cfg.resolucao = n;
             else if (!strcmp(k, "proporcao")) dw_cfg.proporcao = !strncmp(v, "esticar", 7) ? 1 : (!strncmp(v, "inteiro", 7) ? 2 : 0);
         } else if (!strcmp(sec, "som")) {
             if (!strcmp(k, "som")) dw_cfg.som = n != 0;

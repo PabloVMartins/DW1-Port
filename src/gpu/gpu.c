@@ -14,7 +14,10 @@ static int imax(int a, int b) { return a > b ? a : b; }
 
 void gpu_reset(Gpu *g)
 {
+    int hs = g->hs;
+    uint16_t *hv = g->hv;
     memset(g, 0, sizeof(*g));
+    g->hs = hs; g->hv = hv;
     g->clip_x2 = GPU_VRAM_W - 1;
     g->clip_y2 = GPU_VRAM_H - 1;
     g->disp_w = 320;
@@ -23,12 +26,15 @@ void gpu_reset(Gpu *g)
 }
 
 /* ---------- VRAM ---------- */
+static void h_from_native(Gpu *g, int x, int y, int w, int h);
+
 void gpu_load_image(Gpu *g, int x, int y, int w, int h, const uint16_t *src)
 {
     int i, j;
     for (j = 0; j < h; j++)
         for (i = 0; i < w; i++)
             g->vram[(y + j) & (GPU_VRAM_H - 1)][(x + i) & (GPU_VRAM_W - 1)] = src[j * w + i];
+    if (g->hv) h_from_native(g, x, y, w, h);
 }
 
 void gpu_store_image(Gpu *g, int x, int y, int w, int h, uint16_t *dst)
@@ -45,9 +51,28 @@ void gpu_move_image(Gpu *g, int sx, int sy, int dx, int dy, int w, int h)
     if (w <= 0 || h <= 0) return;
     tmp = (uint16_t *)malloc((size_t)w * h * 2);
     if (!tmp) return;
-    gpu_store_image(g, sx, sy, w, h, tmp);
-    gpu_load_image(g, dx, dy, w, h, tmp);
+    {   /* copia na VRAM original e, preservando o detalhe, na de alta resolucao */
+        int i, j;
+        for (j = 0; j < h; j++)
+            for (i = 0; i < w; i++)
+                tmp[j * w + i] = g->vram[(sy + j) & (GPU_VRAM_H - 1)][(sx + i) & (GPU_VRAM_W - 1)];
+        for (j = 0; j < h; j++)
+            for (i = 0; i < w; i++)
+                g->vram[(dy + j) & (GPU_VRAM_H - 1)][(dx + i) & (GPU_VRAM_W - 1)] = tmp[j * w + i];
+    }
     free(tmp);
+    if (g->hv) {
+        int S = g->hs, HW = GPU_VRAM_W * S, HH = GPU_VRAM_H * S, i, j;
+        uint16_t *t2 = (uint16_t *)malloc((size_t)w * h * S * S * 2);
+        if (!t2) { h_from_native(g, dx, dy, w, h); return; }
+        for (j = 0; j < h * S; j++)
+            for (i = 0; i < w * S; i++)
+                t2[j * w * S + i] = g->hv[((sy * S + j) & (HH - 1)) * HW + ((sx * S + i) & (HW - 1))];
+        for (j = 0; j < h * S; j++)
+            for (i = 0; i < w * S; i++)
+                g->hv[((dy * S + j) & (HH - 1)) * HW + ((dx * S + i) & (HW - 1))] = t2[j * w * S + i];
+        free(t2);
+    }
 }
 
 void gpu_fill_rect(Gpu *g, int x, int y, int w, int h, uint8_t r, uint8_t gr, uint8_t b)
@@ -57,6 +82,7 @@ void gpu_fill_rect(Gpu *g, int x, int y, int w, int h, uint8_t r, uint8_t gr, ui
     for (j = 0; j < h; j++)
         for (i = 0; i < w; i++)
             g->vram[(y + j) & (GPU_VRAM_H - 1)][(x + i) & (GPU_VRAM_W - 1)] = c;
+    if (g->hv) h_from_native(g, x, y, w, h);
 }
 
 /* ---------- texturas e pixels ---------- */
@@ -193,6 +219,231 @@ static void line(Gpu *g, Vtx a, Vtx b, int semi)
     }
 }
 
+/* ================= resolucao interna maior =================
+   Cada pixel da VRAM original vira um bloco hs x hs em g->hv. Os vertices sao multiplicados
+   por hs e as amostras ficam nos cantos dos subpixels: o subpixel (x*hs, y*hs) coincide com o
+   pixel (x, y) original. Cores e coordenadas de textura sao interpoladas por subpixel
+   (planos incrementais); as texturas vem sempre da VRAM original. */
+/* posicao na VRAM grande, dando a volta nas bordas (3x nao e potencia de 2: usa resto) */
+static inline uint16_t *hvp(const Gpu *g, int X, int Y)
+{
+    int W = GPU_VRAM_W * g->hs, H = GPU_VRAM_H * g->hs;
+    if (g->hs & (g->hs - 1)) { X %= W; if (X < 0) X += W; Y %= H; if (Y < 0) Y += H; }
+    else { X &= W - 1; Y &= H - 1; }
+    return &g->hv[(size_t)Y * (size_t)W + (size_t)X];
+}
+#define HV(g, X, Y) (*hvp((g), (X), (Y)))
+
+static void h_from_native(Gpu *g, int x, int y, int w, int h)
+{
+    int S = g->hs, i, j, a, b;
+    for (j = 0; j < h; j++)
+        for (i = 0; i < w; i++) {
+            uint16_t c = g->vram[(y + j) & (GPU_VRAM_H - 1)][(x + i) & (GPU_VRAM_W - 1)];
+            for (b = 0; b < S; b++)
+                for (a = 0; a < S; a++) HV(g, (x + i) * S + a, (y + j) * S + b) = c;
+        }
+}
+
+void gpu_set_scale(Gpu *g, int s)
+{
+    if (s < 1) s = 1;
+    if (s > 4) s = 4;
+    free(g->hv);
+    g->hv = NULL;
+    g->hs = 1;
+    if (s == 1) return;
+    g->hv = (uint16_t *)malloc((size_t)GPU_VRAM_W * s * GPU_VRAM_H * s * 2);
+    if (!g->hv) return;
+    g->hs = s;
+    h_from_native(g, 0, 0, GPU_VRAM_W, GPU_VRAM_H);
+}
+
+static void h_put(Gpu *g, int X, int Y, int r, int gr, int b, int istex, int texel, int semi, int raw)
+{
+    uint16_t *p = &HV(g, X, Y), back = *p;
+    int cr, cg, cb, stp = 0, doblend = semi;
+    if (g->check_mask && (back & 0x8000)) return;
+    if (istex) {
+        cr = texel & 31; cg = (texel >> 5) & 31; cb = (texel >> 10) & 31;
+        stp = (texel >> 15) & 1;
+        if (!raw) {
+            cr = imin(31, (cr * r) >> 7);
+            cg = imin(31, (cg * gr) >> 7);
+            cb = imin(31, (cb * b) >> 7);
+        }
+        doblend = semi && stp;
+    } else {
+        cr = r >> 3; cg = gr >> 3; cb = b >> 3;
+    }
+    if (doblend) {
+        cr = blend(g->tp_abr, back & 31, cr);
+        cg = blend(g->tp_abr, (back >> 5) & 31, cg);
+        cb = blend(g->tp_abr, (back >> 10) & 31, cb);
+    }
+    *p = (uint16_t)(cr | (cg << 5) | (cb << 10) | (((stp | g->set_mask) & 1) << 15));
+}
+
+static void h_tri(Gpu *g, Vtx a, Vtx b, Vtx c, int tex, int semi, int raw, int clutx, int cluty)
+{
+    int S = g->hs, minx, maxx, miny, maxy, x, y, tl0, tl1, tl2;
+    int64_t area, e0r, e1r, e2r, d0x, d1x, d2x, d0y, d1y, d2y;
+    double ia, A[5], dAx[5], dAy[5], row[5];
+    int k;
+    if (abs(a.x - b.x) > 1023 || abs(b.x - c.x) > 1023 || abs(a.x - c.x) > 1023) return;
+    if (abs(a.y - b.y) > 511 || abs(b.y - c.y) > 511 || abs(a.y - c.y) > 511) return;
+    a.x *= S; a.y *= S; b.x *= S; b.y *= S; c.x *= S; c.y *= S;
+    area = edge(a.x, a.y, b.x, b.y, c.x, c.y);
+    if (area == 0) return;
+    if (area < 0) { Vtx t = b; b = c; c = t; area = -area; }
+    minx = imax(imin(a.x, imin(b.x, c.x)), g->clip_x1 * S);
+    maxx = imin(imax(a.x, imax(b.x, c.x)), g->clip_x2 * S + S - 1);
+    miny = imax(imin(a.y, imin(b.y, c.y)), g->clip_y1 * S);
+    maxy = imin(imax(a.y, imax(b.y, c.y)), g->clip_y2 * S + S - 1);
+    if (minx > maxx || miny > maxy) return;
+    tl0 = top_left(b.x, b.y, c.x, c.y);
+    tl1 = top_left(c.x, c.y, a.x, a.y);
+    tl2 = top_left(a.x, a.y, b.x, b.y);
+    /* arestas incrementais */
+    d0x = -(int64_t)(c.y - b.y); d0y = (int64_t)(c.x - b.x);
+    d1x = -(int64_t)(a.y - c.y); d1y = (int64_t)(a.x - c.x);
+    d2x = -(int64_t)(b.y - a.y); d2y = (int64_t)(b.x - a.x);
+    e0r = edge(b.x, b.y, c.x, c.y, minx, miny);
+    e1r = edge(c.x, c.y, a.x, a.y, minx, miny);
+    e2r = edge(a.x, a.y, b.x, b.y, minx, miny);
+    /* planos dos atributos (r, g, b, u, v) */
+    ia = 1.0 / (double)area;
+    {
+        int va[5] = { a.r, a.g, a.b, a.u, a.v }, vb[5] = { b.r, b.g, b.b, b.u, b.v }, vc[5] = { c.r, c.g, c.b, c.u, c.v };
+        for (k = 0; k < 5; k++) {
+            A[k] = ((double)e0r * va[k] + (double)e1r * vb[k] + (double)e2r * vc[k]) * ia;
+            dAx[k] = ((double)d0x * va[k] + (double)d1x * vb[k] + (double)d2x * vc[k]) * ia;
+            dAy[k] = ((double)d0y * va[k] + (double)d1y * vb[k] + (double)d2y * vc[k]) * ia;
+        }
+    }
+    {
+        int gour = !(a.r == b.r && b.r == c.r && a.g == b.g && b.g == c.g && a.b == b.b && b.b == c.b);
+        int cr = a.r, cg = a.g, cb = a.b;
+        for (y = miny; y <= maxy; y++) {
+            /* trecho [xs, xe] da linha onde as tres arestas sao >= 0 */
+            int64_t ee[3] = { e0r, e1r, e2r }, dd[3] = { d0x, d1x, d2x };
+            int xs = minx, xe = maxx, n0;
+            for (k = 0; k < 3 && xs <= xe; k++) {
+                if (dd[k] > 0) {            /* cresce com x: x >= minx + ceil(-e/d) */
+                    if (ee[k] < 0) { int64_t t = (-ee[k] + dd[k] - 1) / dd[k]; if (minx + t > xs) xs = (int)(minx + t > maxx + 1 ? maxx + 1 : minx + t); }
+                } else if (dd[k] < 0) {     /* decresce: x <= minx + floor(e/-d) */
+                    if (ee[k] < 0) xe = xs - 1;
+                    else { int64_t t = ee[k] / -dd[k]; if (minx + t < xe) xe = (int)(minx + t); }
+                } else if (ee[k] < 0) xe = xs - 1;
+            }
+            /* empates exatos na borda (regra superior-esquerda): ajusta as pontas do trecho */
+            {
+                int tl[3] = { tl0, tl1, tl2 };
+                for (k = 0; k < 3 && xs <= xe; k++) {
+                    if (dd[k] > 0) { if (ee[k] + dd[k] * (xs - minx) == 0 && !tl[k]) xs++; }
+                    else if (dd[k] < 0) { if (ee[k] + dd[k] * (xe - minx) == 0 && !tl[k]) xe--; }
+                    else if (ee[k] == 0 && !tl[k]) xe = xs - 1;
+                }
+            }
+            n0 = xs - minx;
+            if (xs <= xe) {
+                double rr = A[0] + dAx[0] * n0, rg = A[1] + dAx[1] * n0, rb = A[2] + dAx[2] * n0;
+                double ru = A[3] + dAx[3] * n0, rv = A[4] + dAx[4] * n0;
+                uint16_t *dst = &HV(g, xs, y);
+                if (tex && !semi && !g->check_mask && !g->tw_mask_x && !g->tw_mask_y) {
+                    /* caminho rapido: textura opaca (com ou sem iluminacao), leitura direta */
+                    const uint16_t *clut = g->vram[cluty & 511];
+                    uint16_t setm = (uint16_t)(g->set_mask ? 0x8000 : 0);
+                    int depth = g->tp_depth, tpx = g->tp_x, tpy = g->tp_y;
+                    int plain = raw || (!gour && cr == 0x80 && cg == 0x80 && cb == 0x80);
+                    for (x = xs; x <= xe; x++, dst++) {
+                        int u = (int)(ru + 1e-6) & 0xFF, v = (int)(rv + 1e-6) & 0xFF, texel;
+                        const uint16_t *trow = g->vram[(tpy + v) & 511];
+                        if (depth == 0) texel = clut[(clutx + ((trow[(tpx + (u >> 2)) & 1023] >> ((u & 3) * 4)) & 0xF)) & 1023];
+                        else if (depth == 1) texel = clut[(clutx + ((trow[(tpx + (u >> 1)) & 1023] >> ((u & 1) * 8)) & 0xFF)) & 1023];
+                        else texel = trow[(tpx + u) & 1023];
+                        if (texel) {
+                            if (plain) *dst = (uint16_t)(texel | setm);
+                            else {
+                                int mr, mg, mb, tr = texel & 31, tg = (texel >> 5) & 31, tb = (texel >> 10) & 31;
+                                if (gour) { mr = (int)(rr + 1e-6); mg = (int)(rg + 1e-6); mb = (int)(rb + 1e-6); }
+                                else { mr = cr; mg = cg; mb = cb; }
+                                tr = (tr * mr) >> 7; if (tr > 31) tr = 31;
+                                tg = (tg * mg) >> 7; if (tg > 31) tg = 31;
+                                tb = (tb * mb) >> 7; if (tb > 31) tb = 31;
+                                *dst = (uint16_t)(tr | (tg << 5) | (tb << 10) | (texel & 0x8000) | setm);
+                            }
+                        }
+                        ru += dAx[3]; rv += dAx[4];
+                        if (gour) { rr += dAx[0]; rg += dAx[1]; rb += dAx[2]; }
+                    }
+                } else {
+                    for (x = xs; x <= xe; x++) {
+                        int texel = 0;
+                        if (tex) texel = fetch_tex(g, (int)(ru + 1e-6), (int)(rv + 1e-6), clutx, cluty);
+                        if (!tex || texel) {
+                            if (gour) { cr = (int)(rr + 1e-6); cg = (int)(rg + 1e-6); cb = (int)(rb + 1e-6); }
+                            h_put(g, x, y, cr, cg, cb, tex, texel, semi, raw);
+                        }
+                        if (gour) { rr += dAx[0]; rg += dAx[1]; rb += dAx[2]; }
+                        if (tex) { ru += dAx[3]; rv += dAx[4]; }
+                    }
+                }
+            }
+            e0r += d0y; e1r += d1y; e2r += d2y;
+            for (k = 0; k < 5; k++) A[k] += dAy[k];
+        }
+    }
+    (void)row;
+}
+
+static void h_block(Gpu *g, int X, int Y, int r, int gr, int b, int semi)
+{
+    int S = g->hs, i, j;
+    for (j = 0; j < S; j++)
+        for (i = 0; i < S; i++) {
+            int xx = X + i, yy = Y + j;
+            if (xx < g->clip_x1 * S || xx > g->clip_x2 * S + S - 1 || yy < g->clip_y1 * S || yy > g->clip_y2 * S + S - 1) continue;
+            h_put(g, xx, yy, r, gr, b, 0, 0, semi, 0);
+        }
+}
+
+/* linha com a mesma espessura visual do original (1 pixel = hs subpixels) */
+static void h_line(Gpu *g, Vtx a, Vtx b, int semi)
+{
+    int S = g->hs, dx = b.x - a.x, dy = b.y - a.y, n, i, X0, Y0, last_x = 1 << 30, last_y = 1 << 30;
+    if (abs(dx) > 1023 || abs(dy) > 511) return;
+    n = imax(abs(dx), abs(dy)) * S;
+    X0 = a.x * S; Y0 = a.y * S;
+    for (i = 0; i <= n; i++) {
+        int X = n ? X0 + (dx * S * i + (dx >= 0 ? n / 2 : -n / 2)) / n : X0;
+        int Y = n ? Y0 + (dy * S * i + (dy >= 0 ? n / 2 : -n / 2)) / n : Y0;
+        int r = n ? a.r + (b.r - a.r) * i / n : a.r;
+        int gr = n ? a.g + (b.g - a.g) * i / n : a.g;
+        int bl = n ? a.b + (b.b - a.b) * i / n : a.b;
+        if (X == last_x && Y == last_y) continue;
+        if (semi && (i % S) && i != n) continue;   /* semitransparente: um bloco por pixel original */
+        h_block(g, X, Y, r, gr, bl, semi);
+        last_x = X; last_y = Y;
+    }
+}
+
+static void h_rect(Gpu *g, int x, int y, int rw, int rh, int u0, int v0, int tex, int semi, int raw,
+                   int clutx, int cluty, int r, int gr, int b)
+{
+    int S = g->hs, X, Y, X0 = x * S, Y0 = y * S;
+    int cx1 = g->clip_x1 * S, cx2 = g->clip_x2 * S + S - 1, cy1 = g->clip_y1 * S, cy2 = g->clip_y2 * S + S - 1;
+    for (Y = imax(Y0, cy1); Y < imin(Y0 + rh * S, cy2 + 1); Y++)
+        for (X = imax(X0, cx1); X < imin(X0 + rw * S, cx2 + 1); X++) {
+            int texel = 0;
+            if (tex) {
+                texel = fetch_tex(g, u0 + (X - X0) / S, v0 + (Y - Y0) / S, clutx, cluty);
+                if (texel == 0) continue;
+            }
+            h_put(g, X, Y, r, gr, b, tex, texel, semi, raw);
+        }
+}
+
 /* ---------- decodificacao de pacotes ---------- */
 static void set_texpage(Gpu *g, uint32_t tp)
 {
@@ -227,6 +478,10 @@ static void poly(Gpu *g, const uint32_t *w, int n)
     }
     tri(g, v[0], v[1], v[2], tex, semi, raw, clutx, cluty);
     if (quad) tri(g, v[1], v[2], v[3], tex, semi, raw, clutx, cluty);
+    if (g->hv) {
+        h_tri(g, v[0], v[1], v[2], tex, semi, raw, clutx, cluty);
+        if (quad) h_tri(g, v[1], v[2], v[3], tex, semi, raw, clutx, cluty);
+    }
 }
 
 int dw_gpu_trace;
@@ -252,7 +507,9 @@ static void lines(Gpu *g, const uint32_t *w, int n)
         if (have) {
             b = cur;
             if (dw_gpu_trace) fprintf(stderr, "[gpu] linha cmd %02X (%d,%d)-(%d,%d) cor %06X n=%d\n", cmd, a.x, a.y, b.x, b.y, col, n);
-            line(g, a, b, semi); a = b;
+            line(g, a, b, semi);
+            if (g->hv) h_line(g, a, b, semi);
+            a = b;
         }
         else { a = cur; have = 1; }
         if (!polyline && have && idx >= n) break;
@@ -292,7 +549,7 @@ static void rect(Gpu *g, const uint32_t *w, int n)
             }
             put(g, x + i, y + j, r, gr, b, tex, texel, semi, raw);
         }
-    }
+    }    if (g->hv) h_rect(g, x, y, rw, rh, u0, v0, tex, semi, raw, clutx, cluty, r, gr, b);
 }
 
 /* quantas palavras o comando GP0 em w[0] ocupa (no maximo n) */
@@ -403,7 +660,14 @@ static void gp0_one(Gpu *g, const uint32_t *w, int n)
 }
 
 /* ---------- exibicao ---------- */
+static uint32_t rgb_lut[32768];
+static uint32_t rgb15_to_rgba_slow(uint16_t p);
 static uint32_t rgb15_to_rgba(uint16_t p)
+{
+    if (!rgb_lut[1]) { int i; for (i = 0; i < 32768; i++) rgb_lut[i] = rgb15_to_rgba_slow((uint16_t)i); }
+    return rgb_lut[p & 0x7FFF];
+}
+static uint32_t rgb15_to_rgba_slow(uint16_t p)
 {
     uint32_t r = p & 31, gg = (p >> 5) & 31, b = (p >> 10) & 31;
     r = (r << 3) | (r >> 2); gg = (gg << 3) | (gg >> 2); b = (b << 3) | (b >> 2);
@@ -413,6 +677,14 @@ static uint32_t rgb15_to_rgba(uint16_t p)
 void gpu_display_rgba(const Gpu *g, uint32_t *out, int max_w, int max_h, int *w, int *h)
 {
     int ww = imin(g->disp_w, max_w), hh = imin(g->disp_h, max_h), x, y;
+    if (g->hv && !g->disp_rgb24 && g->disp_enabled) {      /* resolucao interna maior */
+        int S = g->hs, W = imin(g->disp_w * S, max_w), H = imin(g->disp_h * S, max_h);
+        *w = W; *h = H;
+        for (y = 0; y < H; y++)
+            for (x = 0; x < W; x++)
+                out[y * W + x] = rgb15_to_rgba(HV(g, g->disp_x * S + x, g->disp_y * S + y));
+        return;
+    }
     *w = ww; *h = hh;
     for (y = 0; y < hh; y++) {
         const uint16_t *row = g->vram[(g->disp_y + y) & 511];

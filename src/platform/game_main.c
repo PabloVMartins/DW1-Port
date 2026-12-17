@@ -27,11 +27,11 @@ static PsxMachine exe_ram;
 
 static void save_ppm(const char *path)
 {
-    uint32_t *px = malloc(1024 * 512 * 4);
+    uint32_t *px = malloc((size_t)4096 * 2048 * 4);
     int w, h, i;
     FILE *f = fopen(path, "wb");
     if (!px) return;
-    gpu_display_rgba(&dw_gpu, px, 1024, 512, &w, &h);
+    gpu_display_rgba(&dw_gpu, px, 4096, 2048, &w, &h);
     if (!f) return;
     fprintf(f, "P6\n%d %d\n255\n", w, h);
     for (i = 0; i < w * h; i++) {
@@ -180,6 +180,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--png") && i + 1 < argc) ppm_out = argv[++i];
         else if (!strcmp(argv[i], "--debug")) dw_debug = 1;
         else if (!strcmp(argv[i], "--janela")) windowed = 1;
+        else if (!strcmp(argv[i], "--resolucao") && i + 1 < argc) dw_cfg.resolucao = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--sem-videos")) { extern int dw_cd_enable_movies; dw_cd_enable_movies = 0; }
         else if (!strcmp(argv[i], "--sem-som")) { extern int dw_audio_off; dw_audio_off = 1; }
         else if (!strcmp(argv[i], "--cartao") && i + 1 < argc) { extern void dw_card_set_path(const char *); dw_card_set_path(argv[++i]); cartao_dado = 1; }
@@ -247,5 +248,6 @@ int main(int argc, char **argv)
 #endif
     dw_vsync_hook = on_vsync;
     printf("[port] iniciando o jogo\n");
+    gpu_set_scale(&dw_gpu, dw_cfg.resolucao);
     return dw_game_main();
 }
