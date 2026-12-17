@@ -7,8 +7,9 @@
 #include <string.h>
 
 Gpu dw_gpu;
+long dw_pgxp_cnt[2];   /* depuracao: vertices de poligono / com posicao precisa */
 
-typedef struct { int x, y, r, g, b, u, v; int hp; float fx, fy; } Vtx;  /* hp: fx/fy validos (precisao de geometria) */
+typedef struct { int x, y, r, g, b, u, v; int hp; float fx, fy, fz; } Vtx;  /* hp: fx/fy validos (precisao de geometria) */
 
 static int s11(int v) { return (int)((uint32_t)v << 21) >> 21; }
 static int imin(int a, int b) { return a < b ? a : b; }
@@ -305,7 +306,8 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
     const HState *st = &cx->st;
     int S = g->hs, minx, maxx, miny, maxy, x, y, tl0, tl1, tl2;
     int64_t area, e0r, e1r, e2r, d0x, d1x, d2x, d0y, d1y, d2y;
-    double ia, A[5], dAx[5], dAy[5], row[5];
+    double ia, A[6], dAx[6], dAy[6], row[5];
+    int persp;
     int k;
     if (abs(a.x - b.x) > 1023 || abs(b.x - c.x) > 1023 || abs(a.x - c.x) > 1023) return;
     if (abs(a.y - b.y) > 511 || abs(b.y - c.y) > 511 || abs(a.y - c.y) > 511) return;
@@ -333,9 +335,14 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
     e2r = edge(a.x, a.y, b.x, b.y, minx, miny);
     /* planos dos atributos (r, g, b, u, v) */
     ia = 1.0 / (double)area;
+    /* texturas com perspectiva correta quando os tres vertices tem profundidade
+       (geometria precisa): interpola u/z, v/z e 1/z */
+    persp = tex && a.hp && b.hp && c.hp;
     {
-        int va[5] = { a.r, a.g, a.b, a.u, a.v }, vb[5] = { b.r, b.g, b.b, b.u, b.v }, vc[5] = { c.r, c.g, c.b, c.u, c.v };
-        for (k = 0; k < 5; k++) {
+        double qa = persp ? 1.0 / a.fz : 1, qb = persp ? 1.0 / b.fz : 1, qc = persp ? 1.0 / c.fz : 1;
+        double va[6] = { a.r, a.g, a.b, a.u * qa, a.v * qa, qa }, vb[6] = { b.r, b.g, b.b, b.u * qb, b.v * qb, qb };
+        double vc[6] = { c.r, c.g, c.b, c.u * qc, c.v * qc, qc };
+        for (k = 0; k < 6; k++) {
             A[k] = ((double)e0r * va[k] + (double)e1r * vb[k] + (double)e2r * vc[k]) * ia;
             dAx[k] = ((double)d0x * va[k] + (double)d1x * vb[k] + (double)d2x * vc[k]) * ia;
             dAy[k] = ((double)d0y * va[k] + (double)d1y * vb[k] + (double)d2y * vc[k]) * ia;
@@ -376,7 +383,7 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
             n0 = xs - minx;
             if (xs <= xe) {
                 double rr = A[0] + dAx[0] * n0, rg = A[1] + dAx[1] * n0, rb = A[2] + dAx[2] * n0;
-                double ru = A[3] + dAx[3] * n0, rv = A[4] + dAx[4] * n0;
+                double ru = A[3] + dAx[3] * n0, rv = A[4] + dAx[4] * n0, rq = A[5] + dAx[5] * n0;
                 uint16_t *dst = &HV(g, xs, y);
                 if (tex && !semi && !st->check_mask && !st->tw_mask_x && !st->tw_mask_y) {
                     /* caminho rapido: textura opaca (com ou sem iluminacao), leitura direta */
@@ -385,7 +392,8 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
                     int depth = st->tp_depth, tpx = st->tp_x, tpy = st->tp_y;
                     int plain = raw || (!gour && cr == 0x80 && cg == 0x80 && cb == 0x80);
                     for (x = xs; x <= xe; x++, dst++) {
-                        int u = UCL(ru) & 0xFF, v = VCL(rv) & 0xFF, texel;
+                        double pu = persp ? ru / rq : ru, pv = persp ? rv / rq : rv;
+                        int u = UCL(pu) & 0xFF, v = VCL(pv) & 0xFF, texel;
                         const uint16_t *trow = g->vram[(tpy + v) & 511];
                         if (depth == 0) texel = clut[(clutx + ((trow[(tpx + (u >> 2)) & 1023] >> ((u & 3) * 4)) & 0xF)) & 1023];
                         else if (depth == 1) texel = clut[(clutx + ((trow[(tpx + (u >> 1)) & 1023] >> ((u & 1) * 8)) & 0xFF)) & 1023];
@@ -402,24 +410,27 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
                                 *dst = (uint16_t)(tr | (tg << 5) | (tb << 10) | (texel & 0x8000) | setm);
                             }
                         }
-                        ru += dAx[3]; rv += dAx[4];
+                        ru += dAx[3]; rv += dAx[4]; rq += dAx[5];
                         if (gour) { rr += dAx[0]; rg += dAx[1]; rb += dAx[2]; }
                     }
                 } else {
                     for (x = xs; x <= xe; x++) {
                         int texel = 0;
-                        if (tex) texel = h_fetch(cx, UCL(ru), VCL(rv), clutx, cluty);
+                        if (tex) {
+                            double pu = persp ? ru / rq : ru, pv = persp ? rv / rq : rv;
+                            texel = h_fetch(cx, UCL(pu), VCL(pv), clutx, cluty);
+                        }
                         if (!tex || texel) {
                             if (gour) { cr = (int)(rr + 1e-6); cg = (int)(rg + 1e-6); cb = (int)(rb + 1e-6); }
                             h_put(cx, x, y, cr, cg, cb, tex, texel, semi, raw);
                         }
                         if (gour) { rr += dAx[0]; rg += dAx[1]; rb += dAx[2]; }
-                        if (tex) { ru += dAx[3]; rv += dAx[4]; }
+                        if (tex) { ru += dAx[3]; rv += dAx[4]; rq += dAx[5]; }
                     }
                 }
             }
             e0r += d0y; e1r += d1y; e2r += d2y;
-            for (k = 0; k < 5; k++) A[k] += dAy[k];
+            for (k = 0; k < 6; k++) A[k] += dAy[k];
         }
     }
     }
@@ -651,8 +662,10 @@ static void poly(Gpu *g, const uint32_t *w, int n)
         v[k].x = s11((int)(xy & 0xFFFF)) + g->ofs_x;
         v[k].y = s11((int)(xy >> 16)) + g->ofs_y;
         v[k].hp = 0;
-        if (g->hv && dw_pgxp_enabled && dw_pgxp_lookup(&w[idx - (tex ? 2 : 1)], xy, &v[k].fx, &v[k].fy)) {
+        { extern long dw_pgxp_cnt[2]; dw_pgxp_cnt[0]++; }
+        if (g->hv && dw_pgxp_enabled && dw_pgxp_lookup(&w[idx - (tex ? 2 : 1)], xy, &v[k].fx, &v[k].fy, &v[k].fz)) {
             v[k].fx += (float)g->ofs_x; v[k].fy += (float)g->ofs_y; v[k].hp = 1;
+            { extern long dw_pgxp_cnt[2]; dw_pgxp_cnt[1]++; }
         }
         v[k].r = (int)(col & 0xFF); v[k].g = (int)((col >> 8) & 0xFF); v[k].b = (int)((col >> 16) & 0xFF);
         v[k].u = (int)(tc & 0xFF); v[k].v = (int)((tc >> 8) & 0xFF);

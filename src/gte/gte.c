@@ -154,26 +154,26 @@ static void shift_sxy_f(void)
 {
     int k;
     for (k = 0; k < 2; k++) {
-        G->sxy_fx[k] = G->sxy_fx[k + 1]; G->sxy_fy[k] = G->sxy_fy[k + 1];
+        G->sxy_fx[k] = G->sxy_fx[k + 1]; G->sxy_fy[k] = G->sxy_fy[k + 1]; G->sxy_fz[k] = G->sxy_fz[k + 1];
         G->sxy_i[k] = G->sxy_i[k + 1]; G->sxy_ok[k] = G->sxy_ok[k + 1];
     }
     G->sxy_ok[2] = 0;
 }
 
-static void push_sxy(int32_t sx, int32_t sy, int ok, float fx, float fy)
+static void push_sxy(int32_t sx, int32_t sy, int ok, float fx, float fy, float fz)
 {
     G->dr[D_SXY0] = G->dr[D_SXY1];
     G->dr[D_SXY1] = G->dr[D_SXY2];
     G->dr[D_SXY2] = (int32_t)(((uint32_t)sx & 0xFFFF) | ((uint32_t)sy << 16));
     shift_sxy_f();
     G->sxy_ok[2] = (uint8_t)ok;
-    G->sxy_fx[2] = fx; G->sxy_fy[2] = fy;
+    G->sxy_fx[2] = fx; G->sxy_fy[2] = fy; G->sxy_fz[2] = fz;
     G->sxy_i[2] = G->dr[D_SXY2];
 }
 
 /* ---------- precisao de geometria: tabela endereco -> posicao com fracao ---------- */
 int dw_pgxp_enabled;
-typedef struct { uint32_t addr, val; float x, y; } PgxpEnt;
+typedef struct { uint32_t addr, val; float x, y, z; } PgxpEnt;
 #define PGXP_BITS 18
 static PgxpEnt *pgxp_tab;
 
@@ -190,7 +190,7 @@ void dw_pgxp_st(uintptr_t addr, int reg)
     {
         PgxpEnt *e = &pgxp_tab[((uint32_t)addr >> 2) & ((1u << PGXP_BITS) - 1)];
         if (G->sxy_ok[k] && G->sxy_i[k] == (int32_t)v) {
-            e->addr = (uint32_t)addr; e->val = v; e->x = G->sxy_fx[k]; e->y = G->sxy_fy[k];
+            e->addr = (uint32_t)addr; e->val = v; e->x = G->sxy_fx[k]; e->y = G->sxy_fy[k]; e->z = G->sxy_fz[k];
         } else if (e->addr == (uint32_t)addr) e->addr = 0;
     }
 }
@@ -198,24 +198,24 @@ void dw_pgxp_st(uintptr_t addr, int reg)
 void dw_pgxp_cp(void *dst, const void *src)
 {
     uint32_t v;
-    float x, y;
+    float x, y, z;
     memcpy(&v, src, 4);
     memcpy(dst, &v, 4);
     if (!pgxp_tab) return;
     {
         PgxpEnt *e = &pgxp_tab[((uint32_t)(uintptr_t)dst >> 2) & ((1u << PGXP_BITS) - 1)];
-        if (dw_pgxp_lookup(src, v, &x, &y)) { e->addr = (uint32_t)(uintptr_t)dst; e->val = v; e->x = x; e->y = y; }
+        if (dw_pgxp_lookup(src, v, &x, &y, &z)) { e->addr = (uint32_t)(uintptr_t)dst; e->val = v; e->x = x; e->y = y; e->z = z; }
         else if (e->addr == (uint32_t)(uintptr_t)dst) e->addr = 0;
     }
 }
 
-int dw_pgxp_lookup(const void *addr, uint32_t val, float *fx, float *fy)
+int dw_pgxp_lookup(const void *addr, uint32_t val, float *fx, float *fy, float *fz)
 {
     const PgxpEnt *e;
     if (!pgxp_tab) return 0;
     e = &pgxp_tab[((uint32_t)(uintptr_t)addr >> 2) & ((1u << PGXP_BITS) - 1)];
     if (e->addr != (uint32_t)(uintptr_t)addr || e->val != val) return 0;
-    *fx = e->x; *fy = e->y;
+    *fx = e->x; *fy = e->y; *fz = e->z;
     return 1;
 }
 
@@ -302,7 +302,7 @@ static void cmd_rtp(int n, int sf, int lm, int last)
         int32_t sx = (int32_t)(m0 >> 16);
         int32_t sy;
         int ok = 1;
-        float fx = 0, fy = 0;
+        float fx = 0, fy = 0, fz = (float)((double)acc[2] / 4096.0);
         if (sx > 0x3FF) { SETF(FL_SX); sx = 0x3FF; ok = 0; } else if (sx < -0x400) { SETF(FL_SX); sx = -0x400; ok = 0; }
         m0 = (int64_t)div * (int16_t)G->dr[D_IR2] + G->cr[C_OFY];
         G->dr[D_MAC0] = mac0_store(m0);
@@ -320,7 +320,8 @@ static void cmd_rtp(int n, int sf, int lm, int last)
                 if (fx < sx - 1 || fx > sx + 2 || fy < sy - 1 || fy > sy + 2) ok = 0;
             }
         } else ok = 0;
-        push_sxy(sx, sy, ok, fx, fy);
+        if (fz < 1.0f) ok = 0;
+        push_sxy(sx, sy, ok, fx, fy, fz);
     }
     (void)last;
     m0 = (int64_t)div * (int16_t)G->cr[C_DQA] + G->cr[C_DQB];

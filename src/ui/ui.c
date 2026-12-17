@@ -452,7 +452,7 @@ static void page_image(Ui *ui, float y)
     row(y, "Pixels", "Nítidos como no original ou suavizados");
     dw_cfg.suavizar = segmented(MAIN_X + MAIN_W, y + 10, imgq, 2, dw_cfg.suavizar);
     y += 54;
-    row(y, "Geometria precisa", "Tira o tremor dos modelos 3D (só com resolução 2× ou mais)");
+    row(y, "Geometria precisa", "Sem tremor nos modelos 3D e texturas em perspectiva (2× ou mais)");
     dw_cfg.precisao = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.precisao);
 }
 

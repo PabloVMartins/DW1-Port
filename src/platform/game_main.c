@@ -111,6 +111,7 @@ static void on_vsync(void)
     if (getenv("DW_OTDUMP") && frame_limit >= 0 && frames == frame_limit - 2) { extern FILE *dw_ot_dump; dw_ot_dump = fopen(getenv("DW_OTDUMP"), "w"); }
     if (frame_limit >= 0 && frames >= frame_limit) {
         if (ppm_out) save_ppm(ppm_out);
+        if (getenv("DW_PGXP_STAT")) { extern long dw_pgxp_cnt[2]; fprintf(stderr, "pgxp: %ld de %ld vertices\n", dw_pgxp_cnt[1], dw_pgxp_cnt[0]); }
         if (getenv("DW_TRACE_LAST")) { extern int dw_gpu_trace; dw_gpu_trace = 0; }
         if (getenv("DW_VRAM_RAW")) {   /* depuracao: VRAM crua (16 bits por pixel) */
             FILE *f = fopen(getenv("DW_VRAM_RAW"), "wb");

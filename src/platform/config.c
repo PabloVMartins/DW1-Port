@@ -64,7 +64,7 @@ void dw_config_save(const char *path)
         "proporcao = %s\n"
         "; resolucao interna: 1 = original do PS1 (320x240), 2, 3 ou 4 = mais nitida\n"
         "resolucao = %d\n"
-        "; 1 = modelos 3D sem o tremor de vertices do PS1 (so com resolucao 2 a 4)\n"
+        "; 1 = modelos 3D sem tremor e texturas com perspectiva correta (so com resolucao 2 a 4)\n"
         "precisao = %d\n\n"
         "[som]\n"
         "; 0 = sem som\n"
