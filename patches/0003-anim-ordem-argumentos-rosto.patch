@@ -1,0 +1,19 @@
+--- a/src/main/anim.c
++++ b/src/main/anim.c
+@@ -328,9 +328,13 @@
+ 				anim->textureY + (*(*instrPtrPtr)++ & 0xff),
+ 				(**instrPtrPtr & 0xff00) >> 8,
+ 				*(*instrPtrPtr)++ & 0xff);
+-			MoveImage(&rect,
+-				  anim->textureX + ((**instrPtrPtr & 0xff00) >> 8),
+-				  anim->textureY + (*(*instrPtrPtr)++ & 0xff));
++			{
++				/* port: o original avalia os argumentos da esquerda para a direita;
++				   no x86 o GCC avalia da direita para a esquerda e o x lia a palavra seguinte */
++				int dstX = anim->textureX + ((**instrPtrPtr & 0xff00) >> 8);
++				int dstY = anim->textureY + (*(*instrPtrPtr)++ & 0xff);
++				MoveImage(&rect, dstX, dstY);
++			}
+ 			break;
+ 		case 0x4000:
+ 			(*instrPtrPtr)++;
