@@ -1,0 +1,98 @@
+#!/bin/sh
+# Compila o jogo inteiro (decomp + bibliotecas do port) num executavel de 32 bits.
+# uso: tools/build_game.sh <pasta_do_decomp> <headers_psyq|auto> <saida> [linux|win] [sdl3_prefix]
+#  - <headers_psyq>: pasta com libgpu.h, libgte.h, libgs.h... (sem os .h de libc nem sys/);
+#    "auto" monta essa pasta a partir do submodulo external/psyq_headers do decomp
+#  - linux: gcc -m32 (sem janela se sdl3_prefix vazio); win: i686-w64-mingw32-gcc
+set -e
+DECOMP=$1; PSYQ=$2; OUT=$3; TARGET=${4:-linux}; SDL=$5
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+# macros GTE: geradas a partir do inline_n.h do decomp (nao ficam no repositorio)
+if [ ! -f "$ROOT/src/gte/gte_macros.h" ] || [ "$DECOMP/include/gcc/inline_n.h" -nt "$ROOT/src/gte/gte_macros.h" ]; then
+  python3 "$ROOT/tools/gen_gte_macros.py" "$DECOMP/include/gcc/inline_n.h" "$ROOT/src/gte/gte_macros.h"
+fi
+OBJ=${OUT}.obj; mkdir -p "$OBJ"
+if [ "$PSYQ" = auto ]; then
+  PSYQ="$OBJ/psyq"; mkdir -p "$PSYQ"
+  for h in asm.h convert.h fs.h gtemac.h gtenom.h gtereg.h inline_a.h inline_c.h inline_o.h kernel.h libapi.h libcd.h libcomb.h libds.h libetc.h libgpu.h libgs.h libgte.h libgun.h libmath.h libmcrd.h libpress.h libsio.h libsn.h libsnd.h libspu.h libtap.h mwinline.h qsort.h r3000.h romio.h; do
+    cp "$DECOMP/external/psyq_headers/mw_lib41/include/$h" "$PSYQ/" || { echo "falta $h: rode 'git submodule update --init external/psyq_headers' no decomp" >&2; exit 1; }
+  done
+  mkdir -p "$PSYQ/sys"   # sys/types.h fica de fora: o port usa o proprio (src/compat/sys)
+  for h in errno.h fcntl.h file.h ioctl.h; do cp "$DECOMP/external/psyq_headers/mw_lib41/include/sys/$h" "$PSYQ/sys/"; done
+fi
+if [ "$TARGET" = win ]; then
+  CC=i686-w64-mingw32-gcc
+  LDX="-mwindows -Wl,--image-base=0x400000 -Wl,--disable-dynamicbase -Wl,--large-address-aware -static"
+  U=_
+  # MinGW usa por padrao o layout de bitfields da Microsoft (GsOT_TAG viraria 8 bytes)
+  CFX="-mno-ms-bitfields"
+else
+  CC="gcc -m32"
+  LDX="-static -Wl,-Ttext-segment=0x400000"
+  U=
+fi
+CF="$CFX -O1 -g -w -std=gnu99 -fno-strict-aliasing -fno-common -fno-toplevel-reorder -fno-pic -fno-stack-protector -U_FORTIFY_SOURCE -DLANGUAGE_C -DVERSION_US -finput-charset=UTF-8 -fexec-charset=CP932"
+SDLF=""; SDLL=""
+if [ -n "$SDL" ]; then
+  SDLF="-DDW_HAVE_SDL3 -I$SDL/include"
+  if [ "$TARGET" = win ]; then
+    SDLL="-L$SDL/lib -lSDL3 -lgdi32 -luser32 -lwinmm -limm32 -lole32 -loleaut32 -lversion -lsetupapi -lshell32 -ladvapi32 -luuid -lcfgmgr32"
+  else
+    SDLL="-L$SDL/lib -lSDL3 -lpthread -ldl -lm"
+  fi
+fi
+# 1) codigo do jogo (todas as fontes US, menos a inicializacao MIPS)
+# recompila tudo quando as opcoes de compilacao mudam
+if [ "$(cat "$OBJ/.flags" 2>/dev/null)" != "$CC $CF" ]; then
+  find "$OBJ" -name '*.o' -delete
+  echo "$CC $CF" > "$OBJ/.flags"
+fi
+# correcoes do port aplicadas a uma copia das fontes do decomp (patches/*.patch)
+PATCHED="$OBJ/patched"
+rm -rf "$PATCHED"; mkdir -p "$PATCHED"
+for pt in "$ROOT"/patches/*.patch; do
+  [ -f "$pt" ] || continue
+  for f in $(grep '^+++ b/' "$pt" | sed 's|^+++ b/||'); do
+    [ -f "$PATCHED/$f" ] || { mkdir -p "$PATCHED/$(dirname $f)"; cp "$DECOMP/$f" "$PATCHED/$f"; }
+  done
+  patch -s -p1 -d "$PATCHED" < "$pt" || { echo "patch falhou: $pt" >&2; exit 1; }
+done
+n=0
+LIST=$(cd "$DECOMP" && ls src/*/*.c | grep -v "_psstart\|_bss_jp\|_bss_eu\|file_table_eu\|file_table_jp\|vs_demo" )
+for f in $LIST; do
+  case $f in *_bss_*) case $f in *_bss_us.c) ;; *) continue;; esac;; esac
+  o="$OBJ/$(echo $f | tr / _ | sed 's/\.c$/.o/')"
+  src="$DECOMP/$f"; [ -f "$PATCHED/$f" ] && src="$PATCHED/$f"
+  if [ ! -f "$o" ] || [ "$src" -nt "$o" ] || [ "$PATCHED/$f" -nt "$o" ]; then
+    (cd "$DECOMP" && $CC -c $CF -Dmain=dw_game_main -include "$ROOT/src/compat/dw_prelude.h" \
+      -I"$ROOT/src/compat" -I"$PSYQ" -Iinclude -I"$DECOMP/$(dirname $f)" -I"$DECOMP/../gen" "$src" -o "$o")
+  fi
+  n=$((n+1))
+done
+echo "jogo: $n arquivos"
+# enderecos de carga dos overlays no PS1 (config/us/overlay.ld do decomp)
+for o in btl:80052AE0 std:80052AE0 vs:80052AE0 kar:80053800 eab:80060000 endi:80060000 evl:80060000 \
+         doo2:80070000 fish:80070000 murd:8007C000 dooa:80080000 dget:80080800 mov:80010000 \
+         trn:80088800 trn2:80088800; do
+  LDX="$LDX -Wl,--defsym=${U}${o%%:*}_START=0x${o##*:}"
+done
+# 2) bibliotecas do port
+PSRC="src/gs/*.c src/gte/gte.c src/gte/libgte_math.c src/gpu/libgpu_api.c src/gpu/gpu.c \
+      src/platform/psx_cd.c src/platform/psx_sys.c src/platform/psx_pad.c src/platform/psx_stubs.c src/platform/psx_card.c src/platform/psx_snd.c src/platform/psx_movie.c src/platform/install.c src/platform/fatal_msg.c src/spu/spu.c \
+      src/platform/game_main.c src/platform/psx_ram.c src/platform/nullpage.c src/psx/psx_mem.c src/psx/mips.c src/disc/disc.c"
+[ -n "$SDL" ] && PSRC="$PSRC src/platform/present.c"
+cd "$ROOT"
+# icone opcional do executavel (Windows): DW_ICON=arquivo.ico
+RES=""
+if [ "$TARGET" = win ] && [ -n "$DW_ICON" ] && [ -f "$DW_ICON" ]; then
+  printf '1 ICON "%s"\n' "$DW_ICON" > "$OBJ/icone.rc"
+  i686-w64-mingw32-windres "$OBJ/icone.rc" -O coff -o "$OBJ/icone.res.o" && RES="$OBJ/icone.res.o"
+fi
+$CC $CF $SDLF -Isrc/compat -I"$PSYQ" -Isrc/gte -Isrc/gpu $PSRC "$OBJ"/*.o $RES $LDX $SDLL -lm -o "$OUT"
+# todos os dados precisam ficar abaixo de 16 MB (enderecos de 24 bits nas primitivas)
+NM=nm; [ "$TARGET" = win ] && NM=i686-w64-mingw32-nm
+MAXA=$($NM "$OUT" | awk '$2 ~ /^[bBdD]$/ {print $1}' | sort | tail -1)
+if [ $((0x$MAXA)) -ge $((0x1000000)) ]; then
+  echo "ERRO: dados acima de 16 MB (0x$MAXA); reduza buffers estaticos do host" >&2; exit 1
+fi
+echo "ok: $OUT (maior endereco de dados 0x$MAXA)"

@@ -1,0 +1,19 @@
+# gerado na compilacao (a partir do decomp)
+src/gte/gte_macros.h
+*.obj/
+build/
+# nunca versionar nada do jogo nem do usuario
+*.bin
+*.cue
+*.iso
+*.img
+*.dat
+*.mcd
+*.mcr
+*.STR
+SLUS_*
+*.ico
+*.ppm
+*.wav
+log.txt
+controles.txt

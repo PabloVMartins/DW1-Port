@@ -1,0 +1,28 @@
+Digimon World - port nativo para Windows (experimental)
+
+JOGAR
+  Menu Iniciar > Digimon World, ou o atalho na area de trabalho.
+  Os dados do jogo foram copiados da sua imagem para DigimonWorld.dat nesta pasta;
+  a imagem original nao e mais necessaria.
+
+CONTROLES
+  Controle (gamepad): botoes pela posicao do controle de PlayStation; pode conectar com o
+  jogo aberto.
+  Teclado: setas = direcional, Z = X, X = bolinha, A = quadrado, S = triangulo,
+           Q/W = L1/R1, E/R = L2/R2, Enter = START, Backspace = SELECT.
+  F12 = salva uma foto da tela (tela_NNN.ppm). Feche pelo X da janela.
+
+MEMORY CARD
+  O cartao da porta 1 e o arquivo cartao1.mcd nesta pasta (criado na primeira vez).
+  Formato de 128 KB dos emuladores: um .mcd do DuckStation ou .mcr do ePSXe pode ser
+  copiado para ca com o nome cartao1.mcd (faca backup antes). Guarde copias dos seus saves.
+  Atalho no Menu Iniciar: Digimon World > Pasta do jogo.
+
+QUANDO ALGO DER ERRADO
+  Menu Iniciar > Digimon World > Jogar gravando para depuracao. Repita o problema, feche o
+  jogo e envie: controles.txt, log.txt e cartao1_inicio.mcd (a pasta abre sozinha).
+
+OPCOES (linha de comando)
+  DigimonWorld.exe [imagem.bin] [opcoes]   (sem imagem: usa DigimonWorld.dat)
+    --sem-som   --sem-videos   --cartao arquivo   --gravar arquivo   --reproduzir arquivo
+    --debug (log detalhado: use com > log.txt 2>&1)

@@ -1,0 +1,14 @@
+--- a/src/btl/battle_effect.c
++++ b/src/btl/battle_effect.c
+@@ -6357,7 +6357,10 @@
+ 	 * past the overlay image where nothing is allocated, so there is no
+ 	 * observable effect.
+ 	 */
+-	for (i = 0; i < 8; i++) {
++	/* port: no PS1 as escritas com i >= 3 caem depois da imagem do overlay e nao
++	   afetam nada; aqui cairiam em outras variaveis (BTL_COMMAND_LABEL_W, que estragava
++	   o fundo dos icones de comando). Mantem i = 0..2, como no original. */
++	for (i = 0; i < 3; i++) {
+ 		BTL_BUFF_TRAILS[i].frame = -1;
+ 	}
+ 

@@ -1,0 +1,132 @@
+/* Janela SDL3 que mostra a VRAM da GPU em software. */
+#include "present.h"
+#include "gpu.h"
+#include <SDL3/SDL.h>
+#include <stdint.h>
+#include <stdio.h>
+
+static SDL_Window *win;
+static SDL_Renderer *ren;
+static SDL_Texture *tex;
+static int tex_w, tex_h;
+static uint64_t next_ns;
+static uint32_t *px;   /* fora do .bss: so o host usa */
+
+static SDL_AudioStream *audio;
+static void audio_sink(const int16_t *pcm, int frames)
+{
+    /* no maximo ~150 ms na fila: se o jogo atrasar, descarta em vez de acumular atraso */
+    if (SDL_GetAudioStreamQueued(audio) > 44100 * 4 * 15 / 100) return;
+    SDL_PutAudioStreamData(audio, pcm, frames * 4);
+}
+
+int dw_present_init(const char *titulo, int escala)
+{
+    SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON, "1");        /* icone do executavel (recurso 1) */
+    SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON_SMALL, "1");
+    if (!SDL_Init(SDL_INIT_VIDEO)) { SDL_Log("SDL_Init: %s", SDL_GetError()); return 1; }
+    /* controles: subsistema separado; falha nao impede o jogo (fica so o teclado) */
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+    if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) fprintf(stderr, "[port] controles indisponiveis: %s\n", SDL_GetError());
+    {   /* audio: 44,1 kHz estereo, alimentado a cada quadro por psx_snd.c */
+        extern int dw_audio_off;
+        extern void (*dw_audio_sink)(const int16_t *pcm, int frames);
+        SDL_AudioSpec spec;
+        spec.format = SDL_AUDIO_S16;
+        spec.channels = 2;
+        spec.freq = 44100;
+        if (dw_audio_off) {
+        } else if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+            fprintf(stderr, "[port] audio indisponivel: %s\n", SDL_GetError());
+        } else if (!(audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL))) {
+            fprintf(stderr, "[port] nao consegui abrir o audio: %s\n", SDL_GetError());
+        } else {
+            SDL_ResumeAudioStreamDevice(audio);
+            dw_audio_sink = audio_sink;
+        }
+    }
+    win = SDL_CreateWindow(titulo, 320 * escala, 240 * escala, SDL_WINDOW_RESIZABLE);
+    ren = win ? SDL_CreateRenderer(win, NULL) : NULL;
+    if (!ren) { SDL_Log("janela: %s", SDL_GetError()); return 1; }
+    next_ns = SDL_GetTicksNS();
+    px = SDL_malloc(1024 * 512 * 4);
+    return px ? 0 : 1;
+}
+
+/* F12: grava tela_NNN.ppm e vram_NNN.ppm na pasta atual (para depuracao) */
+void dw_present_snapshot(void)
+{
+    static int n;
+    char nm[64];
+    FILE *f;
+    int x, y, w = 0, h = 0;
+    n++;
+    snprintf(nm, sizeof nm, "vram_%03d.ppm", n);
+    f = fopen(nm, "wb");
+    if (f) {
+        fprintf(f, "P6\n1024 512\n255\n");
+        for (y = 0; y < 512; y++) for (x = 0; x < 1024; x++) {
+            uint16_t c = dw_gpu.vram[y][x];
+            unsigned char rgb[3] = { (unsigned char)((c & 31) << 3), (unsigned char)(((c >> 5) & 31) << 3), (unsigned char)(((c >> 10) & 31) << 3) };
+            fwrite(rgb, 1, 3, f);
+        }
+        fclose(f);
+    }
+    gpu_display_rgba(&dw_gpu, px, 1024, 512, &w, &h);
+    snprintf(nm, sizeof nm, "tela_%03d.ppm", n);
+    f = fopen(nm, "wb");
+    if (f && w > 0) {
+        fprintf(f, "P6\n%d %d\n255\n", w, h);
+        for (y = 0; y < w * h; y++) { unsigned char c[3] = { (unsigned char)px[y], (unsigned char)(px[y] >> 8), (unsigned char)(px[y] >> 16) }; fwrite(c, 1, 3, f); }
+    }
+    if (f) fclose(f);
+    fprintf(stderr, "[port] F12: gravados vram_%03d.ppm e tela_%03d.ppm\n", n, n);
+}
+
+int dw_present_frame(void)
+{
+    SDL_Event e;
+    int w = 0, h = 0, running = 1;
+    while (SDL_PollEvent(&e))
+        if (e.type == SDL_EVENT_QUIT) running = 0;
+        else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_F12 && !e.key.repeat) dw_present_snapshot();
+        else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_F11 && !e.key.repeat) {
+            extern FILE *dw_ot_dump;
+            static int n;
+            char nm[64];
+            snprintf(nm, sizeof nm, "prims_%03d.txt", ++n);
+            dw_ot_dump = fopen(nm, "w");
+        }
+
+    gpu_display_rgba(&dw_gpu, px, 1024, 512, &w, &h);
+    if (w <= 0 || h <= 0) { w = 320; h = 240; SDL_memset(px, 0, 1024 * 512 * 4); }
+    if (!tex || w != tex_w || h != tex_h) {
+        if (tex) SDL_DestroyTexture(tex);
+        tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, w, h);
+        if (tex) SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
+        tex_w = w; tex_h = h;
+        SDL_SetRenderLogicalPresentation(ren, w, h, SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    }
+    if (tex) SDL_UpdateTexture(tex, NULL, px, w * 4);
+    SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+    SDL_RenderClear(ren);
+    if (tex) SDL_RenderTexture(ren, tex, NULL, NULL);
+    SDL_RenderPresent(ren);
+    return running;
+}
+
+void dw_present_pace(void)
+{
+    uint64_t now = SDL_GetTicksNS();
+    next_ns += 16666667ull;
+    if (next_ns > now) SDL_DelayNS(next_ns - now);
+    else next_ns = now;
+}
+
+void dw_present_quit(void)
+{
+    if (tex) SDL_DestroyTexture(tex);
+    if (ren) SDL_DestroyRenderer(ren);
+    if (win) SDL_DestroyWindow(win);
+    SDL_Quit();
+}

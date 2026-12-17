@@ -1,0 +1,33 @@
+/* Variaveis globais da libgs (mesmos nomes do executavel original). */
+#include "gs_internal.h"
+
+u_char tmd_tim[0x20];
+u_char Clear[0x20];
+short PSDBASEX[2], PSDBASEY[2];
+_GsPOSITION POSITION;
+RECT CLIP2;
+u_long PSDCNT;
+short PSDIDX;
+DRAWENV GsDRAWENV;
+DISPENV GsDISPENV;
+long PSDGPU;
+long PSDOFSX, PSDOFSY;
+short GsORGOFSX, GsORGOFSY;
+u_char DSTACK[0x80];
+long HWD0, VWD0;
+long GsCLIP3near;
+int GsLIGHT_MODE;
+long GsCLIP3far;
+MATRIX GsLIGHTWSMATRIX;
+MATRIX _LC;
+MATRIX GsIDMATRIX;
+MATRIX GsWSMATRIX;
+MATRIX GsWSMATRIX_ORG;
+MATRIX GsIDMATRIX2;
+MATRIX GsLSMATRIX;
+PACKET *GsOUT_PACKET_P;
+u_long GsMATE_C, GsLMODE, GsLIGNR, GsLIOFF, GsNDIV, GsTON;
+u_long GsZOVER, GsBACKC, GsTRATE, GsDISPON;
+long GsADIVZ;
+short GsADIVW, GsADIVH;
+_GsFCALL GsFCALL4;

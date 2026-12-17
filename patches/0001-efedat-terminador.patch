@@ -1,0 +1,12 @@
+--- a/src/main/efe.c
++++ b/src/main/efe.c
+@@ -117,7 +117,8 @@
+ 	0x80, 0x80, 0x80, 0x80, 0x79, 0x73, 0x6c, 0x66,
+ 	0x60, 0x59, 0x53, 0x4c, 0x46, 0x40, 0x00, 0x00,
+ };
+-char MAIN_D_8012342C[16] = "ETCHI\\EFEDAT.EFE";
++/* port: +1 byte para o terminador (no PS1 o byte seguinte era zero) */
++char MAIN_D_8012342C[17] = "ETCHI\\EFEDAT.EFE";
+ uint32_t EFEDAT_CD_LOCATION[4] = {0};
+ 
+ static void *efe_data_order[] = {

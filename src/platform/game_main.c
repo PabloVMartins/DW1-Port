@@ -1,0 +1,230 @@
+/* Ponto de entrada do port: prepara disco, memoria, janela e chama o main() do jogo
+   (compilado como dw_game_main).
+   uso: digimon_world "caminho\disco.bin" [--frames N] [--png quadro.ppm] [--debug]
+        (desenvolvimento) digimon_world --esparso listagem.txt pasta ... */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#include "psx_platform.h"
+#include "../psx/psx_mem.h"
+#include "../gpu/gpu.h"
+#include "../gpu/gfx_platform.h"
+#ifdef DW_HAVE_SDL3
+#include "present.h"
+#endif
+
+int dw_game_main(void);
+extern void dw_libgte_set_exe_ram(const uint8_t *ram);
+extern uint32_t dw_pad_script;
+
+static long frame_limit = -1, frames;
+static const char *ppm_out;
+static int windowed;
+static PsxMachine exe_ram;
+
+static void save_ppm(const char *path)
+{
+    uint32_t *px = malloc(1024 * 512 * 4);
+    int w, h, i;
+    FILE *f = fopen(path, "wb");
+    if (!px) return;
+    gpu_display_rgba(&dw_gpu, px, 1024, 512, &w, &h);
+    if (!f) return;
+    fprintf(f, "P6\n%d %d\n255\n", w, h);
+    for (i = 0; i < w * h; i++) {
+        unsigned char c[3] = { (unsigned char)px[i], (unsigned char)(px[i] >> 8), (unsigned char)(px[i] >> 16) };
+        fwrite(c, 1, 3, f);
+    }
+    fclose(f);
+    free(px);
+}
+
+/* gravacao/reproducao dos controles: uma linha "quadro mascara" a cada mudanca */
+static FILE *rec_out;
+static struct { long f; uint32_t b; } *rep; static size_t rep_n, rep_i;
+static uint32_t rep_cur;
+
+/* chamado a cada VSync emulado */
+static void on_vsync(void)
+{
+    extern void dw_snd_vsync(void), dw_stream_vsync(void);
+    frames++;
+    dw_stream_vsync();
+    dw_snd_vsync();
+    /* entrada automatica (testes): DW_PAD_SCRIPT="200:START,450:CROSS,500:DOWN" aperta cada
+       botao por 4 quadros a partir do quadro indicado */
+    {
+        static const char *sc = (const char *)-1;
+        static const struct { const char *n; uint32_t b; } names[] = {
+            {"L2",1<<0},{"R2",1<<1},{"L1",1<<2},{"R1",1<<3},{"TRIANGLE",1<<4},{"CIRCLE",1<<5},
+            {"CROSS",1<<6},{"SQUARE",1<<7},{"SELECT",1<<8},{"START",1<<11},{"UP",1<<12},
+            {"RIGHT",1<<13},{"DOWN",1<<14},{"LEFT",1<<15} };
+        const char *p;
+        if (sc == (const char *)-1) sc = getenv("DW_PAD_SCRIPT");
+        dw_pad_script = 0;
+        for (p = sc; p && *p;) {
+            long f = strtol(p, (char **)&p, 10);
+            char nm[16]; int k = 0; size_t j;
+            if (*p == ':') p++;
+            while (*p && *p != ',' && k < 15) nm[k++] = *p++;
+            nm[k] = 0;
+            if (*p == ',') p++;
+            if (frames >= f && frames < f + 4)
+                for (j = 0; j < sizeof names / sizeof names[0]; j++) if (!strcmp(nm, names[j].n)) dw_pad_script |= names[j].b;
+        }
+    }
+#ifdef DW_HAVE_SDL3
+    if (windowed) {
+        if (!dw_present_frame()) exit(0);
+        dw_present_pace();
+    }
+#endif
+    if (rep) {   /* reproducao: estado gravado vale ate a proxima mudanca */
+        while (rep_i < rep_n && rep[rep_i].f <= frames) rep_cur = rep[rep_i++].b;
+        dw_pad_script |= rep_cur;
+    }
+    if (rec_out) {
+        static uint32_t last = 0;
+        uint32_t b = dw_pad_state();
+        if (b != last) { fprintf(rec_out, "%ld %X\n", frames, (unsigned)b); fflush(rec_out); last = b; }
+    }
+    if (getenv("DW_TRACE_LAST") && frame_limit >= 0 && frames == frame_limit - 1) { extern int dw_gpu_trace; dw_gpu_trace = 1; }
+    {   /* depuracao: DW_SNAP=N grava snap_<quadro>.ppm a cada N quadros */
+        static long every = -1;
+        if (every < 0) { const char *e = getenv("DW_SNAP"); every = e ? atol(e) : 0; }
+        if (every > 0 && frames % every == 0) { char nm[64]; snprintf(nm, sizeof nm, "snap_%05ld.ppm", frames); save_ppm(nm); }
+    }
+    if (getenv("DW_OTDUMP") && frame_limit >= 0 && frames == frame_limit - 2) { extern FILE *dw_ot_dump; dw_ot_dump = fopen(getenv("DW_OTDUMP"), "w"); }
+    if (frame_limit >= 0 && frames >= frame_limit) {
+        if (ppm_out) save_ppm(ppm_out);
+        if (getenv("DW_TRACE_LAST")) { extern int dw_gpu_trace; dw_gpu_trace = 0; }
+        if (getenv("DW_VRAM_RAW")) {   /* depuracao: VRAM crua (16 bits por pixel) */
+            FILE *f = fopen(getenv("DW_VRAM_RAW"), "wb");
+            if (f) { fwrite(dw_gpu.vram, 2, 1024 * 512, f); fclose(f); }
+        }
+        if (getenv("DW_VRAM")) {   /* depuracao: VRAM inteira */
+            FILE *f = fopen(getenv("DW_VRAM"), "wb");
+            int x, y;
+            if (f) {
+                fprintf(f, "P6\n1024 512\n255\n");
+                for (y = 0; y < 512; y++) for (x = 0; x < 1024; x++) {
+                    uint16_t c = dw_gpu.vram[y][x];
+                    unsigned char rgb[3] = { (unsigned char)((c & 31) << 3), (unsigned char)(((c >> 5) & 31) << 3), (unsigned char)(((c >> 10) & 31) << 3) };
+                    fwrite(rgb, 1, 3, f);
+                }
+                fclose(f);
+            }
+        }
+        printf("[port] tela: ligada=%d em (%d,%d) %dx%d, primitivas=%u desconhecidas=%u\n", dw_gpu.disp_enabled,
+               dw_gpu.disp_x, dw_gpu.disp_y, dw_gpu.disp_w, dw_gpu.disp_h, dw_gpu.prims_drawn, dw_gpu.prims_unknown);
+        printf("[port] %ld quadros executados\n", frames);
+        exit(0);
+    }
+    if (dw_debug && frames % 60 == 0) fprintf(stderr, "[port] quadro %ld\n", frames);
+}
+
+static uint8_t *read_file(const char *path, size_t *n)
+{
+    FILE *f = fopen(path, "rb");
+    uint8_t *b; long sz;
+    if (!f) return NULL;
+    fseek(f, 0, SEEK_END); sz = ftell(f); fseek(f, 0, SEEK_SET);
+    b = malloc(sz);
+    if (fread(b, 1, sz, f) != (size_t)sz) { fclose(f); free(b); return NULL; }
+    fclose(f); *n = (size_t)sz;
+    return b;
+}
+
+void dw_fatal(const char *msg);   /* fatal_msg.c */
+
+int main(int argc, char **argv)
+{
+    static Disc disc;
+    uint8_t *exe = NULL;
+    size_t exe_n = 0;
+    PsxExeInfo info;
+    int i, have_disc = 0, cartao_dado = 0;
+    static char installed[1024];
+
+    if (argc >= 3 && !strcmp(argv[1], "--verificar")) { extern int dw_verify_image(const char *); return dw_verify_image(argv[2]); }
+    if (argc >= 4 && !strcmp(argv[1], "--instalar")) { extern int dw_install_image(const char *, const char *); return dw_install_image(argv[2], argv[3]); }
+    {   /* memory card padrao: cartao1.mcd na pasta do executavel */
+        extern void dw_card_set_path(const char *);
+        char p[1024];
+        const char *a0 = argv[0], *s1 = strrchr(a0, '/'), *s2 = strrchr(a0, '\\');
+        const char *sl = s1 > s2 ? s1 : s2;
+        if (sl) snprintf(p, sizeof p, "%.*scartao1.mcd", (int)(sl - a0 + 1), a0);
+        else snprintf(p, sizeof p, "cartao1.mcd");
+        dw_card_set_path(p);
+        if (sl) snprintf(installed, sizeof installed, "%.*sDigimonWorld.dat", (int)(sl - a0 + 1), a0);
+        else snprintf(installed, sizeof installed, "DigimonWorld.dat");
+    }
+    setvbuf(stdout, NULL, _IONBF, 0);   /* o log sai mesmo se o programa cair */
+    windowed = 1;
+    if (dw_psx_ram_init()) return 1;
+    { extern void dw_nullpage_install(void); dw_nullpage_install(); }
+    for (i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--frames") && i + 1 < argc) { frame_limit = atol(argv[++i]); windowed = 0; }
+        else if (!strcmp(argv[i], "--png") && i + 1 < argc) ppm_out = argv[++i];
+        else if (!strcmp(argv[i], "--debug")) dw_debug = 1;
+        else if (!strcmp(argv[i], "--janela")) windowed = 1;
+        else if (!strcmp(argv[i], "--sem-videos")) { extern int dw_cd_enable_movies; dw_cd_enable_movies = 0; }
+        else if (!strcmp(argv[i], "--sem-som")) { extern int dw_audio_off; dw_audio_off = 1; }
+        else if (!strcmp(argv[i], "--cartao") && i + 1 < argc) { extern void dw_card_set_path(const char *); dw_card_set_path(argv[++i]); cartao_dado = 1; }
+        else if (!strcmp(argv[i], "--gravar") && i + 1 < argc) {
+            rec_out = fopen(argv[++i], "w");
+            if (!rec_out) { fprintf(stderr, "nao consegui criar %s\n", argv[i]); return 1; }
+            fprintf(stderr, "[port] gravando os controles em %s\n", argv[i]);
+        } else if (!strcmp(argv[i], "--reproduzir") && i + 1 < argc) {
+            FILE *f = fopen(argv[++i], "r");
+            long fr; unsigned b; size_t cap = 0;
+            if (!f) { fprintf(stderr, "nao consegui abrir %s\n", argv[i]); return 1; }
+            while (fscanf(f, "%ld %X", &fr, &b) == 2) {
+                if (rep_n == cap) { cap = cap ? cap * 2 : 1024; rep = realloc(rep, cap * sizeof *rep); }
+                rep[rep_n].f = fr; rep[rep_n].b = b; rep_n++;
+            }
+            fclose(f);
+            fprintf(stderr, "[port] reproduzindo %zu mudancas de controle\n", rep_n);
+        }
+        else if (!strcmp(argv[i], "--esparso") && i + 2 < argc) {
+            char p[600];
+            if (dw_cd_open_sparse(argv[i + 1], argv[i + 2])) { fprintf(stderr, "listagem invalida\n"); return 1; }
+            snprintf(p, sizeof p, "%s/SLUS_010.32", argv[i + 2]);
+            exe = read_file(p, &exe_n);
+            have_disc = 1; i += 2;
+        } else if (!have_disc && argv[i][0] != '-') {
+            if (disc_open(&disc, argv[i])) { char m[1200]; snprintf(m, sizeof m, "Nao consegui abrir o disco:\n%s", argv[i]); dw_fatal(m); return 1; }
+            dw_cd_attach(&disc);
+            exe = psx_read_disc_file(&disc, "SLUS_010.32", &exe_n);
+            have_disc = 1;
+        }
+    }
+    if (!have_disc) {   /* jogo instalado: DigimonWorld.dat na pasta do executavel */
+        if (disc_open(&disc, installed)) {
+            dw_fatal("Os dados do jogo (DigimonWorld.dat) nao foram encontrados.\n"
+                     "Instale o jogo pelo instalador, ou passe o caminho da imagem do disco:\n"
+                     "  DigimonWorld.exe \"Digimon World.bin\"");
+            return 1;
+        }
+        dw_cd_attach(&disc);
+        exe = psx_read_disc_file(&disc, "SLUS_010.32", &exe_n);
+        have_disc = 1;
+    }
+    if (!exe) { dw_fatal("SLUS_010.32 nao encontrado: o port precisa do disco americano do Digimon World."); return 1; }
+    /* o exe original fica carregado numa RAM emulada so para consulta de tabelas da Sony */
+    psx_init(&exe_ram);
+    if (psx_load_exe(&exe_ram, exe, exe_n, &info)) { fprintf(stderr, "exe invalido\n"); return 1; }
+    memcpy(dw_psx_ram, exe_ram.ram, 0x200000);
+    dw_libgte_set_exe_ram(dw_psx_ram);
+    dw_sys_init();
+#ifndef DW_HAVE_SDL3
+    windowed = 0;
+    if (frame_limit < 0) frame_limit = 600;
+#else
+    if (windowed && dw_present_init("Digimon World (port nativo)", 3)) return 1;
+#endif
+    dw_vsync_hook = on_vsync;
+    printf("[port] iniciando o jogo\n");
+    return dw_game_main();
+}
