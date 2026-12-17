@@ -21,6 +21,8 @@ typedef struct DwGte {
     float sxy_fx[3], sxy_fy[3], sxy_fz[3];
     int32_t sxy_i[3];
     uint8_t sxy_ok[3];
+    uint32_t sxy_id[3];   /* identidade do vertice (para interpolar quadros); 0 = sem */
+    uint32_t vsrc[3];     /* endereco de onde V0..V2 foram carregados (0 = registrador) */
 } DwGte;
 
 extern DwGte dw_gte;
@@ -35,7 +37,11 @@ uint32_t dw_gte_divide(uint32_t h, uint32_t sz3); /* exposta para testes */
 
 /* Precisao de geometria (estilo PGXP): ao gravar SXY na memoria, guarda a posicao
    com fracao numa tabela por endereco; a GPU de alta resolucao consulta. */
-extern int dw_pgxp_enabled;
+extern int dw_pgxp_enabled;   /* rastreia posicoes precisas / identidades */
+extern int dw_pgxp_draw;      /* desenha com as posicoes precisas (geometria precisa) */
+void dw_gte_ldv(int reg, uintptr_t addr);          /* lwc2 de VXY0/1/2 guardando a origem */
+int  dw_pgxp_lookup_id(const void *addr, uint32_t val, float *fx, float *fy, float *fz, uint32_t *id);
+int  dw_pgxp_vcache_get(uint32_t v, float *x, float *y, float *z, uint32_t *id);
 void dw_pgxp_st(uintptr_t addr, int reg);          /* grava SXY(reg 12..14) em addr */
 void dw_pgxp_cp(void *dst, const void *src);      /* copia 4 bytes levando a fracao junto */
 int  dw_pgxp_lookup(const void *addr, uint32_t val, float *fx, float *fy, float *fz);

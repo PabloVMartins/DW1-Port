@@ -37,7 +37,7 @@
 static inline void ldv(int reg, const void *tab, uint32_t idx)
 {
     uintptr_t a = (uintptr_t)tab + idx * 8u;
-    G_MTC2(reg, DW_LD32(a));
+    dw_gte_ldv(reg, a);
     G_MTC2(reg + 1, DW_LD32(a + 4));
 }
 

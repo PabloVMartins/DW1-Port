@@ -155,12 +155,12 @@ static void shift_sxy_f(void)
     int k;
     for (k = 0; k < 2; k++) {
         G->sxy_fx[k] = G->sxy_fx[k + 1]; G->sxy_fy[k] = G->sxy_fy[k + 1]; G->sxy_fz[k] = G->sxy_fz[k + 1];
-        G->sxy_i[k] = G->sxy_i[k + 1]; G->sxy_ok[k] = G->sxy_ok[k + 1];
+        G->sxy_i[k] = G->sxy_i[k + 1]; G->sxy_ok[k] = G->sxy_ok[k + 1]; G->sxy_id[k] = G->sxy_id[k + 1];
     }
-    G->sxy_ok[2] = 0;
+    G->sxy_ok[2] = 0; G->sxy_id[2] = 0;
 }
 
-static void push_sxy(int32_t sx, int32_t sy, int ok, float fx, float fy, float fz)
+static void push_sxy(int32_t sx, int32_t sy, int ok, float fx, float fy, float fz, uint32_t id)
 {
     G->dr[D_SXY0] = G->dr[D_SXY1];
     G->dr[D_SXY1] = G->dr[D_SXY2];
@@ -169,18 +169,48 @@ static void push_sxy(int32_t sx, int32_t sy, int ok, float fx, float fy, float f
     G->sxy_ok[2] = (uint8_t)ok;
     G->sxy_fx[2] = fx; G->sxy_fy[2] = fy; G->sxy_fz[2] = fz;
     G->sxy_i[2] = G->dr[D_SXY2];
+    G->sxy_id[2] = id;
     if (ok && dw_pgxp_enabled) {
         /* cache por valor: todo poligono com este vertice inteiro usa a mesma posicao
            precisa, mesmo quando o valor chegou a primitiva por um caminho nao rastreado
            (evita frestas entre poligonos vizinhos) */
-        extern void dw_pgxp_vcache_put(uint32_t v, float x, float y, float z);
-        dw_pgxp_vcache_put((uint32_t)G->dr[D_SXY2], fx, fy, fz);
+        extern void dw_pgxp_vcache_put(uint32_t v, float x, float y, float z, uint32_t id);
+        dw_pgxp_vcache_put((uint32_t)G->dr[D_SXY2], fx, fy, fz, id);
     }
 }
 
 /* ---------- precisao de geometria: tabela endereco -> posicao com fracao ---------- */
-int dw_pgxp_enabled;
-typedef struct { uint32_t addr, val; float x, y, z; } PgxpEnt;
+int dw_pgxp_enabled, dw_pgxp_draw;
+typedef struct { uint32_t addr, val; float x, y, z; uint32_t id; } PgxpEnt;
+uint32_t dw_pgxp_frame;   /* incrementado a cada quadro mostrado (+2) */
+
+/* identidade de vertice: endereco de origem + quantas vezes ja foi projetado neste
+   quadro (o mesmo vertice de origem pode ser usado por varios objetos) */
+#define OCC_BITS 15
+static struct { uint32_t addr, stamp, n; } occ_tab[1 << OCC_BITS];
+static uint32_t vertex_id(uint32_t src)
+{
+    uint32_t h, i, n;
+    if (!src) return 0;
+    h = (src * 2654435761u) >> (32 - OCC_BITS);
+    for (i = 0; i < 8; i++) {
+        uint32_t k = (h + i) & ((1u << OCC_BITS) - 1);
+        if (occ_tab[k].stamp != dw_pgxp_frame || occ_tab[k].addr == src) {
+            if (occ_tab[k].stamp != dw_pgxp_frame) { occ_tab[k].stamp = dw_pgxp_frame; occ_tab[k].addr = src; occ_tab[k].n = 0; }
+            n = occ_tab[k].n++;
+            h = src * 0x9E3779B1u ^ (n + 1) * 0x85EBCA77u;
+            h ^= h >> 15; h *= 0xC2B2AE3Du; h ^= h >> 13;
+            return h | 1u;
+        }
+    }
+    return 0;
+}
+
+void dw_gte_ldv(int reg, uintptr_t addr)
+{
+    dw_gte_mtc2(reg, DW_LD32(addr));
+    if (reg == 0 || reg == 2 || reg == 4) G->vsrc[reg >> 1] = (uint32_t)addr;
+}
 #define PGXP_BITS 18
 static PgxpEnt *pgxp_tab;
 
@@ -198,52 +228,57 @@ void dw_pgxp_st(uintptr_t addr, int reg)
         PgxpEnt *e = &pgxp_tab[((uint32_t)addr >> 2) & ((1u << PGXP_BITS) - 1)];
         if (G->sxy_ok[k] && G->sxy_i[k] == (int32_t)v) {
             e->addr = (uint32_t)addr; e->val = v; e->x = G->sxy_fx[k]; e->y = G->sxy_fy[k]; e->z = G->sxy_fz[k];
+            e->id = G->sxy_id[k];
         } else if (e->addr == (uint32_t)addr) e->addr = 0;
     }
 }
 
 void dw_pgxp_cp(void *dst, const void *src)
 {
-    uint32_t v;
+    uint32_t v, id;
     float x, y, z;
     memcpy(&v, src, 4);
     memcpy(dst, &v, 4);
     if (!pgxp_tab) return;
     {
         PgxpEnt *e = &pgxp_tab[((uint32_t)(uintptr_t)dst >> 2) & ((1u << PGXP_BITS) - 1)];
-        if (dw_pgxp_lookup(src, v, &x, &y, &z)) { e->addr = (uint32_t)(uintptr_t)dst; e->val = v; e->x = x; e->y = y; e->z = z; }
+        if (dw_pgxp_lookup_id(src, v, &x, &y, &z, &id)) { e->addr = (uint32_t)(uintptr_t)dst; e->val = v; e->x = x; e->y = y; e->z = z; e->id = id; }
         else if (e->addr == (uint32_t)(uintptr_t)dst) e->addr = 0;
     }
 }
 
 #define VC_BITS 16
 static PgxpEnt *vcache;
-uint32_t dw_pgxp_frame;   /* incrementado a cada quadro mostrado */
-void dw_pgxp_vcache_put(uint32_t v, float x, float y, float z)
+void dw_pgxp_vcache_put(uint32_t v, float x, float y, float z, uint32_t id)
 {
     PgxpEnt *e;
     if (!vcache) { vcache = (PgxpEnt *)calloc((size_t)1 << VC_BITS, sizeof *vcache); if (!vcache) return; }
     e = &vcache[(v * 2654435761u) >> (32 - VC_BITS)];
-    e->addr = dw_pgxp_frame | 1u; e->val = v; e->x = x; e->y = y; e->z = z;
+    e->addr = dw_pgxp_frame | 1u; e->val = v; e->x = x; e->y = y; e->z = z; e->id = id;
 }
-int dw_pgxp_vcache_get(uint32_t v, float *x, float *y, float *z)
+int dw_pgxp_vcache_get(uint32_t v, float *x, float *y, float *z, uint32_t *id)
 {
     const PgxpEnt *e;
     if (!vcache) return 0;
     e = &vcache[(v * 2654435761u) >> (32 - VC_BITS)];
     if (!e->addr || e->val != v || (dw_pgxp_frame | 1u) - e->addr > 2u) return 0;
-    *x = e->x; *y = e->y; *z = e->z;
+    *x = e->x; *y = e->y; *z = e->z; *id = e->id;
     return 1;
 }
 
-int dw_pgxp_lookup(const void *addr, uint32_t val, float *fx, float *fy, float *fz)
+int dw_pgxp_lookup_id(const void *addr, uint32_t val, float *fx, float *fy, float *fz, uint32_t *id)
 {
     const PgxpEnt *e;
     if (!pgxp_tab) return 0;
     e = &pgxp_tab[((uint32_t)(uintptr_t)addr >> 2) & ((1u << PGXP_BITS) - 1)];
     if (e->addr != (uint32_t)(uintptr_t)addr || e->val != val) return 0;
-    *fx = e->x; *fy = e->y; *fz = e->z;
+    *fx = e->x; *fy = e->y; *fz = e->z; *id = e->id;
     return 1;
+}
+int dw_pgxp_lookup(const void *addr, uint32_t val, float *fx, float *fy, float *fz)
+{
+    uint32_t id;
+    return dw_pgxp_lookup_id(addr, val, fx, fy, fz, &id);
 }
 
 /* divisao de ponto fixo do GTE (Newton-Raphson com tabela UNR) */
@@ -348,7 +383,7 @@ static void cmd_rtp(int n, int sf, int lm, int last)
             }
         } else ok = 0;
         if (fz < 1.0f) ok = 0;
-        push_sxy(sx, sy, ok, fx, fy, fz);
+        push_sxy(sx, sy, ok, fx, fy, fz, dw_pgxp_enabled ? vertex_id(G->vsrc[n]) : 0);
     }
     (void)last;
     m0 = (int64_t)div * (int16_t)G->cr[C_DQA] + G->cr[C_DQB];
@@ -600,6 +635,7 @@ static uint32_t orgb_value(void)
 
 void dw_gte_mtc2(int reg, uint32_t v)
 {
+    if (reg == 0 || reg == 2 || reg == 4) G->vsrc[reg >> 1] = 0;
     switch (reg) {
     case D_VZ0: case D_VZ1: case D_VZ2:
     case D_IR0: case D_IR1: case D_IR2: case D_IR3:

@@ -11,6 +11,7 @@ typedef struct {
     char teclas[DW_NBUTTONS][96];
     char controle[DW_NBUTTONS][96];
     int precisao;   /* geometria precisa (sem tremor) na resolucao interna maior */
+    int suave;      /* 60 fps: quadros intermediarios interpolados */
 } DwConfig;
 
 extern DwConfig dw_cfg;

@@ -10,6 +10,7 @@
 #include "gfx_platform.h"
 
 void (*dw_vsync_hook)(void);
+int dw_vsync_phase, dw_vsync_n = 1;   /* vblank atual dentro de VSync(n) */
 
 static int frame_count;
 static int hblank_total;
@@ -82,12 +83,15 @@ int VSync(int mode)
     if (mode < 0) { dw_busy_poll(); return frame_count; }
     if (mode == 1) return hblank_total;
     n = mode == 0 ? 1 : mode;
+    gpu_interp_frame_end(&dw_gpu);
     for (i = 0; i < n; i++) {
+        dw_vsync_phase = i; dw_vsync_n = n;
         frame_count++;
         hblank_total += 263;
         if (dw_vsync_hook) dw_vsync_hook();
         if (vsync_cb) vsync_cb();
     }
+    dw_vsync_phase = 0; dw_vsync_n = 1;
     ret = hblank_total - hblank_last;
     hblank_last = hblank_total;
     return ret;

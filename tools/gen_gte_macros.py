@@ -110,6 +110,8 @@ def translate(insn, temps, used):
     if mn == "nop":
         return ""
     if mn == "lwc2":
+        if gte_num(args[0]) in (0, 2, 4):   # VXY: guarda o endereco de origem (identidade do vertice)
+            return "dw_gte_ldv(%d, %s);" % (gte_num(args[0]), mem(args[1], used))
         return "dw_gte_mtc2(%d, DW_LD32(%s));" % (gte_num(args[0]), mem(args[1], used))
     if mn == "swc2":
         if gte_num(args[0]) in (12, 13, 14):   # SXY: guarda tambem a posicao com fracao

@@ -12,6 +12,10 @@ CONTROLES
            Q/W = L1/R1, E/R = L2/R2, Enter = START, Backspace = SELECT.
   Alt+Enter = tela cheia. F12 = salva uma foto da tela em PNG na pasta Capturas. Feche pelo X da janela.
 
+60 fps suave (aba Imagem): o jogo original desenha 20 quadros por segundo; com
+esta opcao o port mostra quadros intermediarios e a imagem fica a 60, sem
+acelerar o jogo. Desligue se notar algum modelo se deformando nas trocas de pose.
+
 Geometria precisa (aba Imagem): com resolucao interna 2x ou mais, tira o tremor
 dos modelos 3D. Pode ser desligada se preferir o visual original do PS1.
 

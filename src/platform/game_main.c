@@ -48,7 +48,19 @@ static struct { long f; uint32_t b; } *rep; static size_t rep_n, rep_i;
 static uint32_t rep_cur;
 
 /* chamado a cada VSync emulado */
+static void on_vsync_body(void);
 static void on_vsync(void)
+{
+    /* 60 fps suave: nos vblanks do meio de VSync(n) mostra um quadro interpolado */
+    extern int dw_vsync_phase, dw_vsync_n;
+    int interp = 0;
+    if (gpu_interp_enabled && dw_vsync_n >= 2 && dw_vsync_phase >= 1)
+        interp = gpu_interp_render(&dw_gpu, (float)dw_vsync_phase / (float)dw_vsync_n);
+    on_vsync_body();
+    if (interp) gpu_interp_restore(&dw_gpu);
+}
+
+static void on_vsync_body(void)
 {
     extern void dw_snd_vsync(void), dw_stream_vsync(void);
     frames++;
@@ -194,6 +206,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--debug")) dw_debug = 1;
         else if (!strcmp(argv[i], "--janela")) windowed = 1;
         else if (!strcmp(argv[i], "--threads") && i + 1 < argc) gpu_threads_opt = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--suave") && i + 1 < argc) dw_cfg.suave = atoi(argv[++i]) != 0;
         else if (!strcmp(argv[i], "--precisao") && i + 1 < argc) dw_cfg.precisao = atoi(argv[++i]) != 0;
         else if (!strcmp(argv[i], "--resolucao") && i + 1 < argc) dw_cfg.resolucao = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--sem-videos")) { extern int dw_cd_enable_movies; dw_cd_enable_movies = 0; }
@@ -268,7 +281,12 @@ int main(int argc, char **argv)
         int n = gpu_threads_opt > 0 ? gpu_threads_opt : dw_cpu_count();
         gpu_set_threads(n > 8 ? 8 : n);
     }
+    gpu_interp_enabled = dw_cfg.suave;
     gpu_set_scale(&dw_gpu, dw_cfg.resolucao);
-    {   extern int dw_pgxp_enabled; dw_pgxp_enabled = dw_cfg.precisao && dw_cfg.resolucao > 1; }
+    {
+        extern int dw_pgxp_enabled, dw_pgxp_draw;
+        dw_pgxp_draw = dw_cfg.precisao && dw_cfg.resolucao > 1;
+        dw_pgxp_enabled = dw_pgxp_draw || dw_cfg.suave;
+    }
     return dw_game_main();
 }
