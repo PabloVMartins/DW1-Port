@@ -676,6 +676,7 @@ int gpu_interp_enabled;
 typedef struct { HCmd *c; int n, cap; } HList;
 static HList il_cur, il_new, il_old;     /* gravando / quadro N / quadro N-1 */
 static int il_fresh;                     /* il_new acabou de chegar */
+static unsigned il_gen;                  /* muda a cada par novo de quadros */
 static uint16_t *il_backup;
 static size_t il_backup_cap;
 static int il_bx, il_by, il_bw, il_bh, il_dx, il_dy, il_active;
@@ -741,6 +742,7 @@ void gpu_interp_frame_end(Gpu *g)
     t = il_old; il_old = il_new; il_new = il_cur; il_cur = t; il_cur.n = 0;
     { uint16_t *sw = snap_new; snap_new = snap_cur; snap_cur = sw; snap_new_ok = snap_cur_ok; snap_cur_ok = 0; }
     il_fresh = il_old.n > 0 && snap_new_ok;
+    il_gen++;
 }
 
 /* identidade dos vertices sem id do GTE: assinatura da primitiva + ocorrencia */
@@ -903,7 +905,7 @@ int gpu_interp_render(Gpu *g, float t)
         static float gdx[1024], gdy[1024], gdn[1024];   /* deslocamento medio do modelo */
         static float d2x[4096], d2y[4096];               /* deslocamentos do cenario 2D */
         int n2d = 0;
-        float cam_dx = 0, cam_dy = 0;
+        float cam_dx = 0, cam_dy = 0, sm_x = 0, sm_y = 0;
         static uint32_t gmask;
         if (il_new.n > okcap) { okcap = il_new.n; okv = realloc(okv, (size_t)okcap); if (!okv) { okcap = 0; return 0; } }
         if (!grp) { gmask = 1023; grp = calloc(gmask + 1, sizeof *grp); if (!grp) return 0; }
@@ -965,6 +967,22 @@ int gpu_interp_render(Gpu *g, float t)
                 if (cnt > best) { best = cnt; cam_dx = d2x[a2]; cam_dy = d2y[a2]; }
             }
         }
+        {   /* suaviza a velocidade da camera: o jogo anda em pixels inteiros (5, 4, 5, 4...),
+               o que a 60 fps vira uma vibracao; mostramos o cenario meio quadro atras, na
+               media dos dois ultimos passos (desvio maximo de meio passo) */
+            static unsigned last_gen;
+            static float cur_dx, cur_dy, prev_dx, prev_dy;
+            if (last_gen != il_gen) {
+                prev_dx = cur_dx; prev_dy = cur_dy; cur_dx = cam_dx; cur_dy = cam_dy;
+                if (fabsf(prev_dx - cur_dx) > 8 || fabsf(prev_dy - cur_dy) > 8) { prev_dx = cur_dx; prev_dy = cur_dy; }
+                last_gen = il_gen;
+            }
+            sm_x = -((1.0f - t) * prev_dx + t * cur_dx) * 0.5f;
+            sm_y = -((1.0f - t) * prev_dy + t * cur_dy) * 0.5f;
+            /* sinal: d = antigo - novo; o caminho suave fica entre os dois */
+            sm_x = -sm_x; sm_y = -sm_y;
+            if (getenv("DW_NOSMOOTH")) sm_x = sm_y = 0;
+        }
         if (getenv("DW_CAMDUMP")) fprintf(stderr, "[cam] t=%.2f cam %.2f,%.2f n2d=%d\n", t, cam_dx, cam_dy, n2d);
         if (getenv("DW_LINEDUMP")) {
             for (i = 0; i < il_new.n; i++) if (il_new.c[i].type == HC_LINE)
@@ -1014,7 +1032,7 @@ int gpu_interp_render(Gpu *g, float t)
         for (i = 0; i < il_new.n; i++) {
             HCmd c = il_new.c[i];
             int nv = c.type == HC_TRI ? 3 : c.type == HC_LINE ? 2 : c.type == HC_RECT ? 1 : 0;
-            int ok = okv[i] == 1, novo = okv[i] == 2;
+            int ok = okv[i] == 1, novo = okv[i] == 2, world = 0;
             /* so o que cai na area da tela (efeitos desenhados em outras areas da VRAM ficam) */
             if (c.type == HC_LOAD) continue;
             if (c.type == HC_FILL) {
@@ -1051,19 +1069,31 @@ int gpu_interp_render(Gpu *g, float t)
                     }
                 }
                 ok = 0;   /* ja resolvido */
+                world = 1;
             }
+            if (c.type == HC_TRI && !c.tex && (c.v[0].id || c.v[1].id || c.v[2].id)) world = 1;
             (void)novo;
             /* sem identidade do GTE e sem textura (molduras, linhas, retangulos da
                interface): fica como no quadro novo -- casar por ordem trocaria pecas */
             if (ok && !c.tex && !(c.type == HC_TRI && (c.v[0].id || c.v[1].id || c.v[2].id))) ok = 0;
             if (ok && (c.type == HC_RECT || (c.type == HC_TRI && !(c.v[0].id || c.v[1].id || c.v[2].id)))) {
-                /* 2D: so interpola ladrilhos grandes que andaram junto com a camera */
-                if (!big2d(&c) || (cam_dx == 0 && cam_dy == 0)) ok = 0;
+                /* 2D: so interpola o que andou junto com a camera (ladrilhos e enfeites do
+                   cenario); a interface fica parada */
+                if (cam_dx == 0 && cam_dy == 0) ok = 0;
+                if (getenv("DW_OLD2D") && !big2d(&c)) ok = 0;
                 for (k = 0; k < nv && ok; k++) {
                     float px, py, nx, ny;
                     vpos(&c, k, &nx, &ny);
                     if (!im_get(knew[i][k], &px, &py) || fabsf((px - nx) - cam_dx) > 0.5f || fabsf((py - ny) - cam_dy) > 0.5f) ok = 0;
                 }
+                if (ok) world = 1;
+            }
+            /* ladrilho de cenario que acabou de entrar na tela tambem e cenario */
+            if (!world && c.tex && big2d(&c) && (c.type == HC_RECT || !(c.v[0].id || c.v[1].id || c.v[2].id))) {
+                float px, py;
+                int anym = 0;
+                for (k = 0; k < nv; k++) if (im_get(knew[i][k], &px, &py)) anym = 1;
+                if (!anym) world = 1;
             }
             if (ok) {
                 for (k = 0; k < nv; k++) {
@@ -1079,6 +1109,16 @@ int gpu_interp_render(Gpu *g, float t)
                         c.v[k].fx = x; c.v[k].fy = y; c.v[k].x = (int)floorf(x); c.v[k].y = (int)floorf(y); c.v[k].hp = 2;
                     }
                     else { c.v[k].fx = x; c.v[k].fy = y; c.v[k].x = (int)floorf(x); c.v[k].y = (int)floorf(y); c.v[k].hp = 1; }
+                }
+            }
+            if (world && (sm_x != 0 || sm_y != 0)) {
+                if (c.type == HC_RECT) { c.rfx += sm_x; c.rfy += sm_y; }
+                else if (c.type == HC_TRI || c.type == HC_LINE) {
+                    for (k = 0; k < nv; k++) {
+                        if (!c.v[k].hp) { c.v[k].fx = (float)c.v[k].x; c.v[k].fy = (float)c.v[k].y; c.v[k].hp = c.v[k].id ? 1 : 2; }
+                        c.v[k].fx += sm_x; c.v[k].fy += sm_y;
+                        c.v[k].x = (int)floorf(c.v[k].fx); c.v[k].y = (int)floorf(c.v[k].fy);
+                    }
                 }
             }
             if (getenv("DW_MOVEDUMP") && memcmp(&c, &il_new.c[i], sizeof c))

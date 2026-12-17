@@ -54,7 +54,7 @@ static void on_vsync(void)
     /* 60 fps suave: nos vblanks do meio de VSync(n) mostra um quadro interpolado */
     extern int dw_vsync_phase, dw_vsync_n;
     int interp = 0;
-    if (gpu_interp_enabled && dw_vsync_n >= 2 && dw_vsync_phase >= 1)
+    if (gpu_interp_enabled && dw_vsync_n >= 2)
         interp = gpu_interp_render(&dw_gpu, (float)dw_vsync_phase / (float)dw_vsync_n);
     on_vsync_body();
     if (interp) gpu_interp_restore(&dw_gpu);
