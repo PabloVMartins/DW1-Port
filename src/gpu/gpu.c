@@ -9,7 +9,8 @@
 Gpu dw_gpu;
 long dw_pgxp_cnt[2];   /* depuracao: vertices de poligono / com posicao precisa */
 
-typedef struct { int x, y, r, g, b, u, v; int hp; float fx, fy, fz; } Vtx;  /* hp: fx/fy validos (precisao de geometria) */
+typedef struct { int x, y, r, g, b, u, v; int hp; float fx, fy, fz; } Vtx;
+int dw_pgxp_vcache_get(uint32_t v, float *x, float *y, float *z);  /* hp: fx/fy validos (precisao de geometria) */
 
 static int s11(int v) { return (int)((uint32_t)v << 21) >> 21; }
 static int imin(int a, int b) { return a < b ? a : b; }
@@ -307,7 +308,7 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
     int S = g->hs, minx, maxx, miny, maxy, x, y, tl0, tl1, tl2;
     int64_t area, e0r, e1r, e2r, d0x, d1x, d2x, d0y, d1y, d2y;
     double ia, A[6], dAx[6], dAy[6], row[5];
-    int persp;
+    int persp, grow;
     int k;
     if (abs(a.x - b.x) > 1023 || abs(b.x - c.x) > 1023 || abs(a.x - c.x) > 1023) return;
     if (abs(a.y - b.y) > 511 || abs(b.y - c.y) > 511 || abs(a.y - c.y) > 511) return;
@@ -318,10 +319,13 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
     area = edge(a.x, a.y, b.x, b.y, c.x, c.y);
     if (area == 0) return;
     if (area < 0) { Vtx t = b; b = c; c = t; area = -area; }
-    minx = imax(imin(a.x, imin(b.x, c.x)), st->clip_x1 * S);
-    maxx = imin(imax(a.x, imax(b.x, c.x)), st->clip_x2 * S + S - 1);
-    miny = imax(imax(imin(a.y, imin(b.y, c.y)), st->clip_y1 * S), cx->y0);
-    maxy = imin(imin(imax(a.y, imax(b.y, c.y)), st->clip_y2 * S + S - 1), cx->y1 - 1);
+    /* com geometria precisa, poligonos opacos crescem um pouco para fechar frestas
+       entre pecas que o arredondamento do original escondia */
+    grow = (!semi && (a.hp || b.hp || c.hp)) ? 1 : 0;
+    minx = imax(imin(a.x, imin(b.x, c.x)) - grow, st->clip_x1 * S);
+    maxx = imin(imax(a.x, imax(b.x, c.x)) + grow, st->clip_x2 * S + S - 1);
+    miny = imax(imax(imin(a.y, imin(b.y, c.y)) - grow, st->clip_y1 * S), cx->y0);
+    maxy = imin(imin(imax(a.y, imax(b.y, c.y)) + grow, st->clip_y2 * S + S - 1), cx->y1 - 1);
     if (minx > maxx || miny > maxy) return;
     tl0 = top_left(b.x, b.y, c.x, c.y);
     tl1 = top_left(c.x, c.y, a.x, a.y);
@@ -337,7 +341,7 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
     ia = 1.0 / (double)area;
     /* texturas com perspectiva correta quando os tres vertices tem profundidade
        (geometria precisa): interpola u/z, v/z e 1/z */
-    persp = tex && a.hp && b.hp && c.hp;
+    persp = 0;   /* perspectiva nas texturas: desligada (ficou pior no teste do usuario) */
     {
         double qa = persp ? 1.0 / a.fz : 1, qb = persp ? 1.0 / b.fz : 1, qc = persp ? 1.0 / c.fz : 1;
         double va[6] = { a.r, a.g, a.b, a.u * qa, a.v * qa, qa }, vb[6] = { b.r, b.g, b.b, b.u * qb, b.v * qb, qb };
@@ -347,6 +351,11 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
             dAx[k] = ((double)d0x * va[k] + (double)d1x * vb[k] + (double)d2x * vc[k]) * ia;
             dAy[k] = ((double)d0y * va[k] + (double)d1y * vb[k] + (double)d2y * vc[k]) * ia;
         }
+    }
+    if (grow) {   /* ~0,75 subpixel para fora em cada aresta (valor da aresta = distancia * comprimento) */
+        e0r += (int64_t)ceil(0.75 * sqrt((double)d0x * d0x + (double)d0y * d0y));
+        e1r += (int64_t)ceil(0.75 * sqrt((double)d1x * d1x + (double)d1y * d1y));
+        e2r += (int64_t)ceil(0.75 * sqrt((double)d2x * d2x + (double)d2y * d2y));
     }
     /* limites de UV do poligono: entre as amostras do original, a interpolacao pode cair no
        texel vizinho de fora da regiao (ex.: olhos/bocas trocados por MoveImage); o
@@ -651,7 +660,7 @@ static void poly(Gpu *g, const uint32_t *w, int n)
     int semi = (cmd >> 1) & 1, raw = cmd & 1;
     int nv = quad ? 4 : 3, k, idx = 1, clutx = 0, cluty = 0;
     Vtx v[4];
-    uint32_t col = w[0] & 0xFFFFFF;
+    uint32_t col = w[0] & 0xFFFFFF, xys[4] = { 0, 0, 0, 0 };
 
     for (k = 0; k < nv; k++) {
         uint32_t xy, tc = 0;
@@ -666,11 +675,19 @@ static void poly(Gpu *g, const uint32_t *w, int n)
         if (g->hv && dw_pgxp_enabled && dw_pgxp_lookup(&w[idx - (tex ? 2 : 1)], xy, &v[k].fx, &v[k].fy, &v[k].fz)) {
             v[k].fx += (float)g->ofs_x; v[k].fy += (float)g->ofs_y; v[k].hp = 1;
             { extern long dw_pgxp_cnt[2]; dw_pgxp_cnt[1]++; }
-        }
+        } else xys[k] = xy;
         v[k].r = (int)(col & 0xFF); v[k].g = (int)((col >> 8) & 0xFF); v[k].b = (int)((col >> 16) & 0xFF);
         v[k].u = (int)(tc & 0xFF); v[k].v = (int)((tc >> 8) & 0xFF);
         if (tex && k == 0) { clutx = (int)((tc >> 16) & 0x3F) * 16; cluty = (int)((tc >> 22) & 0x1FF); }
         if (tex && k == 1) set_texpage(g, tc >> 16);
+    }
+    /* vertices sem rastro por endereco: so num poligono que ja e 3D (algum vertice
+       rastreado), busca pelo valor -- fecha frestas sem mexer na interface 2D */
+    if (g->hv && dw_pgxp_enabled && (v[0].hp || v[1].hp || v[2].hp || (quad && v[3].hp))) {
+        for (k = 0; k < nv; k++)
+            if (!v[k].hp && dw_pgxp_vcache_get(xys[k], &v[k].fx, &v[k].fy, &v[k].fz)) {
+                v[k].fx += (float)g->ofs_x; v[k].fy += (float)g->ofs_y; v[k].hp = 1;
+            }
     }
     tri(g, v[0], v[1], v[2], tex, semi, raw, clutx, cluty);
     if (quad) tri(g, v[1], v[2], v[3], tex, semi, raw, clutx, cluty);

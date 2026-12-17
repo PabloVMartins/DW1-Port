@@ -103,6 +103,7 @@ static void on_vsync(void)
         if (bad) fprintf(stderr, "[hicheck] quadro %ld: %d pixels diferentes (primeiro em %d,%d)\n", frames, bad, bx, by);
     }
     if (getenv("DW_TRACE_LAST") && frame_limit >= 0 && frames == frame_limit - 1) { extern int dw_gpu_trace; dw_gpu_trace = 1; }
+    { extern uint32_t dw_pgxp_frame; dw_pgxp_frame += 2; }   /* idade do cache de geometria precisa */
     {   /* depuracao: DW_SNAP=N grava snap_<quadro>.ppm a cada N quadros */
         static long every = -1;
         if (every < 0) { const char *e = getenv("DW_SNAP"); every = e ? atol(e) : 0; }

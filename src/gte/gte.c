@@ -169,6 +169,13 @@ static void push_sxy(int32_t sx, int32_t sy, int ok, float fx, float fy, float f
     G->sxy_ok[2] = (uint8_t)ok;
     G->sxy_fx[2] = fx; G->sxy_fy[2] = fy; G->sxy_fz[2] = fz;
     G->sxy_i[2] = G->dr[D_SXY2];
+    if (ok && dw_pgxp_enabled) {
+        /* cache por valor: todo poligono com este vertice inteiro usa a mesma posicao
+           precisa, mesmo quando o valor chegou a primitiva por um caminho nao rastreado
+           (evita frestas entre poligonos vizinhos) */
+        extern void dw_pgxp_vcache_put(uint32_t v, float x, float y, float z);
+        dw_pgxp_vcache_put((uint32_t)G->dr[D_SXY2], fx, fy, fz);
+    }
 }
 
 /* ---------- precisao de geometria: tabela endereco -> posicao com fracao ---------- */
@@ -207,6 +214,26 @@ void dw_pgxp_cp(void *dst, const void *src)
         if (dw_pgxp_lookup(src, v, &x, &y, &z)) { e->addr = (uint32_t)(uintptr_t)dst; e->val = v; e->x = x; e->y = y; e->z = z; }
         else if (e->addr == (uint32_t)(uintptr_t)dst) e->addr = 0;
     }
+}
+
+#define VC_BITS 16
+static PgxpEnt *vcache;
+uint32_t dw_pgxp_frame;   /* incrementado a cada quadro mostrado */
+void dw_pgxp_vcache_put(uint32_t v, float x, float y, float z)
+{
+    PgxpEnt *e;
+    if (!vcache) { vcache = (PgxpEnt *)calloc((size_t)1 << VC_BITS, sizeof *vcache); if (!vcache) return; }
+    e = &vcache[(v * 2654435761u) >> (32 - VC_BITS)];
+    e->addr = dw_pgxp_frame | 1u; e->val = v; e->x = x; e->y = y; e->z = z;
+}
+int dw_pgxp_vcache_get(uint32_t v, float *x, float *y, float *z)
+{
+    const PgxpEnt *e;
+    if (!vcache) return 0;
+    e = &vcache[(v * 2654435761u) >> (32 - VC_BITS)];
+    if (!e->addr || e->val != v || (dw_pgxp_frame | 1u) - e->addr > 2u) return 0;
+    *x = e->x; *y = e->y; *z = e->z;
+    return 1;
 }
 
 int dw_pgxp_lookup(const void *addr, uint32_t val, float *fx, float *fy, float *fz)
