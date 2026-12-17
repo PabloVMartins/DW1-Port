@@ -326,7 +326,7 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
     if (area < 0) { Vtx t = b; b = c; c = t; area = -area; }
     /* com geometria precisa, poligonos opacos crescem um pouco para fechar frestas
        entre pecas que o arredondamento do original escondia */
-    grow = (!semi && (a.hp || b.hp || c.hp)) ? 1 : 0;
+    grow = (!semi && (a.hp == 1 || b.hp == 1 || c.hp == 1)) ? 1 : 0;
     minx = imax(imin(a.x, imin(b.x, c.x)) - grow, st->clip_x1 * S);
     maxx = imin(imax(a.x, imax(b.x, c.x)) + grow, st->clip_x2 * S + S - 1);
     miny = imax(imax(imin(a.y, imin(b.y, c.y)) - grow, st->clip_y1 * S), cx->y0);
@@ -979,6 +979,9 @@ int gpu_interp_render(Gpu *g, float t)
                 ok = 0;   /* ja resolvido */
             }
             (void)novo;
+            /* sem identidade do GTE e sem textura (molduras, linhas, retangulos da
+               interface): fica como no quadro novo -- casar por ordem trocaria pecas */
+            if (ok && !c.tex && !(c.type == HC_TRI && (c.v[0].id || c.v[1].id || c.v[2].id))) ok = 0;
             if (ok) {
                 for (k = 0; k < nv; k++) {
                     float px, py, nx, ny, x, y;
@@ -986,14 +989,12 @@ int gpu_interp_render(Gpu *g, float t)
                     if (!im_get(knew[i][k], &px, &py)) continue;
                     if (px == nx && py == ny) continue;
                     x = px + (nx - px) * t + c.st.clip_x1; y = py + (ny - py) * t + c.st.clip_y1;
-                    if (c.type == HC_RECT || !c.v[k].id) {
-                        /* cenario 2D (sem identidade do GTE): anda em pixels inteiros do
-                           original, para os ladrilhos continuarem encaixados sem frestas */
-                        x = nx + c.st.clip_x1 + floorf((px - nx) * (1.0f - t) + 0.5f);
-                        y = ny + c.st.clip_y1 + floorf((py - ny) * (1.0f - t) + 0.5f);
-                    }
                     if (c.type == HC_RECT) { c.rfx = x; c.rfy = y; }
-                    else if (!c.v[k].id) { c.v[k].x = (int)x; c.v[k].y = (int)y; c.v[k].hp = 0; }   /* inteiro: sem crescer bordas */
+                    else if (!c.v[k].id) {
+                        /* cenario 2D: posicao com fracao, mas sem crescer as bordas (hp=2), para
+                           os ladrilhos continuarem encaixados sem frestas */
+                        c.v[k].fx = x; c.v[k].fy = y; c.v[k].x = (int)floorf(x); c.v[k].y = (int)floorf(y); c.v[k].hp = 2;
+                    }
                     else { c.v[k].fx = x; c.v[k].fy = y; c.v[k].x = (int)floorf(x); c.v[k].y = (int)floorf(y); c.v[k].hp = 1; }
                 }
             }
