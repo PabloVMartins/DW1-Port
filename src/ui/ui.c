@@ -570,6 +570,10 @@ static void page_saves(Ui *ui, float y)
     text(F_REG, 13.5f, MAIN_X, y + 54, C_TEXT, 0, "• Para usar um save de emulador, copie o arquivo para a pasta com o nome cartao1.mcd.");
     text(F_REG, 13.5f, MAIN_X, y + 78, C_TEXT, 0, "• Faça cópias de segurança antes de trocar de save.");
     if (ui->message[0]) text(F_MED, 13.5f, MAIN_X, y + 116, C_GREEN, 0, ui->message);
+    y += 140;
+    section(y, "QUANDO ALGO DER ERRADO", NULL, 0, ui);
+    text(F_REG, 13.5f, MAIN_X, y + 30, C_TEXT, 0, "Jogue gravando, repita o problema e feche o jogo. Os arquivos ficam na pasta Depuracao.");
+    if (button(MAIN_X, y + 46, 280, 34, "Jogar gravando para depuração", 0)) ui->action = UI_PLAY_DEBUG;
 }
 
 static void page_mods(Ui *ui, float y)

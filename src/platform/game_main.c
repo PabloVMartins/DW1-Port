@@ -239,32 +239,11 @@ int main(int argc, char **argv)
         { extern int dw_audio_off, dw_cd_enable_movies; dw_audio_off = !dw_cfg.som; dw_cd_enable_movies = dw_cfg.videos; }
     }
     for (i = 1; i < argc; i++) if (!strcmp(argv[i], "--depuracao")) depuracao = 1;
-    if (depuracao) {
-        /* jogar gravando para depuracao (atalho do menu Iniciar): controles, log e o save do
-           comeco ficam na pasta do jogo, para enviar quando algo der errado */
-        int base = (int)(strlen(installed) - strlen("DigimonWorld.dat"));
-        char src[1100], dst[1100];
-        FILE *fi, *fo;
-        snprintf(src, sizeof src, "%.*sSaves%ccartao1.mcd", base, installed, base > 0 ? installed[base - 1] : '/');
-        snprintf(dst, sizeof dst, "%.*scartao1_inicio.mcd", base, installed);
-        if ((fi = fopen(src, "rb")) != NULL) {
-            if ((fo = fopen(dst, "wb")) != NULL) {
-                char b[8192]; size_t n;
-                while ((n = fread(b, 1, sizeof b, fi)) > 0) fwrite(b, 1, n, fo);
-                fclose(fo);
-            }
-            fclose(fi);
-        }
-        snprintf(dst, sizeof dst, "%.*scontroles.txt", base, installed);
-        rec_out = fopen(dst, "w");
-        dw_debug = 1;
-    }
 #ifdef _WIN32
     {   /* janela sem console: stdout/stderr vao para DigimonWorld.log, ao lado do executavel
            (log.txt no modo de depuracao) */
         char lp[1100];
-        snprintf(lp, sizeof lp, "%.*s%s", (int)(strlen(installed) - strlen("DigimonWorld.dat")), installed,
-                 depuracao ? "log.txt" : "DigimonWorld.log");
+        snprintf(lp, sizeof lp, "%.*sDigimonWorld.log", (int)(strlen(installed) - strlen("DigimonWorld.dat")), installed);
         if (!getenv("DW_SEM_LOG")) { freopen(lp, "w", stdout); freopen(lp, "a", stderr); }
         setvbuf(stderr, NULL, _IONBF, 0);
     }
@@ -343,7 +322,11 @@ int main(int argc, char **argv)
         extern int dw_launcher_run(const char *, int), dw_launcher_shift(void);
         if (windowed && !has_opts && (dw_cfg.configurador || dw_launcher_shift())) {
             fprintf(stderr, "[port] menu inicial\n");
-            if (!dw_launcher_run(ini, exe != NULL)) return 0;
+            {
+                int lr = dw_launcher_run(ini, exe != NULL);
+                if (!lr) return 0;
+                if (lr == 2) depuracao = 1;   /* "Jogar gravando para depuracao" na aba Saves */
+            }
             fprintf(stderr, "[port] menu inicial fechado\n");
             { extern int dw_audio_off, dw_cd_enable_movies; dw_audio_off = !dw_cfg.som; dw_cd_enable_movies = dw_cfg.videos && dw_cd_enable_movies; }
         }
@@ -353,6 +336,42 @@ int main(int argc, char **argv)
         if (windowed && dw_present_init("Digimon World (port nativo) v" DW_VERSAO, dw_cfg.escala)) { fprintf(stderr, "[port] falha ao abrir a janela\n"); return 1; }
     }
 #endif
+    if (depuracao) {
+        /* jogar gravando para depuracao: controles, log e o save do comeco ficam na pasta
+           Depuracao, dentro da pasta do jogo, para enviar quando algo der errado */
+        int base = (int)(strlen(installed) - strlen("DigimonWorld.dat"));
+        char sep = base > 0 ? installed[base - 1] : '/';
+        char dir[1100], src[1200], dst[1200];
+        FILE *fi, *fo;
+        snprintf(dir, sizeof dir, "%.*sDepuracao", base, installed);
+#ifdef _WIN32
+        _mkdir(dir);
+#else
+        mkdir(dir, 0755);
+#endif
+        snprintf(src, sizeof src, "%.*sSaves%ccartao1.mcd", base, installed, sep);
+        snprintf(dst, sizeof dst, "%s%ccartao1_inicio.mcd", dir, sep);
+        if ((fi = fopen(src, "rb")) != NULL) {
+            if ((fo = fopen(dst, "wb")) != NULL) {
+                char b[8192]; size_t n;
+                while ((n = fread(b, 1, sizeof b, fi)) > 0) fwrite(b, 1, n, fo);
+                fclose(fo);
+            }
+            fclose(fi);
+        }
+        snprintf(dst, sizeof dst, "%s%ccontroles.txt", dir, sep);
+        if (!rec_out) rec_out = fopen(dst, "w");
+        snprintf(dst, sizeof dst, "%s%clog.txt", dir, sep);
+        if (!getenv("DW_SEM_LOG")) {
+            fprintf(stderr, "[port] gravando para depuracao em %s\n", dir);
+            freopen(dst, "w", stdout);
+            freopen(dst, "a", stderr);
+            setvbuf(stdout, NULL, _IONBF, 0);
+            setvbuf(stderr, NULL, _IONBF, 0);
+        }
+        fprintf(stderr, "[port] v" DW_VERSAO " gravando para depuracao (controles.txt: %s)\n", rec_out ? "ok" : "falhou");
+        dw_debug = 1;
+    }
     dw_vsync_hook = on_vsync;
     printf("[port] iniciando o jogo\n");
     {   /* threads da GPU de alta resolucao: uma por processador (ate 16) */

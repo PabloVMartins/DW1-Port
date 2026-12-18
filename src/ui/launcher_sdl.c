@@ -172,6 +172,7 @@ int dw_launcher_run(const char *ini_path, int data_ok)
         ui_frame(&ui, fb, pw, ph, scale, &in);
         switch (ui.action) {
         case UI_PLAY: result = 1; break;
+        case UI_PLAY_DEBUG: result = 2; break;   /* jogar gravando para depuracao */
         case UI_QUIT: result = 0; break;
         case UI_OPEN_FOLDER: SDL_OpenURL(folder); break;
         case UI_OPEN_SHOTS: {

@@ -1,8 +1,7 @@
 #!/bin/sh
-# Compila a SDL3 estatica para o Windows (i686) sem tres partes que o jogo nao usa e que
+# Compila a SDL3 estatica para o Windows (i686) sem duas partes que o jogo nao usa e que
 # antivirus de deteccao heuristica associam a programas maliciosos:
 #   - API de processos (CreateProcessW): o jogo nao abre outros programas
-#   - SDL_OpenURL (ShellExecuteW): o jogo nao abre links
 #   - gancho global de teclado (SetWindowsHookExW, usado so para prender o Alt+Tab)
 # uso: tools/sdl_enxuta.sh <fonte_da_SDL3> <prefixo_de_instalacao>
 set -e
@@ -23,9 +22,6 @@ elseif(NOT ANDROID)'''
 assert old in s, 'trecho do processo mudou nesta versao da SDL'
 s=s.replace(old,'if(WINDOWS)\n  # DW1-Port: sem API de processos\nelseif(NOT ANDROID)',1)
 open(p,'w').write(s)
-p='src/misc/windows/SDL_sysurl.c';s=open(p).read()
-old='rc = ShellExecuteW(NULL, L"open", wurl, NULL, NULL, SW_SHOWNORMAL);'
-assert old in s; s=s.replace(old,'rc = 0; /* DW1-Port: sem abrir links */',1); open(p,'w').write(s)
 p='src/video/windows/SDL_windowswindow.c';s=open(p).read()
 old='data->keyboard_hook = SetWindowsHookEx(WH_KEYBOARD_LL, WIN_KeyboardHookProc, module, 0);'
 assert old in s; s=s.replace(old,'data->keyboard_hook = NULL; /* DW1-Port: sem gancho global de teclado */',1); open(p,'w').write(s)
