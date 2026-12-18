@@ -105,7 +105,6 @@ Section "Jogo (obrigatório)" SecJogo
   File "${ORIGEM}\DigimonWorld.exe"
   File "${ORIGEM}\LEIA-ME.txt"
   File "${ORIGEM}\LICENCA-dw1horizon.txt"
-  File "${ORIGEM}\Jogar gravando para depuracao.bat"
   DetailPrint "Copiando os dados do jogo da sua imagem (pode levar alguns instantes)..."
   nsExec::ExecToLog '"$INSTDIR\DigimonWorld.exe" --instalar "$Imagem" "$INSTDIR\DigimonWorld.dat"'
   Pop $0
@@ -127,7 +126,7 @@ SectionEnd
 Section "Atalhos no Menu Iniciar" SecMenu
   CreateDirectory "$SMPROGRAMS\Digimon World"
   CreateShortcut "$SMPROGRAMS\Digimon World\Digimon World.lnk" "$INSTDIR\DigimonWorld.exe"
-  CreateShortcut "$SMPROGRAMS\Digimon World\Jogar gravando para depuração.lnk" "$INSTDIR\Jogar gravando para depuracao.bat" "" "$INSTDIR\DigimonWorld.exe" 0
+  CreateShortcut "$SMPROGRAMS\Digimon World\Jogar gravando para depuração.lnk" "$INSTDIR\DigimonWorld.exe" "--depuracao" "$INSTDIR\DigimonWorld.exe" 0
   CreateShortcut "$SMPROGRAMS\Digimon World\Pasta do jogo (saves e gravações).lnk" "$INSTDIR"
   CreateShortcut "$SMPROGRAMS\Digimon World\LEIA-ME.lnk" "$INSTDIR\LEIA-ME.txt"
   CreateShortcut "$SMPROGRAMS\Digimon World\Desinstalar.lnk" "$INSTDIR\Desinstalar.exe"

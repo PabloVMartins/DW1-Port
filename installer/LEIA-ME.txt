@@ -50,7 +50,7 @@ MEMORY CARD
 
 QUANDO ALGO DER ERRADO
   Menu Iniciar > Digimon World > Jogar gravando para depuracao. Repita o problema, feche o
-  jogo e envie: controles.txt, log.txt e cartao1_inicio.mcd (a pasta abre sozinha).
+  jogo e envie: controles.txt, log.txt e cartao1_inicio.mcd (ficam na pasta do jogo).
 
 OPCOES (linha de comando)
   DigimonWorld.exe [imagem.bin] [opcoes]   (sem imagem: usa DigimonWorld.dat)

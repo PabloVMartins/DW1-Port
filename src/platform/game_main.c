@@ -203,7 +203,7 @@ int main(int argc, char **argv)
     PsxExeInfo info;
     int i, have_disc = 0, cartao_dado = 0;
     static char installed[1024], ini[1024];
-    int has_opts = 0, gpu_threads_opt = 0;
+    int has_opts = 0, gpu_threads_opt = 0, depuracao = 0;
 
     if (argc >= 3 && !strcmp(argv[1], "--verificar")) { extern int dw_verify_image(const char *); return dw_verify_image(argv[2]); }
     if (argc >= 4 && !strcmp(argv[1], "--instalar")) { extern int dw_install_image(const char *, const char *); return dw_install_image(argv[2], argv[3]); }
@@ -238,10 +238,33 @@ int main(int argc, char **argv)
         { snprintf(dw_capture_dir, sizeof dw_capture_dir, "%.*sCapturas", (int)(strlen(installed) - strlen("DigimonWorld.dat")), installed); }
         { extern int dw_audio_off, dw_cd_enable_movies; dw_audio_off = !dw_cfg.som; dw_cd_enable_movies = dw_cfg.videos; }
     }
+    for (i = 1; i < argc; i++) if (!strcmp(argv[i], "--depuracao")) depuracao = 1;
+    if (depuracao) {
+        /* jogar gravando para depuracao (atalho do menu Iniciar): controles, log e o save do
+           comeco ficam na pasta do jogo, para enviar quando algo der errado */
+        int base = (int)(strlen(installed) - strlen("DigimonWorld.dat"));
+        char src[1100], dst[1100];
+        FILE *fi, *fo;
+        snprintf(src, sizeof src, "%.*sSaves%ccartao1.mcd", base, installed, base > 0 ? installed[base - 1] : '/');
+        snprintf(dst, sizeof dst, "%.*scartao1_inicio.mcd", base, installed);
+        if ((fi = fopen(src, "rb")) != NULL) {
+            if ((fo = fopen(dst, "wb")) != NULL) {
+                char b[8192]; size_t n;
+                while ((n = fread(b, 1, sizeof b, fi)) > 0) fwrite(b, 1, n, fo);
+                fclose(fo);
+            }
+            fclose(fi);
+        }
+        snprintf(dst, sizeof dst, "%.*scontroles.txt", base, installed);
+        rec_out = fopen(dst, "w");
+        dw_debug = 1;
+    }
 #ifdef _WIN32
-    {   /* janela sem console: stdout/stderr vao para DigimonWorld.log, ao lado do executavel */
+    {   /* janela sem console: stdout/stderr vao para DigimonWorld.log, ao lado do executavel
+           (log.txt no modo de depuracao) */
         char lp[1100];
-        snprintf(lp, sizeof lp, "%.*sDigimonWorld.log", (int)(strlen(installed) - strlen("DigimonWorld.dat")), installed);
+        snprintf(lp, sizeof lp, "%.*s%s", (int)(strlen(installed) - strlen("DigimonWorld.dat")), installed,
+                 depuracao ? "log.txt" : "DigimonWorld.log");
         if (!getenv("DW_SEM_LOG")) { freopen(lp, "w", stdout); freopen(lp, "a", stderr); }
         setvbuf(stderr, NULL, _IONBF, 0);
     }
@@ -256,6 +279,7 @@ int main(int argc, char **argv)
         if (!strcmp(argv[i], "--frames") && i + 1 < argc) { frame_limit = atol(argv[++i]); windowed = 0; }
         else if (!strcmp(argv[i], "--png") && i + 1 < argc) ppm_out = argv[++i];
         else if (!strcmp(argv[i], "--debug")) dw_debug = 1;
+        else if (!strcmp(argv[i], "--depuracao")) { }
         else if (!strcmp(argv[i], "--janela")) windowed = 1;
         else if (!strcmp(argv[i], "--threads") && i + 1 < argc) gpu_threads_opt = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--widescreen") && i + 1 < argc) dw_cfg.widescreen = atoi(argv[++i]) != 0;
