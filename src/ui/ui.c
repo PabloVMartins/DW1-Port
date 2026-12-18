@@ -574,7 +574,7 @@ static void page_about(Ui *ui, float y)
     char s[160];
     snprintf(s, sizeof s, "Port nativo para Windows · versão %s", ui->version);
     text(F_BOLD, 17, MAIN_X, y + 6, C_TEXT, 0, s);
-    text(F_REG, 13.5f, MAIN_X, y + 36, C_MUTED, 0, "O código do jogo vem da decompilação jype0/dw_decomp, compilado como programa de PC.");
+    text(F_REG, 13.5f, MAIN_X, y + 36, C_MUTED, 0, "O código vem da decompilação jype0/dw_decomp, com 60 fps e correções do dw1horizon.");
     text(F_REG, 13.5f, MAIN_X, y + 58, C_MUTED, 0, "Gráficos, som, CD, vídeos e memory card do PlayStation foram reimplementados.");
     text(F_REG, 13.5f, MAIN_X, y + 80, C_MUTED, 0, "Nada do jogo acompanha o port: os dados vêm da sua própria cópia do disco.");
     y += 120;
@@ -586,7 +586,7 @@ static void page_about(Ui *ui, float y)
     section(y, "ATALHOS NO JOGO", NULL, 0, ui);
     text(F_REG, 13.5f, MAIN_X, y + 30, C_TEXT, 0, "Alt+Enter  tela cheia     F12  foto da tela     Shift ao abrir  mostra este menu");
     y += 66;
-    text(F_REG, 11.5f, MAIN_X, y + 20, C_DIM, 0, "Digimon World © Bandai. Fontes Poppins e Archivo Black (SIL Open Font License).");
+    text(F_REG, 11.5f, MAIN_X, y + 20, C_DIM, 0, "Digimon World © Bandai. Ícone: fan art de Robbie Does Stuff. Fontes Poppins e Archivo Black (OFL).");
 }
 
 /* ---------- quadro ---------- */
