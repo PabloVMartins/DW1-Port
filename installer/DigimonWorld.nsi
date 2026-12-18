@@ -4,7 +4,7 @@
 !include "LogicLib.nsh"
 
 !define NOME "Digimon World (port nativo)"
-!define VERSAO "0.9.11 experimental"
+!define VERSAO "0.9.12 experimental"
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\DigimonWorldPortNativo"
 
 Name "${NOME}"

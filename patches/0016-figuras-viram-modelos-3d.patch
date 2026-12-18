@@ -1,7 +1,7 @@
 # port: Digimon em figura 2D no cenario viram o modelo 3D (aba Mods)
 --- a/src/main/overworld.c
 +++ b/src/main/overworld.c
-@@ -464,6 +464,130 @@
+@@ -464,6 +464,205 @@
  	}
  }
  
@@ -12,91 +12,149 @@
 +   aparece e some junto com ela (os scripts escondem/mostram as figuras). Sem colisao e sem
 +   conversa: vida 0, como o jogo trata quem nao bloqueia o caminho. */
 +typedef struct {
-+	int16_t mapId;
-+	int16_t instance;
++	int16_t mapFirst; /* faixa de mapas (as versoes da mesma cidade) */
++	int16_t mapLast;
++	int16_t instance; /* indice da figura em MAP_TILE_DATA.objects */
 +	DigimonId type;
 +	int16_t rotY;
++	int16_t height;   /* 0x7fff = usa o ponto 3D guardado na figura; senao altura do chao */
++	int8_t footX;     /* ponto do pe dentro da figura, em pixels (a partir do canto) */
++	int8_t footY;
 +} DwSpriteNpc;
++#define DW_ANCORA 0x7fff
 +static const DwSpriteNpc DW_SPRITE_NPCS[] = {
-+	{ 218, 7, 15, 0x200 }, /* casa do Jijimon: Punimon no sofa */
++	{ 218, 218, 7, 15, 0x200, DW_ANCORA, 0, 0 },        /* casa do Jijimon: Punimon no sofa */
++	{ 168, 179, 68, 44, 0x200, 0, 16, 34 },             /* File City de baixo: Tanemon no canteiro */
++	{ 204, 204, 68, 44, 0x200, 0, 16, 34 },
 +};
++#define DW_SPRITE_NPC_COUNT ((int32_t)(sizeof(DW_SPRITE_NPCS) / sizeof(DW_SPRITE_NPCS[0])))
 +static int8_t DW_SPRITE_NPC_ENTITY[188]; /* figura -> entidade (0 = nenhuma) */
++static int8_t DW_SPRITE_NPC_PENDING[188]; /* indice+1 da entrada cuja posicao falta calcular */
 +extern int dw_mod_sprite_npcs;
++extern ModelComponent *getEntityModelComponent(int32_t instance, int32_t type);
++extern void initializeDigimonObject(int32_t type, int32_t instanceId, TickFunction tick);
++extern void removeEntity(int32_t objectId, int32_t entityId);
++extern void tickAnimation(Entity *entity);
++/* os modelos ficam nas entidades 10 e 11 (fora das 8 do mapa): os lacos do jogo de
++   colisao, conversa e IA vao so ate 10 e nao os veem */
++static NPCEntity DW_SPRITE_NPC_ENT[2];
++
++static void dwSpriteNpcEntityTick(int32_t instanceId)
++{
++	Entity *e = ENTITY_TABLE[instanceId];
++	if (e != NULL && e->isOnMap != 0 && IS_IN_MENU != 1) {
++		tickAnimation(e);
++	}
++}
++
++void dwSpriteNpcsRemove(void)
++{
++	int32_t i;
++	for (i = 10; i < 12; i++) {
++		if (ENTITY_TABLE[i] != NULL) {
++			removeEntity(ENTITY_TABLE[i]->type, i);
++		}
++	}
++	memset(DW_SPRITE_NPC_ENTITY, 0, sizeof(DW_SPRITE_NPC_ENTITY));
++	memset(DW_SPRITE_NPC_PENDING, 0, sizeof(DW_SPRITE_NPC_PENDING));
++}
 +
 +void dwSpriteNpcsLoad(int16_t mapId)
 +{
-+	uint32_t k;
++	int32_t k;
 +	int32_t s;
 +	LocalMapObjectInstance *inst;
 +	LocalMapObject *obj;
++	const DwSpriteNpc *d;
++	int32_t id;
 +
-+	memset(DW_SPRITE_NPC_ENTITY, 0, sizeof(DW_SPRITE_NPC_ENTITY));
++	dwSpriteNpcsRemove();
++	memset(DW_SPRITE_NPC_PENDING, 0, sizeof(DW_SPRITE_NPC_PENDING));
 +	if (!dw_mod_sprite_npcs) {
 +		return;
 +	}
-+	for (k = 0; k < sizeof(DW_SPRITE_NPCS) / sizeof(DW_SPRITE_NPCS[0]); k++) {
-+		if (DW_SPRITE_NPCS[k].mapId != mapId) {
++	for (k = 0; k < DW_SPRITE_NPC_COUNT; k++) {
++		d = &DW_SPRITE_NPCS[k];
++		if (mapId < d->mapFirst || mapId > d->mapLast) {
 +			continue;
 +		}
-+		inst = &MAP_TILE_DATA.objects[DW_SPRITE_NPCS[k].instance];
++		inst = &MAP_TILE_DATA.objects[d->instance];
 +		if (inst->animSprites[0] < 0) {
 +			continue;
 +		}
 +		obj = &LOCAL_MAP_OBJECTS[inst->animSprites[0]];
-+		{
-+			/* o jogo tem 5 vagas de modelo de NPC: deixa folga para os do proprio mapa */
-+			int32_t a, b, kinds = 0;
-+			for (a = 0; a < 8; a++) {
-+				if (MAP_DIGIMON_TABLE[a].typeId == -1) {
-+					continue;
-+				}
-+				for (b = 0; b < a; b++) {
-+					if (MAP_DIGIMON_TABLE[b].typeId == MAP_DIGIMON_TABLE[a].typeId) {
-+						break;
-+					}
-+				}
-+				kinds += (b == a);
-+			}
-+			if (kinds > 3) {
-+				return;
-+			}
++		for (s = 0; s < 2 && ENTITY_TABLE[10 + s] != NULL; s++) {
 +		}
-+		for (s = 7; s >= 0; s--) {
-+			if ((MAP_DIGIMON_TABLE[s].typeId == -1) && (ENTITY_TABLE[s + 2] == NULL)) {
-+				break;
-+			}
-+		}
-+		if (s < 0) {
++		if (s == 2) {
 +			return;
 +		}
-+		MAP_DIGIMON_TABLE[s].typeId = DW_SPRITE_NPCS[k].type;
-+		MAP_DIGIMON_TABLE[s].followMode = 0;
-+		MAP_DIGIMON_TABLE[s].posX = obj->someX;
-+		MAP_DIGIMON_TABLE[s].posY = obj->someY;
-+		MAP_DIGIMON_TABLE[s].posZ = obj->someZ;
-+		MAP_DIGIMON_TABLE[s].rotX = 0;
-+		MAP_DIGIMON_TABLE[s].rotY = DW_SPRITE_NPCS[k].rotY;
-+		MAP_DIGIMON_TABLE[s].rotZ = 0;
-+		MAP_DIGIMON_TABLE[s].trackingRange = 0;
-+		MAP_DIGIMON_TABLE[s].animation = 0;
-+		memset(&NPC_ENTITIES[s].digimonEntity.stats, 0, sizeof(NPC_ENTITIES[s].digimonEntity.stats));
-+		NPC_ENTITIES[s].scriptId = 0xFF;
-+		NPC_ENTITIES[s].autotalk = 0;
-+		scriptLoadModel(DW_SPRITE_NPCS[k].type);
-+		if (!scriptSetDigimon(DW_SPRITE_NPCS[k].type, s, 0)) {
-+			MAP_DIGIMON_TABLE[s].typeId = -1;
-+			continue;
++		scriptLoadModel(d->type);
++		if (getEntityModelComponent(d->type, 0) == NULL) {
++			continue; /* sem vaga de modelo: fica a figura */
 +		}
-+		NPC_ENTITIES[s].digimonEntity.stats.current.currentHP = 0; /* sem colisao nem conversa */
-+		DW_SPRITE_NPC_ENTITY[DW_SPRITE_NPCS[k].instance] = (int8_t)(s + 2);
++		id = 10 + s;
++		memset(&DW_SPRITE_NPC_ENT[s], 0, sizeof(DW_SPRITE_NPC_ENT[s]));
++		ENTITY_TABLE[id] = &DW_SPRITE_NPC_ENT[s].digimonEntity.entity;
++		ENTITY_TABLE[id]->flatSprite = -1; /* sem o rosto piscando em 2D por cima */
++		initializeDigimonObject(d->type, id, dwSpriteNpcEntityTick);
++		if (d->height == DW_ANCORA) {
++			setEntityPosition(id, obj->someX, obj->someY, obj->someZ);
++		} else {
++			setEntityPosition(id, 0, d->height, 0);
++			DW_SPRITE_NPC_PENDING[d->instance] = (int8_t)(k + 1);
++		}
++		setEntityRotation(id, 0, d->rotY, 0);
++		setupEntityMatrix(id);
++		startAnimation(ENTITY_TABLE[id], 0);
++		ENTITY_TABLE[id]->isOnScreen = 1;
++		ENTITY_TABLE[id]->isOnMap = (DW_SPRITE_NPC_PENDING[d->instance] == 0);
++		DW_SPRITE_NPC_ENTITY[d->instance] = (int8_t)id;
 +	}
++}
++
++/* figura sem ponto 3D: acha no chao (altura dada) o ponto que a camera mostra no pe da
++   figura, por Newton sobre a propria projecao do jogo */
++static int32_t dwSpriteNpcSolve(LocalMapObjectInstance *inst, const DwSpriteNpc *d, VECTOR *out)
++{
++	LocalMapObject *obj = &LOCAL_MAP_OBJECTS[inst->animSprites[0]];
++	float tx = (float)(inst->x + (d->footX ? d->footX : obj->width / 2));
++	float ty = (float)(inst->y + (d->footY ? d->footY : obj->height));
++	float x = 0.0f, z = 0.0f;
++	int32_t it;
++	SVECTOR p;
++	int16_t sx, sy, ax, ay, bx, by;
++
++	for (it = 0; it < 24; it++) {
++		float fx, fy, j00, j01, j10, j11, det;
++		p.vx = (int16_t)x; p.vy = d->height; p.vz = (int16_t)z;
++		getDrawPosition(&p, &sx, &sy);
++		fx = sx - tx; fy = sy - ty;
++		if (fx * fx + fy * fy < 1.0f) {
++			break;
++		}
++		p.vx = (int16_t)(x + 64); getDrawPosition(&p, &ax, &ay); p.vx = (int16_t)x;
++		p.vz = (int16_t)(z + 64); getDrawPosition(&p, &bx, &by);
++		j00 = (ax - sx) / 64.0f; j10 = (ay - sy) / 64.0f;
++		j01 = (bx - sx) / 64.0f; j11 = (by - sy) / 64.0f;
++		det = j00 * j11 - j01 * j10;
++		if (det > -1e-6f && det < 1e-6f) {
++			return 0;
++		}
++		x -= ( j11 * fx - j01 * fy) / det;
++		z -= (-j10 * fx + j00 * fy) / det;
++		if (x < -30000.0f || x > 30000.0f || z < -30000.0f || z > 30000.0f) {
++			return 0;
++		}
++	}
++	out->vx = (int32_t)x; out->vy = d->height; out->vz = (int32_t)z;
++	return 1;
 +}
 +
 +int dwSpriteNpcIsEntity(int32_t instanceId)
 +{
 +	int32_t i;
 +
-+	if (instanceId < 2 || instanceId >= 10 || GAME_STATE != 0) {
++	if (instanceId < 10 || instanceId >= 12 || GAME_STATE != 0) {
 +		return 0;
 +	}
 +	for (i = 0; i < 188; i++) {
@@ -114,6 +172,13 @@
 +	int32_t visible;
 +	Entity *e;
 +
++	static int32_t lastState;
++	extern void dwNpcExtraTexturesReload(void);
++
++	if (lastState != 0 && GAME_STATE == 0) {
++		dwNpcExtraTexturesReload(); /* a tela de fim de batalha escreve nas vagas extras */
++	}
++	lastState = GAME_STATE;
 +	for (i = 0; i < 188; i++) {
 +		if (DW_SPRITE_NPC_ENTITY[i] == 0) {
 +			continue;
@@ -123,8 +188,18 @@
 +			DW_SPRITE_NPC_ENTITY[i] = 0;
 +			continue;
 +		}
-+		visible = (instances[i].flag != 1) && (instances[i].currentFrame >= 0) &&
-+		          (instances[i].animSprites[instances[i].currentFrame] >= 0);
++		if (DW_SPRITE_NPC_PENDING[i] != 0) {
++			VECTOR v;
++			int32_t slot = DW_SPRITE_NPC_ENTITY[i];
++			if (!dwSpriteNpcSolve(&instances[i], &DW_SPRITE_NPCS[DW_SPRITE_NPC_PENDING[i] - 1], &v)) {
++				continue;
++			}
++			DW_SPRITE_NPC_PENDING[i] = 0;
++			setEntityPosition(slot, v.vx, v.vy, v.vz);
++			setupEntityMatrix(slot);
++		}
++		/* -2 nos quadros e "pula este quadro" (piscar): nao esconde o modelo */
++		visible = (instances[i].flag != 1) && (instances[i].animSprites[0] >= 0);
 +		e->isOnMap = (uint8_t)visible;
 +	}
 +}
@@ -132,7 +207,7 @@
  void tickMapOverlays(LocalMapObjectInstance *instances, int16_t screenX,
                       int16_t screenY)
  {
-@@ -480,6 +604,8 @@
+@@ -480,6 +679,8 @@
  		tickMist();
  	}
  
@@ -141,7 +216,7 @@
  	for (i = 0; i < 188; i++) {
  		draw = &MOD_OVERLAY_DRAW[i];
  		draw->kind = 0;
-@@ -539,7 +665,7 @@
+@@ -539,7 +740,7 @@
  	org = ACTIVE_ORDERING_TABLE->org;
  	for (i = 0; i < 188; i++, instances++) {
  		draw = &MOD_OVERLAY_DRAW[i];
@@ -150,7 +225,15 @@
  			continue;
  		}
  		obj = &LOCAL_MAP_OBJECTS[instances->animSprites[draw->frame]];
-@@ -1961,3 +2087,4 @@
+@@ -1233,6 +1434,7 @@
+ 	Entity *entity;
+ 	int32_t i;
+ 	int32_t j;
++	dwSpriteNpcsRemove(); /* port: modelos que trocam figuras 2D */
+ 
+ 	for (j = 0; j < 8; j++) {
+ 		unloaded[j] = -1;
+@@ -1961,3 +2163,4 @@
  }
  
  void renderPlayerMenu(void);
@@ -170,7 +253,46 @@
  		loadDoors(MAP_ENTRIES[mapId].doorsId - 1);
 --- a/src/main/model.c
 +++ b/src/main/model.c
-@@ -2893,6 +2893,15 @@
+@@ -2691,8 +2691,36 @@
+ char MAIN_D_8011D484[12] = "CHDAT\\MMD0\\";
+ // clang-format on
+ 
+-ModelComponent NPC_MODELS[5];
+-int32_t NPC_MODEL_TAKEN[5];
++/* port: 9 vagas de modelo de NPC em vez de 5 (as 4 novas usam as paginas de VRAM
++   x 576..703, y 256..511, livres no mapa; a tela de fim de batalha usa esse canto, entao
++   as texturas dessas vagas sao recarregadas quando o jogo volta ao mapa) */
++#define DW_NPC_SLOTS 9
++ModelComponent NPC_MODELS[DW_NPC_SLOTS];
++int32_t NPC_MODEL_TAKEN[DW_NPC_SLOTS + 1];
++static void dwNpcSlotTexture(ModelComponent *m, int32_t k)
++{
++	static const int16_t extraClut[4] = { (486 << 6) | 18, (486 << 6) | 19, (487 << 6) | 18, (487 << 6) | 19 };
++	if (k < 5) {
++		m->pixelPage = k / 2 + 0x16;
++		m->clutPage = ((((k << 4) + 0x20) >> 4) & 0x3F) | 0x7A00;
++		m->pixelOffsetY = (k % 2) << 7;
++	} else {
++		m->pixelPage = (k - 5) / 2 + 0x19;
++		m->clutPage = extraClut[k - 5];
++		m->pixelOffsetY = ((k - 5) % 2) << 7;
++	}
++	m->pixelOffsetX = 0;
++	m->modelId = k;
++}
++void dwNpcExtraTexturesReload(void)
++{
++	int32_t i;
++	for (i = 0; i < DW_NPC_SLOTS; i++) {
++		if (NPC_MODELS[i].useCount != 0 && NPC_MODELS[i].modelId >= 5) {
++			loadDigimonTexture(NPC_MODELS[i].digiType, PTR_DIGIMON_FILE_NAMES[NPC_MODELS[i].digiType], &NPC_MODELS[i]);
++		}
++	}
++}
+ ModelComponent TAMER_MODEL;
+ ModelComponent PARTNER_MODEL;
+ ModelComponent UNKNOWN_MODEL[16];
+@@ -2893,6 +2921,15 @@
  	}
  	pos = ENTITY_TABLE[instanceId]->posData;
  	boneCount = DIGIMON_DATA[ENTITY_TABLE[instanceId]->type].boneCount;
@@ -186,7 +308,7 @@
  	for (i = 0; i < boneCount; pos++, i++) {
  		if (pos->obj.tmd == NULL) {
  			continue;
-@@ -2925,6 +2934,13 @@
+@@ -2925,6 +2962,13 @@
  		}
  		GsSortObject4(&pos->obj, ACTIVE_ORDERING_TABLE, 2, getScratchAddr(0));
  	}
@@ -200,3 +322,154 @@
  	if (ENTITY_TABLE[instanceId]->flatSprite != -1) {
  		renderFlatDigimon(ENTITY_TABLE[instanceId]);
  	}
+@@ -3332,11 +3376,11 @@
+ 	t.modelId = -1;
+ 	t.digiType = -1;
+ 
+-	for (i = 0; i < 5; ++i) {
++	for (i = 0; i < DW_NPC_SLOTS; ++i) {
+ 		NPC_MODELS[i] = t;
+ 	}
+ 
+-	for (i = 0; i < 5; ++i) {
++	for (i = 0; i < DW_NPC_SLOTS; ++i) {
+ 		NPC_MODEL_TAKEN[i] = 0;
+ 	}
+ 
+@@ -3367,14 +3411,14 @@
+ 	}
+ 	if (modelType == 0) {
+ 		slot = -1;
+-		for (m = NPC_MODELS, i = 0; i < 5; m++, i++) {
++		for (m = NPC_MODELS, i = 0; i < DW_NPC_SLOTS; m++, i++) {
+ 			if (m->useCount == 0) {
+ 				slot = i;
+ 			} else if (m->digiType == digiType) {
+ 				break;
+ 			}
+ 		}
+-		if (i == 5) {
++		if (i == DW_NPC_SLOTS) {
+ 			if (slot == -1) {
+ 				return 0;
+ 			}
+@@ -3386,18 +3430,14 @@
+ 			return m;
+ 		}
+ 		k = 0;
+-		while (NPC_MODEL_TAKEN[k] != 0 && k < 5) {
++		while (k < DW_NPC_SLOTS && NPC_MODEL_TAKEN[k] != 0) {
+ 			++k;
+ 		}
+-		if (k == 5) {
++		if (k == DW_NPC_SLOTS) {
+ 			return 0;
+ 		}
+ 		NPC_MODEL_TAKEN[k] = 1;
+-		m->pixelPage = k / 2 + 0x16;
+-		m->clutPage = ((((k << 4) + 0x20) >> 4) & 0x3F) | 0x7A00;
+-		m->pixelOffsetX = 0;
+-		m->pixelOffsetY = (k % 2) << 7;
+-		m->modelId = k;
++		dwNpcSlotTexture(m, k);
+ 		name = PTR_DIGIMON_FILE_NAMES[digiType];
+ 		loadDigimonTexture(digiType, name, m);
+ 		concatStrings(path, MAIN_D_8011D484, name);
+@@ -3455,12 +3495,12 @@
+ 	ModelComponent *m;
+ 
+ 	if (modelType == 0) {
+-		for (m = NPC_MODELS, i = 0; i < 5; ++m, ++i) {
++		for (m = NPC_MODELS, i = 0; i < DW_NPC_SLOTS; ++m, ++i) {
+ 			if (m->digiType == digiType) {
+ 				break;
+ 			}
+ 		}
+-		if (i != 5) {
++		if (i != DW_NPC_SLOTS) {
+ 			--m->useCount;
+ 			if (m->useCount == 0) {
+ 				m->digiType = -1;
+@@ -3505,12 +3545,12 @@
+ 		if ((instance < 0) || (instance >= NUM_DIGIMON)) {
+ 			return NULL;
+ 		}
+-		for (p = NPC_MODELS, i = 0; i < 5; p++, i++) {
++		for (p = NPC_MODELS, i = 0; i < DW_NPC_SLOTS; p++, i++) {
+ 			if (p->digiType == instance) {
+ 				break;
+ 			}
+ 		}
+-		if (i == 5) {
++		if (i == DW_NPC_SLOTS) {
+ 			return NULL;
+ 		}
+ 		if (p->useCount == 0) {
+@@ -3533,7 +3573,7 @@
+ {
+ 	int32_t i;
+ 
+-	for (i = 0; i < 10; i++) {
++	for (i = 0; i < ENTITY_MAX; i++) { /* port: 12 com as 2 vagas extras */
+ 		if (ENTITY_TABLE[i] == entity) {
+ 			break;
+ 		}
+@@ -3543,7 +3583,7 @@
+ 		return 2;
+ 	case 1:
+ 		return 3;
+-	case 10:
++	case ENTITY_MAX:
+ 		return -1;
+ 	default:
+ 		return 0;
+@@ -3588,14 +3628,14 @@
+ 	}
+ 	if (entityType == 0) {
+ 		slot = -1;
+-		for (m = NPC_MODELS, i = 0; i < 5; m++, i++) {
++		for (m = NPC_MODELS, i = 0; i < DW_NPC_SLOTS; m++, i++) {
+ 			if (m->useCount == 0) {
+ 				slot = i;
+ 			} else if (m->digiType == digimonType) {
+ 				break;
+ 			}
+ 		}
+-		if (i == 5) {
++		if (i == DW_NPC_SLOTS) {
+ 			if (slot == -1) {
+ 				return 0;
+ 			}
+@@ -3650,27 +3690,23 @@
+ 		return 0;
+ 	}
+ 	if (entityType == 0) {
+-		for (m = NPC_MODELS, i = 0; i < 5; m++, i++) {
++		for (m = NPC_MODELS, i = 0; i < DW_NPC_SLOTS; m++, i++) {
+ 			if (m->digiType == digimonType) {
+ 				break;
+ 			}
+ 		}
+-		if (i == 5) {
++		if (i == DW_NPC_SLOTS) {
+ 			return 0;
+ 		}
+ 		k = 0;
+-		while (NPC_MODEL_TAKEN[k] != 0 && k < 5) {
++		while (k < DW_NPC_SLOTS && NPC_MODEL_TAKEN[k] != 0) {
+ 			++k;
+ 		}
+-		if (k == 5) {
++		if (k == DW_NPC_SLOTS) {
+ 			return 0;
+ 		}
+ 		NPC_MODEL_TAKEN[k] = 1;
+-		m->pixelPage = k / 2 + 0x16;
+-		m->clutPage = ((((k << 4) + 0x20) >> 4) & 0x3F) | 0x7A00;
+-		m->pixelOffsetX = 0;
+-		m->pixelOffsetY = (k % 2) << 7;
+-		m->modelId = k;
++		dwNpcSlotTexture(m, k);
+ 		name = PTR_DIGIMON_FILE_NAMES[digimonType];
+ 		loadDigimonTexture(digimonType, name, m);
+ 		concatStrings(path, MAIN_D_8011D46C, name);
