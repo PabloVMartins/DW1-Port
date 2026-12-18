@@ -227,6 +227,14 @@ int main(int argc, char **argv)
         { snprintf(dw_capture_dir, sizeof dw_capture_dir, "%.*sCapturas", (int)(strlen(installed) - strlen("DigimonWorld.dat")), installed); }
         { extern int dw_audio_off, dw_cd_enable_movies; dw_audio_off = !dw_cfg.som; dw_cd_enable_movies = dw_cfg.videos; }
     }
+#ifdef _WIN32
+    {   /* janela sem console: stdout/stderr vao para DigimonWorld.log, ao lado do executavel */
+        char lp[1100];
+        snprintf(lp, sizeof lp, "%.*sDigimonWorld.log", (int)(strlen(installed) - strlen("DigimonWorld.dat")), installed);
+        if (!getenv("DW_SEM_LOG")) { freopen(lp, "w", stdout); freopen(lp, "a", stderr); }
+        setvbuf(stderr, NULL, _IONBF, 0);
+    }
+#endif
     setvbuf(stdout, NULL, _IONBF, 0);   /* o log sai mesmo se o programa cair */
     windowed = 1;
     if (dw_psx_ram_init()) return 1;

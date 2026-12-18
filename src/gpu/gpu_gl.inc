@@ -120,7 +120,8 @@ typedef intptr_t GLsizeiptr;
     GLF(void, glDrawArrays, (GLenum, GLint, GLsizei)) \
     GLF(void, glReadPixels, (GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *)) \
     GLF(GLenum, glGetError, (void)) \
-    GLF(void, glFinish, (void))
+    GLF(void, glFinish, (void)) \
+    GLF(const unsigned char *, glGetString, (GLenum))
 GL_FUNCS
 #undef GLF
 
@@ -234,6 +235,8 @@ int ggl_load(void *(*getproc)(const char *))
 #define GLF(ret, name, args) p_##name = (ret (*) args)getproc(#name); if (!p_##name) { fprintf(stderr, "[gl] sem %s\n", #name); return 1; }
     GL_FUNCS
 #undef GLF
+    fprintf(stderr, "[gl] %s | %s | %s\n", (const char *)p_glGetString(0x1F00), (const char *)p_glGetString(0x1F01),
+            (const char *)p_glGetString(0x1F02));
     ggl_prog = ggl_program(ggl_vs, ggl_fs, 1);
     ggl_pprog = ggl_program(ggl_pvs, ggl_pfs, 0);
     if (!ggl_prog || !ggl_pprog) return 1;
@@ -311,6 +314,11 @@ static void ggl_setup(int S, int M)
         }
     }
     ggl_dx0 = 0; ggl_dy0 = 0; ggl_dx1 = GPU_VRAM_W; ggl_dy1 = GPU_VRAM_H;
+    {
+        GLenum err = p_glGetError();
+        if (err) { fprintf(stderr, "[gl] erro 0x%X ao criar os framebuffers: desenhando no processador\n", err); return; }
+    }
+    fprintf(stderr, "[gl] framebuffers prontos (escala %d, margem %d)\n", S, M);
     ggl_on = 1;
 }
 

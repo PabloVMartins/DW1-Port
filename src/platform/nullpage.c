@@ -206,6 +206,20 @@ static LONG CALLBACK veh(PEXCEPTION_POINTERS e)
     DWORD code = e->ExceptionRecord->ExceptionCode;
     if (code != EXCEPTION_ACCESS_VIOLATION && code != EXCEPTION_INT_DIVIDE_BY_ZERO && code != EXCEPTION_INT_OVERFLOW)
         return EXCEPTION_CONTINUE_SEARCH;
+    {   /* so o codigo do jogo (o executavel) depende do PS1; drivers e DLLs tem as suas excecoes */
+        extern char __ImageBase;
+        static uintptr_t lo, hi, clo, chi;
+        if (!hi) {
+            IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(&__ImageBase + ((IMAGE_DOS_HEADER *)&__ImageBase)->e_lfanew);
+            HMODULE crt = GetModuleHandleA("msvcrt.dll");   /* memcpy/strlen chamados pelo jogo */
+            lo = (uintptr_t)&__ImageBase; hi = lo + nt->OptionalHeader.SizeOfImage;
+            if (crt) {
+                IMAGE_NT_HEADERS *n2 = (IMAGE_NT_HEADERS *)((char *)crt + ((IMAGE_DOS_HEADER *)crt)->e_lfanew);
+                clo = (uintptr_t)crt; chi = clo + n2->OptionalHeader.SizeOfImage;
+            }
+        }
+        if ((c->Eip < lo || c->Eip >= hi) && (c->Eip < clo || c->Eip >= chi)) return EXCEPTION_CONTINUE_SEARCH;
+    }
     x.r[0] = (uint32_t *)&c->Eax; x.r[1] = (uint32_t *)&c->Ecx; x.r[2] = (uint32_t *)&c->Edx; x.r[3] = (uint32_t *)&c->Ebx;
     x.r[4] = (uint32_t *)&c->Esp; x.r[5] = (uint32_t *)&c->Ebp; x.r[6] = (uint32_t *)&c->Esi; x.r[7] = (uint32_t *)&c->Edi;
     x.eip = (uint32_t *)&c->Eip; x.eflags = (uint32_t *)&c->EFlags;
@@ -219,7 +233,21 @@ static LONG CALLBACK veh(PEXCEPTION_POINTERS e)
             (unsigned)e->ExceptionRecord->ExceptionInformation[1], (unsigned)c->Eip);
     return EXCEPTION_CONTINUE_SEARCH;
 }
-void dw_nullpage_install(void) { AddVectoredExceptionHandler(1, veh); }
+static LONG WINAPI last_chance(PEXCEPTION_POINTERS e)
+{
+    /* queda sem tratamento: registra onde foi (modulo + deslocamento) no log */
+    HMODULE m = NULL;
+    char nm[MAX_PATH] = "?";
+    void *a = e->ExceptionRecord->ExceptionAddress;
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)a, &m))
+        GetModuleFileNameA(m, nm, sizeof nm);
+    fprintf(stderr, "ERRO FATAL: excecao 0x%08lX em %p (%s + 0x%lX), endereco 0x%08lX\n",
+            (unsigned long)e->ExceptionRecord->ExceptionCode, a, nm, (unsigned long)((uintptr_t)a - (uintptr_t)m),
+            (unsigned long)e->ExceptionRecord->ExceptionInformation[1]);
+    fflush(stderr);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+void dw_nullpage_install(void) { AddVectoredExceptionHandler(1, veh); SetUnhandledExceptionFilter(last_chance); }
 #else
 #include <signal.h>
 #include <ucontext.h>
