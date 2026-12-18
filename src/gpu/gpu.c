@@ -41,6 +41,7 @@ static const char *dbg_env(const char *name)
     if (n < 24) { tab[n].name = name; tab[n].val = getenv(name); return tab[n++].val; }
     return getenv(name);
 }
+static int h_vram_copy;   /* ver hvp */
 static inline uint16_t *hvp(const Gpu *g, int X, int Y);
 #define HV(g, X, Y) (*hvp((g), (X), (Y)))
 #define WS_X0 0      /* area de tela do jogo na VRAM (dois buffers de 320x240 empilhados) */
@@ -88,12 +89,14 @@ void gpu_move_image(Gpu *g, int sx, int sy, int dx, int dy, int w, int h)
         gpu_hflush(g);
         uint16_t *t2 = (uint16_t *)malloc((size_t)w * h * S * S * 2);
         if (!t2) { h_from_native(g, dx, dy, w, h); return; }
+        h_vram_copy = 1;
         for (j = 0; j < h * S; j++)
             for (i = 0; i < w * S; i++)
                 t2[j * w * S + i] = HV(g, sx * S + i, sy * S + j);
         for (j = 0; j < h * S; j++)
             for (i = 0; i < w * S; i++)
                 HV(g, dx * S + i, dy * S + j) = t2[j * w * S + i];
+        h_vram_copy = 0;
         free(t2);
         gpu_interp_note_write(g, dx, dy, w, h);
     }
@@ -106,8 +109,28 @@ static int ws_ntiles;
 void dw_ws_dbg(int a, int b, int c) { if (dbg_env("DW_WS_STAT")) fprintf(stderr, "[ws] camera %d lim %d margem %d\n", a, b, c); }
 void dw_ws_dbg2(int a, int b, int c, int d, int e, int f) { if (dbg_env("DW_WS_STAT")) fprintf(stderr, "[ws] t %d,%d em %d,%d janela %d,%d\n", a, b, c, d, e, f); }
 int dw_ws_margin_px(void) { extern Gpu dw_gpu; return dw_gpu.wsb ? dw_gpu.ws_m : 0; }
+/* copia do arquivo de ladrilhos do mapa (readMapTFS, patch 0009): a imagem original fica
+   num buffer geral que a batalha, a evolucao etc. reaproveitam */
+static uint8_t *ws_tfs;
+static const uint8_t *ws_tfs_base;
+static size_t ws_tfs_len;
+void dw_ws_tfs_copy(const void *buf)
+{
+    extern uint8_t *dw_psx_ram;
+    const uint8_t *p = (const uint8_t *)buf, *end = dw_psx_ram + 0x200000;
+    size_t n = (p >= dw_psx_ram && p < end) ? (size_t)(end - p) : 0;
+    if (n > 0x100000) n = 0x100000;
+    if (!ws_tfs) ws_tfs = (uint8_t *)malloc(0x100000);
+    if (!ws_tfs || !n) { ws_tfs_len = 0; return; }
+    memcpy(ws_tfs, p, n);
+    ws_tfs_base = p; ws_tfs_len = n;
+}
 void dw_ws_tile(void *img, int black, int x, int y)
 {
+    if (img && ws_tfs_len) {   /* le da copia (a memoria do jogo pode ter outra coisa agora) */
+        const uint8_t *q = (const uint8_t *)img;
+        if (q >= ws_tfs_base && q + 128 * 128 <= ws_tfs_base + ws_tfs_len) img = ws_tfs + (q - ws_tfs_base);
+    }
     if (dbg_env("DW_WS_STAT")) fprintf(stderr, "[ws] ladrilho %d,%d preto=%d\n", x, y, black);
     if (ws_ntiles < 64) { ws_tiles[ws_ntiles].img = (const uint8_t *)img; ws_tiles[ws_ntiles].black = black || !img; ws_tiles[ws_ntiles].x = x; ws_tiles[ws_ntiles].y = y; ws_ntiles++; }
 }
@@ -294,12 +317,16 @@ typedef struct { const Gpu *g; HState st; int y0, y1; } HCtx;
 /* posicao na VRAM grande, dando a volta nas bordas (3x nao e potencia de 2: usa resto) */
 int gpu_ws_margin;
 float gpu_display_aspect = 4.0f / 3.0f;
+/* copias de VRAM (LoadImage, MoveImage, StoreImage) usam a VRAM de verdade: as colunas
+   ao lado da tela (x 320.. na VRAM, texturas) nao podem cair nas margens do widescreen,
+   senao a textura enviada aparece como faixa/lixo na lateral da tela */
 static inline uint16_t *hvp(const Gpu *g, int X, int Y)
 {
     int W = GPU_VRAM_W * g->hs, H = GPU_VRAM_H * g->hs;
     if (g->wsb) {
         int S = g->hs, M = g->ws_m;
-        if (Y >= 0 && Y < WS_H * S && X >= (WS_X0 - M) * S && X < (WS_X0 + WS_W + M) * S)
+        if (Y >= 0 && Y < WS_H * S && X >= (WS_X0 - M) * S && X < (WS_X0 + WS_W + M) * S
+            && !(h_vram_copy && (X < WS_X0 * S || X >= (WS_X0 + WS_W) * S)))
             return &g->wsb[(size_t)Y * (size_t)((WS_W + 2 * M) * S) + (size_t)(X - (WS_X0 - M) * S)];
     }
     if (g->hs & (g->hs - 1)) { X %= W; if (X < 0) X += W; Y %= H; if (Y < 0) Y += H; }
@@ -447,7 +474,8 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
             if (xs <= xe) {
                 double rr = A[0] + dAx[0] * n0, rg = A[1] + dAx[1] * n0, rb = A[2] + dAx[2] * n0;
                 double ru = A[3] + dAx[3] * n0, rv = A[4] + dAx[4] * n0, rq = A[5] + dAx[5] * n0;
-                uint16_t *dst = &HV(g, xs, y);
+                uint16_t *dst = hv_run(g, xs, y, xe - xs + 1);
+                if (!dst) goto slow;   /* trecho atravessa a borda do buffer: pixel a pixel */
                 if (tex && !semi && !st->check_mask && !st->tw_mask_x && !st->tw_mask_y) {
                     /* caminho rapido: textura opaca (com ou sem iluminacao), leitura direta */
                     const uint16_t *clut = g->vram[cluty & 511];
@@ -481,7 +509,52 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
                         fu += dfu; fv += dfv;
                         if (gour) { rr += dAx[0]; rg += dAx[1]; rb += dAx[2]; }
                     }
+                } else if (!st->tw_mask_x && !st->tw_mask_y) {
+                    /* caminho rapido geral: semitransparente e/ou sem textura (fades, sombras,
+                       escurecer a tela); mesmo resultado de h_fetch + h_put, sem as chamadas */
+                    const uint16_t *clut = g->vram[cluty & 511];
+                    uint16_t setm = (uint16_t)(st->set_mask ? 0x8000 : 0);
+                    int depth = st->tp_depth, tpx = st->tp_x, tpy = st->tp_y, abr = st->tp_abr, chk = st->check_mask;
+                    (void)rq;
+                    for (x = xs; x <= xe; x++, dst++) {
+                        int pr, pg, pb, stp = 0, doblend = semi;
+                        if (gour) { cr = (int)(rr + 1e-6); cg = (int)(rg + 1e-6); cb = (int)(rb + 1e-6); }
+                        if (tex) {
+                            /* u, v como no caminho lento (double acumulado): sem costuras nas bordas */
+                            int u = UCL(ru) & 0xFF, v = VCL(rv) & 0xFF, texel;
+                            const uint16_t *trow = g->vram[(tpy + v) & 511];
+                            ru += dAx[3]; rv += dAx[4];
+                            if (depth == 0) texel = clut[(clutx + ((trow[(tpx + (u >> 2)) & 1023] >> ((u & 3) * 4)) & 0xF)) & 1023];
+                            else if (depth == 1) texel = clut[(clutx + ((trow[(tpx + (u >> 1)) & 1023] >> ((u & 1) * 8)) & 0xFF)) & 1023];
+                            else texel = trow[(tpx + u) & 1023];
+                            if (!texel) { if (gour) { rr += dAx[0]; rg += dAx[1]; rb += dAx[2]; } continue; }
+                            pr = texel & 31; pg = (texel >> 5) & 31; pb = (texel >> 10) & 31;
+                            stp = (texel >> 15) & 1;
+                            if (!raw) {
+                                pr = (pr * cr) >> 7; if (pr > 31) pr = 31;
+                                pg = (pg * cg) >> 7; if (pg > 31) pg = 31;
+                                pb = (pb * cb) >> 7; if (pb > 31) pb = 31;
+                            }
+                            doblend = semi && stp;
+                        } else { pr = cr >> 3; pg = cg >> 3; pb = cb >> 3; }
+                        if (gour) { rr += dAx[0]; rg += dAx[1]; rb += dAx[2]; }
+                        {
+                            uint16_t back = *dst;
+                            if (chk && (back & 0x8000)) continue;
+                            if (doblend) {
+                                int br = back & 31, bg = (back >> 5) & 31, bb = (back >> 10) & 31;
+                                switch (abr) {
+                                case 0: pr = (br + pr) >> 1; pg = (bg + pg) >> 1; pb = (bb + pb) >> 1; break;
+                                case 1: pr += br; pg += bg; pb += bb; if (pr > 31) pr = 31; if (pg > 31) pg = 31; if (pb > 31) pb = 31; break;
+                                case 2: pr = br - pr; pg = bg - pg; pb = bb - pb; if (pr < 0) pr = 0; if (pg < 0) pg = 0; if (pb < 0) pb = 0; break;
+                                default: pr = br + (pr >> 2); pg = bg + (pg >> 2); pb = bb + (pb >> 2); if (pr > 31) pr = 31; if (pg > 31) pg = 31; if (pb > 31) pb = 31; break;
+                                }
+                            }
+                            *dst = (uint16_t)(pr | (pg << 5) | (pb << 10) | (stp ? 0x8000 : 0) | setm);
+                        }
+                    }
                 } else {
+                slow:
                     for (x = xs; x <= xe; x++) {
                         int texel = 0;
                         if (tex) {
@@ -547,8 +620,62 @@ static void h_rect(const HCtx *cx, float fx, float fy, int rw, int rh, int u0, i
     const HState *st = &cx->st;
     int S = cx->g->hs, X, Y, X0 = (int)lrintf(fx * S), Y0 = (int)lrintf(fy * S);
     int cx1 = st->clip_x1 * S, cx2 = st->clip_x2 * S + S - 1, cy1 = imax(st->clip_y1 * S, cx->y0), cy2 = imin(st->clip_y2 * S + S - 1, cx->y1 - 1);
-    for (Y = imax(Y0, cy1); Y < imin(Y0 + rh * S, cy2 + 1); Y++)
-        for (X = imax(X0, cx1); X < imin(X0 + rw * S, cx2 + 1); X++) {
+    int xa = imax(X0, cx1), xb = imin(X0 + rw * S, cx2 + 1);
+    if (xa >= xb) return;
+    for (Y = imax(Y0, cy1); Y < imin(Y0 + rh * S, cy2 + 1); Y++) {
+        uint16_t *dst = (st->tw_mask_x || st->tw_mask_y) ? NULL : hv_run(cx->g, xa, Y, xb - xa);
+        if (dst) {
+            /* caminho rapido por linha (mesmo resultado do pixel a pixel abaixo) */
+            const Gpu *g = cx->g;
+            const uint16_t *clut = g->vram[cluty & 511];
+            uint16_t setm = (uint16_t)(st->set_mask ? 0x8000 : 0);
+            int depth = st->tp_depth, tpx = st->tp_x, abr = st->tp_abr, chk = st->check_mask;
+            int ry = (Y - Y0) / S, q = (xa - X0) % S, du = (xa - X0) / S;
+            const uint16_t *trow = g->vram[(st->tp_y + ((v0 + ry) & 0xFF)) & 511];
+            const uint8_t *rrow = ram ? &ram[(ry & 127) * 128] : NULL;
+            for (X = xa; X < xb; X++, dst++) {
+                int texel = 0, pr, pg, pb, stp = 0, doblend = semi;
+                if (ram) {
+                    if (ram == ws_black) { *dst = 0x8000; goto nx; }
+                    texel = clut[(clutx + rrow[du & 127]) & 1023];
+                    if (!texel) goto nx;
+                } else if (tex) {
+                    int u = (u0 + du) & 0xFF;
+                    if (depth == 0) texel = clut[(clutx + ((trow[(tpx + (u >> 2)) & 1023] >> ((u & 3) * 4)) & 0xF)) & 1023];
+                    else if (depth == 1) texel = clut[(clutx + ((trow[(tpx + (u >> 1)) & 1023] >> ((u & 1) * 8)) & 0xFF)) & 1023];
+                    else texel = trow[(tpx + u) & 1023];
+                    if (!texel) goto nx;
+                }
+                if (tex || ram) {
+                    pr = texel & 31; pg = (texel >> 5) & 31; pb = (texel >> 10) & 31;
+                    stp = (texel >> 15) & 1;
+                    if (!raw) {
+                        pr = (pr * r) >> 7; if (pr > 31) pr = 31;
+                        pg = (pg * gr) >> 7; if (pg > 31) pg = 31;
+                        pb = (pb * b) >> 7; if (pb > 31) pb = 31;
+                    }
+                    doblend = semi && stp;
+                } else { pr = r >> 3; pg = gr >> 3; pb = b >> 3; }
+                {
+                    uint16_t back = *dst;
+                    if (chk && (back & 0x8000)) goto nx;
+                    if (doblend) {
+                        int br = back & 31, bg = (back >> 5) & 31, bb = (back >> 10) & 31;
+                        switch (abr) {
+                        case 0: pr = (br + pr) >> 1; pg = (bg + pg) >> 1; pb = (bb + pb) >> 1; break;
+                        case 1: pr += br; pg += bg; pb += bb; if (pr > 31) pr = 31; if (pg > 31) pg = 31; if (pb > 31) pb = 31; break;
+                        case 2: pr = br - pr; pg = bg - pg; pb = bb - pb; if (pr < 0) pr = 0; if (pg < 0) pg = 0; if (pb < 0) pb = 0; break;
+                        default: pr = br + (pr >> 2); pg = bg + (pg >> 2); pb = bb + (pb >> 2); if (pr > 31) pr = 31; if (pg > 31) pg = 31; if (pb > 31) pb = 31; break;
+                        }
+                    }
+                    *dst = (uint16_t)(pr | (pg << 5) | (pb << 10) | (stp ? 0x8000 : 0) | setm);
+                }
+            nx:
+                if (++q == S) { q = 0; du++; }
+            }
+            continue;
+        }
+        for (X = xa; X < xb; X++) {
             int texel = 0;
             if (ram) {   /* ladrilho da memoria (margem do widescreen) */
                 int idx;
@@ -562,6 +689,7 @@ static void h_rect(const HCtx *cx, float fx, float fy, int rw, int rh, int u0, i
             }
             h_put(cx, X, Y, r, gr, b, tex, texel, semi, raw);
         }
+    }
 }
 
 /* ---------- fila e threads ---------- */
@@ -728,11 +856,18 @@ extern int gpu_interp_enabled;
 void gpu_hflush(Gpu *g)
 {
     int i, S = g->hs;
+    int64_t work = 0;
     if (!hq_n) return;
     if (!interp_replaying) interp_record(hq, hq_n);
     /* faixa de linhas usada pelo lote (recortes dos comandos) */
     h_by0 = 1 << 30; h_by1 = 0;
     for (i = 0; i < hq_n; i++) {
+        const HCmd *c = &hq[i];
+        if (c->type == HC_TRI) {
+            int w = imax(c->v[0].x, imax(c->v[1].x, c->v[2].x)) - imin(c->v[0].x, imin(c->v[1].x, c->v[2].x));
+            int hh = imax(c->v[0].y, imax(c->v[1].y, c->v[2].y)) - imin(c->v[0].y, imin(c->v[1].y, c->v[2].y));
+            work += (int64_t)w * hh / 2;
+        } else if (c->type != HC_LINE) work += (int64_t)c->w * c->h;
         if (hq[i].type == HC_FILL) {
             h_by0 = imin(h_by0, hq[i].y * S);
             h_by1 = imax(h_by1, (hq[i].y + hq[i].h) * S);
@@ -744,7 +879,8 @@ void gpu_hflush(Gpu *g)
     h_g = g;
     h_nbands = h_nthreads;
     /* lote pequeno: acordar as threads custa mais que desenhar (no Windows, bem mais) */
-    if (h_nthreads <= 1 || h_by1 - h_by0 < 64 || hq_n < 48) {
+    /* poucos comandos mas muita area (fade de tela cheia, titulo): vale dividir */
+    if (h_nthreads <= 1 || h_by1 - h_by0 < 64 || (hq_n < 48 && work < 12000)) {
         h_nbands = 1;
         h_run_band(g, 0);
     } else {
@@ -768,7 +904,7 @@ static uint16_t *hv_run(const Gpu *g, int X, int Y, int n)
     int S = g->hs, W = GPU_VRAM_W * S, H = GPU_VRAM_H * S;
     if (n <= 0 || Y < 0 || Y >= H) return NULL;
     if (g->wsb && Y >= 0 && Y < WS_H * S) {
-        int M = g->ws_m, x0 = (WS_X0 - M) * S, x1 = (WS_X0 + WS_W + M) * S;
+        int M = h_vram_copy ? 0 : g->ws_m, x0 = (WS_X0 - M) * S, x1 = (WS_X0 + WS_W + M) * S;
         if (X >= x0 && X + n <= x1) return hvp(g, X, Y);
         if (X < x1 && X + n > x0) return NULL;          /* atravessa a borda do buffer largo */
     }
@@ -780,6 +916,7 @@ static void h_from_native(Gpu *g, int x, int y, int w, int h)
 {
     int S = g->hs, i, j, a, b;
     gpu_hflush(g);
+    h_vram_copy = 1;
     for (j = 0; j < h; j++) {
         uint16_t *r0 = hv_run(g, x * S, (y + j) * S, w * S);
         if (r0 && x + w <= GPU_VRAM_W && y + j < GPU_VRAM_H) {
@@ -799,6 +936,7 @@ static void h_from_native(Gpu *g, int x, int y, int w, int h)
                 for (a = 0; a < S; a++) HV(g, (x + i) * S + a, (y + j) * S + b) = c;
         }
     }
+    h_vram_copy = 0;
 }
 
 void gpu_set_scale(Gpu *g, int s)

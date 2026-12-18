@@ -63,7 +63,7 @@ static void on_vsync(void)
             clock_gettime(CLOCK_MONOTONIC, &now);
             if (last.tv_sec) {
                 double ms = (now.tv_sec - last.tv_sec) * 1e3 + (now.tv_nsec - last.tv_nsec) / 1e6;
-                if (ms > 25) fprintf(stderr, "[lento] vblank %u: %.1f ms\n", (unsigned)frames, ms);
+                if (ms > (getenv("DW_FRAMELOG")[0]=='x' ? 0 : 25)) fprintf(stderr, "[lento] vblank %u: %.1f ms\n", (unsigned)frames, ms);
             }
             last = now;
         }
