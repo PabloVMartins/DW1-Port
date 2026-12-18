@@ -131,6 +131,8 @@ void gpu_fill_rect(Gpu *g, int x, int y, int w, int h, uint8_t r, uint8_t gr, ui
             }
         }
         gpu_interp_note_fill(g, x, y, w, h, c);
+        /* a limpeza e o primeiro comando do quadro (fica na tabela de ordenacao, depois do
+           renderMap): os ladrilhos das margens entram logo depois dela */
         if (g->wsb && ws_ntiles && x <= WS_X0 && x + w >= WS_X0 + WS_W && y >= 0 && y + h <= WS_H) ws_emit_tiles(g);
     }
 }
@@ -819,6 +821,7 @@ void gpu_set_scale(Gpu *g, int s)
 }
 
 
+void gpu_ws_frame_start(Gpu *g) { (void)g; }
 static void ws_emit_tiles(Gpu *g)
 {
     int i;
@@ -1262,12 +1265,19 @@ int gpu_interp_render(Gpu *g, float t)
                 }
                 if (ok) world = 1;
             }
-            /* ladrilho de cenario que acabou de entrar na tela tambem e cenario */
-            if (!world && c.tex && big2d(&c) && (c.type == HC_RECT || !(c.v[0].id || c.v[1].id || c.v[2].id))) {
-                float px, py;
-                int anym = 0;
-                for (k = 0; k < nv; k++) if (im_get(knew[i][k], &px, &py)) anym = 1;
-                if (!anym) world = 1;
+            /* cenario 2D sem par no quadro anterior (ladrilho que entrou na tela ou que
+               passou da margem para a area original e virou outro comando): acompanha a
+               camera, senao fica um passo de camera adiantado (fresta, emenda torta) */
+            if (!ok && c.tex && (c.type == HC_RECT || (c.type == HC_TRI && !(c.v[0].id || c.v[1].id || c.v[2].id)))
+                && (big2d(&c) || c.ram || (c.st.tp_y == 0 && c.st.tp_x >= 384 && c.cluty >= 468 && c.cluty <= 500))
+                && (cam_dx != 0 || cam_dy != 0)) {
+                float ddx = cam_dx * (1.0f - t), ddy = cam_dy * (1.0f - t);
+                if (c.type == HC_RECT) { c.rfx += ddx; c.rfy += ddy; }
+                else for (k = 0; k < nv; k++) {
+                    c.v[k].fx = (float)c.v[k].x + ddx; c.v[k].fy = (float)c.v[k].y + ddy;
+                    c.v[k].x = (int)floorf(c.v[k].fx); c.v[k].y = (int)floorf(c.v[k].fy); c.v[k].hp = 2;
+                }
+                world = 1;
             }
             if (ok) {
                 for (k = 0; k < nv; k++) {

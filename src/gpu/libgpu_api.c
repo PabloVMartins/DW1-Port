@@ -329,6 +329,7 @@ void DrawOTag(u_long *p)
 {
     unsigned guard = 0;
     FILE *dump = dw_ot_dump;
+    { extern void gpu_ws_frame_start(Gpu *g); gpu_ws_frame_start(&dw_gpu); }
     dw_ot_dump = NULL;
     for (;;) {
         P_TAG *t = (P_TAG *)p;

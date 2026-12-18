@@ -1,3 +1,4 @@
+#include <time.h>
 /* Ponto de entrada do port: prepara disco, memoria, janela e chama o main() do jogo
    (compilado como dw_game_main).
    uso: digimon_world "caminho\disco.bin" [--frames N] [--png quadro.ppm] [--debug]
@@ -54,6 +55,19 @@ static void on_vsync(void)
     /* 60 fps suave: nos vblanks do meio de VSync(n) mostra um quadro interpolado */
     extern int dw_vsync_phase, dw_vsync_n;
     int interp = 0;
+    {   /* depuracao: DW_FRAMELOG mostra intervalos longos entre vblanks */
+        static int on = -1; static struct timespec last;
+        struct timespec now;
+        if (on < 0) on = getenv("DW_FRAMELOG") != NULL;
+        if (on) {
+            clock_gettime(CLOCK_MONOTONIC, &now);
+            if (last.tv_sec) {
+                double ms = (now.tv_sec - last.tv_sec) * 1e3 + (now.tv_nsec - last.tv_nsec) / 1e6;
+                if (ms > 25) fprintf(stderr, "[lento] vblank %u: %.1f ms\n", (unsigned)frames, ms);
+            }
+            last = now;
+        }
+    }
     if (gpu_interp_enabled && dw_vsync_n >= 2)
         interp = gpu_interp_render(&dw_gpu, (float)dw_vsync_phase / (float)dw_vsync_n);
     on_vsync_body();
