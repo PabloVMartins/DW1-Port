@@ -1,5 +1,5 @@
 #ifndef DW_VERSION_H
 #define DW_VERSION_H
-#define DW_VERSAO "0.7.4"
-#define DW_VERSAO_W L"0.7.4"
+#define DW_VERSAO "0.7.5"
+#define DW_VERSAO_W L"0.7.5"
 #endif

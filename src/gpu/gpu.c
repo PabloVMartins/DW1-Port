@@ -999,6 +999,20 @@ static int big2d(const HCmd *c)
     return 0;
 }
 
+/* ladrilho do fundo do mapa: 128x128, pagina de textura da area de mapa (x >= 768, ver
+   setupMap) e paleta da linha 480 (a interface, como o relogio, nunca usa essas) */
+static int map_tile(const HCmd *c)
+{
+    if (!c->tex || c->st.tp_x < 768 || c->cluty != 480) return 0;
+    if (c->type == HC_RECT) return c->w >= 120 && c->h >= 120;
+    if (c->type == HC_TRI) {
+        int w = imax(c->v[0].x, imax(c->v[1].x, c->v[2].x)) - imin(c->v[0].x, imin(c->v[1].x, c->v[2].x));
+        int h = imax(c->v[0].y, imax(c->v[1].y, c->v[2].y)) - imin(c->v[0].y, imin(c->v[1].y, c->v[2].y));
+        return w >= 120 && h >= 120;
+    }
+    return 0;
+}
+
 static int list_origin(const HList *L, int *ox, int *oy)
 {
     int i, j, best = 0, nc = 0;
@@ -1269,7 +1283,7 @@ int gpu_interp_render(Gpu *g, float t)
                passou da margem para a area original e virou outro comando): acompanha a
                camera, senao fica um passo de camera adiantado (fresta, emenda torta) */
             if (!ok && c.tex && (c.type == HC_RECT || (c.type == HC_TRI && !(c.v[0].id || c.v[1].id || c.v[2].id)))
-                && (big2d(&c) || c.ram || (c.st.tp_y == 0 && c.st.tp_x >= 384 && c.cluty >= 468 && c.cluty <= 500))
+                && (map_tile(&c) || c.ram || (c.st.tp_y == 0 && c.st.tp_x >= 384 && c.cluty >= 468 && c.cluty <= 500))
                 && (cam_dx != 0 || cam_dy != 0)) {
                 float ddx = cam_dx * (1.0f - t), ddy = cam_dy * (1.0f - t);
                 if (c.type == HC_RECT) { c.rfx += ddx; c.rfy += ddy; }
