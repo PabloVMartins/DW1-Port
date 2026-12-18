@@ -1,7 +1,7 @@
 # port: Digimon em figura 2D no cenario viram o modelo 3D (aba Mods)
 --- a/src/main/overworld.c
 +++ b/src/main/overworld.c
-@@ -464,6 +464,205 @@
+@@ -464,6 +464,212 @@
  	}
  }
  
@@ -20,16 +20,19 @@
 +	int16_t height;   /* 0x7fff = usa o ponto 3D guardado na figura; senao altura do chao */
 +	int8_t footX;     /* ponto do pe dentro da figura, em pixels (a partir do canto) */
 +	int8_t footY;
++	int16_t scale;    /* 4096 = tamanho normal do modelo */
 +} DwSpriteNpc;
 +#define DW_ANCORA 0x7fff
 +static const DwSpriteNpc DW_SPRITE_NPCS[] = {
-+	{ 218, 218, 7, 15, 0x200, DW_ANCORA, 0, 0 },        /* casa do Jijimon: Punimon no sofa */
-+	{ 168, 179, 68, 44, 0x200, 0, 16, 34 },             /* File City de baixo: Tanemon no canteiro */
-+	{ 204, 204, 68, 44, 0x200, 0, 16, 34 },
++	/* mapas         figura tipo  giro   altura pe-x pe-y escala */
++	{ 218, 218, 7, 15, 0x380, -120, 22, 52, 4600 },  /* casa do Jijimon: Punimon no sofa */
++	{ 168, 179, 68, 44, 0x200, 40, 16, 32, 5000 },    /* File City de baixo: Tanemon no canteiro */
++	{ 204, 204, 68, 44, 0x200, 40, 16, 32, 5000 },
 +};
 +#define DW_SPRITE_NPC_COUNT ((int32_t)(sizeof(DW_SPRITE_NPCS) / sizeof(DW_SPRITE_NPCS[0])))
 +static int8_t DW_SPRITE_NPC_ENTITY[188]; /* figura -> entidade (0 = nenhuma) */
-+static int8_t DW_SPRITE_NPC_PENDING[188]; /* indice+1 da entrada cuja posicao falta calcular */
++static int8_t DW_SPRITE_NPC_PENDING[188]; /* vaga+1 (10/11) cuja posicao falta calcular */
++static DwSpriteNpc DW_SPRITE_NPC_CFG[2];  /* entrada em uso em cada vaga extra */
 +extern int dw_mod_sprite_npcs;
 +extern ModelComponent *getEntityModelComponent(int32_t instance, int32_t type);
 +extern void initializeDigimonObject(int32_t type, int32_t instanceId, TickFunction tick);
@@ -74,7 +77,8 @@
 +		return;
 +	}
 +	for (k = 0; k < DW_SPRITE_NPC_COUNT; k++) {
-+		d = &DW_SPRITE_NPCS[k];
++		DW_SPRITE_NPC_CFG[0 + (ENTITY_TABLE[10] != NULL)] = DW_SPRITE_NPCS[k];
++		d = &DW_SPRITE_NPC_CFG[0 + (ENTITY_TABLE[10] != NULL)];
 +		if (mapId < d->mapFirst || mapId > d->mapLast) {
 +			continue;
 +		}
@@ -101,9 +105,12 @@
 +			setEntityPosition(id, obj->someX, obj->someY, obj->someZ);
 +		} else {
 +			setEntityPosition(id, 0, d->height, 0);
-+			DW_SPRITE_NPC_PENDING[d->instance] = (int8_t)(k + 1);
++			DW_SPRITE_NPC_PENDING[d->instance] = (int8_t)(s + 1);
 +		}
 +		setEntityRotation(id, 0, d->rotY, 0);
++		ENTITY_TABLE[id]->posData->scale.vx = d->scale;
++		ENTITY_TABLE[id]->posData->scale.vy = d->scale;
++		ENTITY_TABLE[id]->posData->scale.vz = d->scale;
 +		setupEntityMatrix(id);
 +		startAnimation(ENTITY_TABLE[id], 0);
 +		ENTITY_TABLE[id]->isOnScreen = 1;
@@ -191,7 +198,7 @@
 +		if (DW_SPRITE_NPC_PENDING[i] != 0) {
 +			VECTOR v;
 +			int32_t slot = DW_SPRITE_NPC_ENTITY[i];
-+			if (!dwSpriteNpcSolve(&instances[i], &DW_SPRITE_NPCS[DW_SPRITE_NPC_PENDING[i] - 1], &v)) {
++			if (!dwSpriteNpcSolve(&instances[i], &DW_SPRITE_NPC_CFG[DW_SPRITE_NPC_PENDING[i] - 1], &v)) {
 +				continue;
 +			}
 +			DW_SPRITE_NPC_PENDING[i] = 0;
@@ -207,7 +214,7 @@
  void tickMapOverlays(LocalMapObjectInstance *instances, int16_t screenX,
                       int16_t screenY)
  {
-@@ -480,6 +679,8 @@
+@@ -480,6 +686,8 @@
  		tickMist();
  	}
  
@@ -216,7 +223,7 @@
  	for (i = 0; i < 188; i++) {
  		draw = &MOD_OVERLAY_DRAW[i];
  		draw->kind = 0;
-@@ -539,7 +740,7 @@
+@@ -539,7 +747,7 @@
  	org = ACTIVE_ORDERING_TABLE->org;
  	for (i = 0; i < 188; i++, instances++) {
  		draw = &MOD_OVERLAY_DRAW[i];
@@ -225,7 +232,7 @@
  			continue;
  		}
  		obj = &LOCAL_MAP_OBJECTS[instances->animSprites[draw->frame]];
-@@ -1233,6 +1434,7 @@
+@@ -1233,6 +1441,7 @@
  	Entity *entity;
  	int32_t i;
  	int32_t j;
@@ -233,7 +240,7 @@
  
  	for (j = 0; j < 8; j++) {
  		unloaded[j] = -1;
-@@ -1961,3 +2163,4 @@
+@@ -1961,3 +2170,4 @@
  }
  
  void renderPlayerMenu(void);
@@ -322,7 +329,17 @@
  	if (ENTITY_TABLE[instanceId]->flatSprite != -1) {
  		renderFlatDigimon(ENTITY_TABLE[instanceId]);
  	}
-@@ -3332,11 +3376,11 @@
+@@ -2935,6 +2979,9 @@
+ 		renderDropShadow(ENTITY_TABLE[instanceId]);
+ 		return;
+ 	}
++	if (instanceId >= 10) {
++		return; /* port: modelo no lugar de figura 2D (sofa, canteiro): a figura nao tinha sombra */
++	}
+ 	renderDropShadow(ENTITY_TABLE[instanceId]);
+ }
+ 
+@@ -3332,11 +3379,11 @@
  	t.modelId = -1;
  	t.digiType = -1;
  
@@ -336,7 +353,7 @@
  		NPC_MODEL_TAKEN[i] = 0;
  	}
  
-@@ -3367,14 +3411,14 @@
+@@ -3367,14 +3414,14 @@
  	}
  	if (modelType == 0) {
  		slot = -1;
@@ -353,7 +370,7 @@
  			if (slot == -1) {
  				return 0;
  			}
-@@ -3386,18 +3430,14 @@
+@@ -3386,18 +3433,14 @@
  			return m;
  		}
  		k = 0;
@@ -375,7 +392,7 @@
  		name = PTR_DIGIMON_FILE_NAMES[digiType];
  		loadDigimonTexture(digiType, name, m);
  		concatStrings(path, MAIN_D_8011D484, name);
-@@ -3455,12 +3495,12 @@
+@@ -3455,12 +3498,12 @@
  	ModelComponent *m;
  
  	if (modelType == 0) {
@@ -390,7 +407,7 @@
  			--m->useCount;
  			if (m->useCount == 0) {
  				m->digiType = -1;
-@@ -3505,12 +3545,12 @@
+@@ -3505,12 +3548,12 @@
  		if ((instance < 0) || (instance >= NUM_DIGIMON)) {
  			return NULL;
  		}
@@ -405,7 +422,7 @@
  			return NULL;
  		}
  		if (p->useCount == 0) {
-@@ -3533,7 +3573,7 @@
+@@ -3533,7 +3576,7 @@
  {
  	int32_t i;
  
@@ -414,7 +431,7 @@
  		if (ENTITY_TABLE[i] == entity) {
  			break;
  		}
-@@ -3543,7 +3583,7 @@
+@@ -3543,7 +3586,7 @@
  		return 2;
  	case 1:
  		return 3;
@@ -423,7 +440,7 @@
  		return -1;
  	default:
  		return 0;
-@@ -3588,14 +3628,14 @@
+@@ -3588,14 +3631,14 @@
  	}
  	if (entityType == 0) {
  		slot = -1;
@@ -440,7 +457,7 @@
  			if (slot == -1) {
  				return 0;
  			}
-@@ -3650,27 +3690,23 @@
+@@ -3650,27 +3693,23 @@
  		return 0;
  	}
  	if (entityType == 0) {
