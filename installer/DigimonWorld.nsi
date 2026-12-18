@@ -104,6 +104,7 @@ Section "Jogo (obrigatório)" SecJogo
   SetOutPath "$INSTDIR"
   File "${ORIGEM}\DigimonWorld.exe"
   File "${ORIGEM}\LEIA-ME.txt"
+  File "${ORIGEM}\README.txt"
   File "${ORIGEM}\LICENCA-dw1horizon.txt"
   DetailPrint "Copiando os dados do jogo da sua imagem (pode levar alguns instantes)..."
   nsExec::ExecToLog '"$INSTDIR\DigimonWorld.exe" --instalar "$Imagem" "$INSTDIR\DigimonWorld.dat"'
@@ -129,6 +130,7 @@ Section "Atalhos no Menu Iniciar" SecMenu
   CreateShortcut "$SMPROGRAMS\Digimon World\Jogar gravando para depuração.lnk" "$INSTDIR\DigimonWorld.exe" "--depuracao" "$INSTDIR\DigimonWorld.exe" 0
   CreateShortcut "$SMPROGRAMS\Digimon World\Pasta do jogo (saves e gravações).lnk" "$INSTDIR"
   CreateShortcut "$SMPROGRAMS\Digimon World\LEIA-ME.lnk" "$INSTDIR\LEIA-ME.txt"
+  CreateShortcut "$SMPROGRAMS\Digimon World\README (English).lnk" "$INSTDIR\README.txt"
   CreateShortcut "$SMPROGRAMS\Digimon World\Desinstalar.lnk" "$INSTDIR\Desinstalar.exe"
 SectionEnd
 
@@ -141,6 +143,7 @@ Section "Uninstall"
   Delete "$INSTDIR\DigimonWorld.dat"
   Delete "$INSTDIR\DigimonWorld.dat.tmp"
   Delete "$INSTDIR\LEIA-ME.txt"
+  Delete "$INSTDIR\README.txt"
   Delete "$INSTDIR\LICENCA-dw1horizon.txt"
   Delete "$INSTDIR\DigimonWorld.ini"
   ; as capturas de tela (pasta Capturas) ficam

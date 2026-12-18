@@ -1,97 +1,124 @@
-# DW1-Port: Digimon World (PS1) nativo para Windows
+# DW1-Port: Digimon World (PS1) native for Windows
 
-Port nativo do **Digimon World** de PlayStation (versão americana, `SLUS-01032`) para Windows,
-construído sobre a decompilação [jype0/dw_decomp](https://github.com/jype0/dw_decomp) e com
-patches do [dw1horizon](https://github.com/felixcarmona/dw1horizon) (60 fps e correções de bugs).
+**English** | [Português](README.pt-BR.md)
 
-O código C do jogo (decompilado) é compilado como programa de PC. O que no PlayStation era
-hardware ou biblioteca da Sony foi reimplementado aqui.
+A native Windows port of **Digimon World** for PlayStation (US version, `SLUS-01032`), built on
+the [jype0/dw_decomp](https://github.com/jype0/dw_decomp) decompilation, with patches from
+[dw1horizon](https://github.com/felixcarmona/dw1horizon) (60 fps and bug fixes).
 
-**Este repositório não contém nada do jogo.** Para jogar é preciso a imagem do seu próprio disco.
+The game's (decompiled) C code is compiled as a PC program. Everything that was PlayStation
+hardware or a Sony library has been reimplemented here.
 
-## Estado
+**This repository contains nothing from the game.** You need an image of your own disc to play.
 
-Experimental, mas jogável do começo ao fim do que já foi testado:
+## Status
 
-- gráficos: GPU do PS1 em software (VRAM 1024×512, polígonos, sprites, semitransparência, 24 bits);
-- geometria: GTE em software, libgte e libgs reimplementadas e verificadas contra o código original;
-- som: a libsnd/libspu **originais** (código MIPS do executável do jogo) rodam num interpretador,
-  sobre um SPU emulado (24 vozes ADPCM, ADSR, reverb);
-- vídeos STR (MDEC + áudio XA), memory card em arquivo `.mcd` (formato dos emuladores),
-  teclado e controle (SDL3);
-- instalador que copia os dados da imagem do usuário.
+Experimental, but playable through everything tested so far:
 
-Comportamentos do PS1 dos quais o jogo depende e que o port emula: leituras e escritas em
-ponteiros nulos (no PS1 o endereço 0 é RAM), divisão por zero (resultado do MIPS em vez de
-exceção) e endereços fixos de RAM (janela de 2 MB em `0x80000000`).
+- graphics: PS1 GPU drawn on the graphics card (OpenGL 3.3) or in software (VRAM 1024×512,
+  polygons, sprites, semi-transparency, 24-bit), with internal resolution up to 4×,
+  16:9 widescreen and smooth 60 fps;
+- geometry: GTE in software; libgte and libgs reimplemented and checked against the original code;
+- sound: the **original** libsnd/libspu (MIPS code from the game's executable) run in an
+  interpreter, on top of an emulated SPU (24 ADPCM voices, ADSR, reverb);
+- STR movies (MDEC + XA audio), memory card in a `.mcd` file (emulator format),
+  keyboard and controller (SDL3);
+- a launcher menu (image, sound, controls, saves, mods) and an installer that copies the data
+  from the user's disc image.
 
-## Jogar
+PS1 behaviours the game relies on and that the port emulates: reads and writes through null
+pointers (on the PS1 address 0 is RAM), division by zero (MIPS result instead of an exception)
+and fixed RAM addresses (2 MB window at `0x80000000`).
 
-Use o instalador (`Instalar Digimon World.exe`) e indique a imagem do disco (`.bin`/`.cue`/`.img`/`.iso`).
-Ou rode direto com a imagem:
+### Mods (optional, in the launcher's Mods tab)
+
+- **3D Digimon in the scenery:** Digimon the game draws as flat pictures (Punimon on the sofa in
+  Jijimon's house, Tanemon in the planter, Coelamon at the item stand in File City) are shown
+  with the game's own 3D models.
+- **Run with R1** in the field and **battle speed x1/x2 with R2**.
+- **Bonus Try super help** (from Vicen04).
+
+## Playing
+
+Use the installer (`Instalar Digimon World.exe`) and point it to your disc image
+(`.bin`/`.cue`/`.img`/`.iso`). Or run it directly with the image:
 
 ```
-DigimonWorld.exe "caminho\Digimon World.bin" [--sem-som] [--sem-videos] [--cartao arquivo.mcd]
+DigimonWorld.exe "path\Digimon World.bin" [--sem-som] [--sem-videos] [--cartao file.mcd]
 ```
 
-Depuração: `--gravar controles.txt` grava os controles quadro a quadro e `--reproduzir` repete
-a partida exatamente (o jogo é determinístico); `--debug` gera log detalhado.
+Debugging: the launcher's Saves tab has **"Jogar gravando para depuração"** (play while
+recording), which saves the controls, the log and the starting memory card in the `Depuracao`
+folder. `--gravar controles.txt` records the controls frame by frame and `--reproduzir`
+replays the session exactly (the game is deterministic); `--debug` writes a detailed log.
 
-## Compilar
+## Building
 
-O código é compilado com GCC/MinGW (testado a partir do Linux, gerando o `.exe` de 32 bits).
+The code is built with GCC/MinGW (tested from Linux, producing the 32-bit `.exe`).
 
-Requisitos:
-- `i686-w64-mingw32-gcc` (Windows) ou `gcc -m32` (Linux, para testes sem janela), `python3`;
-- a base do jogo: o decomp no commit fixado pelo dw1horizon, com os patches dele que o port usa
-  (`tools/preparar_base.sh <pasta>` clona os dois e aplica tudo; o submódulo dos headers vem junto);
-- SDL3 estático para i686-mingw (janela, áudio e controle), compilado sem a API de processos
-  e o gancho global de teclado, que o jogo não usa e que antivírus de detecção
-  heurística associam a programas maliciosos:
+Requirements:
+- `i686-w64-mingw32-gcc` (Windows) or `gcc -m32` (Linux, for windowless tests), `python3`;
+- the game base: the decomp at the commit pinned by dw1horizon, with the dw1horizon patches the
+  port uses (`tools/preparar_base.sh <folder>` clones both and applies everything, including the
+  headers submodule);
+- static SDL3 for i686-mingw (window, audio and controller), built without the process API and
+  the global keyboard hook, which the game does not use and which heuristic antivirus detection
+  associates with malware:
   ```
-  tools/sdl_enxuta.sh <fonte_da_SDL3> $PWD/sdl-i686
+  tools/sdl_enxuta.sh <SDL3_source> $PWD/sdl-i686
   ```
-- NSIS (`makensis`) para o instalador.
+- NSIS (`makensis`) for the installer.
 
 ```
-# jogo (Windows)
+# game (Windows)
 tools/build_game.sh <base> auto DigimonWorld.exe win <sdl-i686>
-# jogo (Linux, sem janela: roda N quadros e salva a tela; usado nos testes)
+# game (Linux, no window: runs N frames and saves the screen; used by the tests)
 tools/build_game.sh <base> auto game32 linux
-./game32 imagem.bin --frames 3600 --png tela.ppm
-# instalador (usa o ícone do port, installer/DigimonWorld.ico, se nenhum for dado)
-tools/build_installer.sh <base> <sdl-i686> "Instalar Digimon World.exe" [icone.ico]
+./game32 image.bin --frames 3600 --png screen.ppm
+# installer (uses the port icon, installer/DigimonWorld.ico, if none is given)
+tools/build_installer.sh <base> <sdl-i686> "Instalar Digimon World.exe" [icon.ico]
 ```
 
-`auto` monta os headers da Sony a partir do submódulo do decomp; `src/gte/gte_macros.h` é gerado
-do `inline_n.h` do decomp. Correções de bugs do jogo original que só aparecem fora do PS1 ficam em
-`patches/` e são aplicadas numa cópia das fontes durante a compilação (o decomp não é alterado).
+`auto` assembles the Sony headers from the decomp submodule; `src/gte/gte_macros.h` is generated
+from the decomp's `inline_n.h`. Port changes to the game code (widescreen, HUD, mods, fixes for
+bugs that only show up outside the PS1) live in `patches/` and are applied to a copy of the
+sources during the build (the decomp itself is not modified). Changes to the base itself
+(music across screens, battle speed, run button, Bonus Try, entity slots) live in `base/` and are
+applied by `tools/preparar_base.sh`.
 
-## Organização
+## Layout
 
-| Pasta | Conteúdo |
+| Folder | Contents |
 |---|---|
-| `src/gpu` | GPU em software e libgpu |
+| `src/gpu` | software and OpenGL GPU, libgpu |
 | `src/gte`, `src/gs` | GTE, libgte, libgs |
-| `src/spu` | SPU (chip de som) |
-| `src/psx` | memória do PS1, carregador de executável, interpretador MIPS |
-| `src/disc` | leitura de `.bin`/`.iso` (ISO9660) |
-| `src/platform` | `main`, CD, controle, memory card, som, vídeos, janela (SDL3), instalação |
-| `src/compat` | adaptações dos headers do decomp/Sony |
-| `patches/` | correções no código do jogo aplicadas na compilação |
-| `installer/` | script NSIS e arquivos do instalador |
-| `tools/` | scripts de compilação, extrator de disco, verificador contra o código original |
-| `tests/` | testes da GPU, GTE, libgpu e do interpretador |
+| `src/spu` | SPU (sound chip) |
+| `src/psx` | PS1 memory, executable loader, MIPS interpreter |
+| `src/disc` | `.bin`/`.iso` reading (ISO9660) |
+| `src/platform` | `main`, CD, controller, memory card, sound, movies, window (SDL3), install |
+| `src/ui` | launcher menu |
+| `src/compat` | adaptations of the decomp/Sony headers |
+| `base/` | patches on top of the decomp base (applied by `tools/preparar_base.sh`) |
+| `patches/` | port changes to the game code, applied during the build |
+| `installer/` | NSIS script and installer files |
+| `tools/` | build scripts, disc extractor, checker against the original code |
+| `tests/` | GPU, GTE, libgpu and interpreter tests |
+| `docs/` | development notes |
 
-## Licença e direitos
+## Language
 
-O mod "Bonus Try com super ajuda" (aba Mods do menu) vem do **Vicen04/Dw1DataAndPatches**.
-O ícone é um recorte de uma arte gerada pelo autor do projeto (installer/arte/).
+Documentation and code are written in English; the Portuguese README is kept alongside it.
+Some older code comments and the in-game launcher are still in Portuguese.
 
-O 60 fps (lógica a 20 Hz com quadros interpolados), as correções do gcc e várias correções de bugs
-do jogo original vêm do **dw1horizon** de Felix Carmona (licença MIT, © 2026 felixcarmona),
-aplicados como patches sobre o decomp por `tools/preparar_base.sh`. Os patches `0006`–`0008` em
-`patches/` adaptam esse código ao port.
+## License and credits
 
-Digimon World é © Bandai. Os headers e bibliotecas da Sony não fazem parte deste repositório.
-Use apenas com uma cópia do jogo que você possua.
+The "Bonus Try super help" mod (launcher Mods tab) comes from **Vicen04/Dw1DataAndPatches**.
+The icon is a crop of artwork made by the project author (installer/arte/).
+
+The 60 fps mode (20 Hz logic with interpolated frames), the gcc fixes and several bug fixes for
+the original game come from **dw1horizon** by Felix Carmona (MIT license, © 2026 felixcarmona),
+applied as patches on top of the decomp by `tools/preparar_base.sh`. Patches `0006`–`0008` in
+`patches/` adapt that code to the port.
+
+Digimon World is © Bandai. Sony headers and libraries are not part of this repository.
+Use only with a copy of the game that you own.

@@ -1,4 +1,5 @@
 Digimon World - port nativo para Windows (experimental)
+(English version: README.txt)
 
 JOGAR
   Menu Iniciar > Digimon World, ou o atalho na area de trabalho.
@@ -56,4 +57,5 @@ QUANDO ALGO DER ERRADO
 OPCOES (linha de comando)
   DigimonWorld.exe [imagem.bin] [opcoes]   (sem imagem: usa DigimonWorld.dat)
     --sem-som   --sem-videos   --cartao arquivo   --gravar arquivo   --reproduzir arquivo
-    --debug (log detalhado: use com > log.txt 2>&1)
+    --depuracao (joga gravando, arquivos na pasta Depuracao)
+    --debug (log detalhado)

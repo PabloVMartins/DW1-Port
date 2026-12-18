@@ -1,5 +1,7 @@
 # Resultado do teste de compilação do decomp (jype0/dw_decomp, versão USA)
 
+[English](DECOMP_NOTES_phase1.md)
+
 Compilador: MinGW i686 (Windows 32 bits), -O0. Lista de fontes = a do próprio decomp
 (`mk/version/us.mk`), 120 arquivos.
 
