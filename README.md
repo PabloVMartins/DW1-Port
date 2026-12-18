@@ -45,11 +45,11 @@ Requisitos:
 - `i686-w64-mingw32-gcc` (Windows) ou `gcc -m32` (Linux, para testes sem janela), `python3`;
 - a base do jogo: o decomp no commit fixado pelo dw1horizon, com os patches dele que o port usa
   (`tools/preparar_base.sh <pasta>` clona os dois e aplica tudo; o submódulo dos headers vem junto);
-- SDL3 estático para i686-mingw (janela, áudio e controle), por exemplo:
+- SDL3 estático para i686-mingw (janela, áudio e controle), compilado sem a API de processos,
+  o abrir links e o gancho global de teclado, que o jogo não usa e que antivírus de detecção
+  heurística associam a programas maliciosos:
   ```
-  cmake -S SDL -B b -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_C_COMPILER=i686-w64-mingw32-gcc \
-        -DSDL_SHARED=OFF -DSDL_STATIC=ON -DCMAKE_INSTALL_PREFIX=$PWD/sdl-i686
-  cmake --build b --target install
+  tools/sdl_enxuta.sh <fonte_da_SDL3> $PWD/sdl-i686
   ```
 - NSIS (`makensis`) para o instalador.
 
