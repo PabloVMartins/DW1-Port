@@ -582,6 +582,14 @@ static void page_mods(Ui *ui, float y)
     y += 12;
     row(y, "Bonus Try com super ajuda", "Roletas procuram o símbolo certo na volta toda (do Vicen04)");
     dw_cfg.mod_bonus_super = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_bonus_super);
+    y += 70;
+    section(y, "CONTROLES", NULL, 0, ui);
+    y += 12;
+    row(y, "Correr no R1", "Segurar R1 no mapa corre; andar devagar passa para o R2");
+    dw_cfg.mod_run = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_run);
+    y += 50;
+    row(y, "Velocidade da batalha no R2", "R2 na batalha alterna entre x1 e x2");
+    dw_cfg.mod_battle_speed = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_battle_speed);
 }
 
 static void page_about(Ui *ui, float y)

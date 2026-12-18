@@ -1,0 +1,60 @@
+# port: correr no R1 e velocidade da batalha no R2 ligados pela aba Mods
+--- a/src/main/tamer.c
++++ b/src/main/tamer.c
+@@ -478,6 +478,7 @@
+ 	tickAnimation(&TAMER_ENTITY.entity);
+ }
+ 
++extern int dw_mod_run; /* port: aba Mods */
+ void tamerTickWalkingState(void)
+ {
+ 	int16_t rotation;
+@@ -509,7 +510,7 @@
+ 	    ((POLLED_INPUT & 0x4000) != 0) ||
+ 	    ((POLLED_INPUT & 0x8000) != 0) ||
+ 	    ((POLLED_INPUT & 0x2000) != 0)) {
+-		if (((POLLED_INPUT & 2) != 0) || /* MOD (run button): walking moves from R1 to R2, R1 runs (map.c) */
++		if (((POLLED_INPUT & (dw_mod_run ? 2 : 8)) != 0) || /* MOD (run button): walking moves from R1 to R2, R1 runs (map.c); port: so com o mod ligado */
+ 		    ((POLLED_INPUT & CANCEL_BUTTON) != 0)) {
+ 			if (TAMER_ENTITY.entity.anim.animId != 2) {
+ 				startAnimation(&TAMER_ENTITY.entity, 2);
+--- a/src/main/map.c
++++ b/src/main/map.c
+@@ -3818,6 +3818,11 @@
+ int32_t modRunBoost(Entity *entity)
+ {
+ 	int32_t id;
++	extern int dw_mod_run; /* port: aba Mods */
++
++	if (!dw_mod_run) {
++		return 0;
++	}
+ 
+ 	if ((GAME_STATE != 0) || (TAMER_STATE != 0) || (IS_IN_MENU != 0) ||
+ 	    (IS_SCRIPT_PAUSED != 1) || ((POLLED_INPUT & 0x108) != 8) ||
+--- a/src/btl/battle_hud.c
++++ b/src/btl/battle_hud.c
+@@ -1414,8 +1414,12 @@
+ }
+ 
+ /* port: a placa de velocidade (R2) na borda direita da tela larga */
++extern int dw_mod_battle_speed; /* port: aba Mods */
+ void BTL_renderSpeedPlate(void)
+ {
++	if (!dw_mod_battle_speed) {
++		return;
++	}
+ 	dw_hud_begin(1);
+ 	BTL_renderSpeedPlateOriginal();
+ 	dw_hud_end();
+@@ -1430,6 +1434,10 @@
+ /* after the pad is read: R2 switches the speed */
+ void BTL_modSpeedInput(void)
+ {
++	if (!dw_mod_battle_speed) {
++		MOD_BATTLE_FAST = 0;
++		return;
++	}
+ 	if ((POLLED_INPUT & ~POLLED_INPUT_PREVIOUS) & 2) {
+ 		MOD_BATTLE_FAST ^= 1;
+ 		playSound(0, 2);

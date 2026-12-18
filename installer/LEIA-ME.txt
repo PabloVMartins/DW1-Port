@@ -12,6 +12,7 @@ CONTROLES
            Q/W = L1/R1, E/R = L2/R2, Enter = START, Backspace = SELECT.
   No mapa, segure R1 para correr mais rapido (o andar devagar, que era no R1, foi para o R2).
   Na batalha, R2 alterna a velocidade entre x1 e x2 (a placa no canto mostra qual).
+  As duas coisas podem ser desligadas na aba Mods do menu inicial.
   A musica continua tocando entre telas que usam a mesma musica.
   Alt+Enter = tela cheia. F12 = salva uma foto da tela em PNG na pasta Capturas. Feche pelo X da janela.
 

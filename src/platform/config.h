@@ -15,6 +15,8 @@ typedef struct {
     int widescreen; /* 1 = imagem 16:9 (mostra mais cenario dos lados) */
     int processador; /* 1 = desenha no processador em vez da placa de video */
     int mod_bonus_super; /* mod: Bonus Try com super ajuda (Vicen04) */
+    int mod_run;         /* mod: segurar R1 no mapa corre (andar devagar vai para o R2) */
+    int mod_battle_speed; /* mod: R2 na batalha alterna x1/x2 */
 } DwConfig;
 
 extern DwConfig dw_cfg;
