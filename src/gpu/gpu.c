@@ -17,10 +17,10 @@ static int imax(int a, int b) { return a > b ? a : b; }
 
 void gpu_reset(Gpu *g)
 {
-    int hs = g->hs;
-    uint16_t *hv = g->hv;
+    int hs = g->hs, wm = g->ws_m;
+    uint16_t *hv = g->hv, *wsb = g->wsb;
     memset(g, 0, sizeof(*g));
-    g->hs = hs; g->hv = hv;
+    g->hs = hs; g->hv = hv; g->ws_m = wm; g->wsb = wsb;
     g->clip_x2 = GPU_VRAM_W - 1;
     g->clip_y2 = GPU_VRAM_H - 1;
     g->disp_w = 320;
@@ -30,6 +30,11 @@ void gpu_reset(Gpu *g)
 
 /* ---------- VRAM ---------- */
 static void h_from_native(Gpu *g, int x, int y, int w, int h);
+static inline uint16_t *hvp(const Gpu *g, int X, int Y);
+#define HV(g, X, Y) (*hvp((g), (X), (Y)))
+#define WS_X0 0      /* area de tela do jogo na VRAM (dois buffers de 320x240 empilhados) */
+#define WS_W 320
+#define WS_H 480
 void gpu_interp_note_fill(Gpu *g, int x, int y, int w, int h, uint16_t col);
 void gpu_interp_note_write(Gpu *g, int x, int y, int w, int h);
 
@@ -73,25 +78,49 @@ void gpu_move_image(Gpu *g, int sx, int sy, int dx, int dy, int w, int h)
         if (!t2) { h_from_native(g, dx, dy, w, h); return; }
         for (j = 0; j < h * S; j++)
             for (i = 0; i < w * S; i++)
-                t2[j * w * S + i] = g->hv[(size_t)((sy * S + j) % HH) * HW + ((sx * S + i) % HW)];
+                t2[j * w * S + i] = HV(g, sx * S + i, sy * S + j);
         for (j = 0; j < h * S; j++)
             for (i = 0; i < w * S; i++)
-                g->hv[(size_t)((dy * S + j) % HH) * HW + ((dx * S + i) % HW)] = t2[j * w * S + i];
+                HV(g, dx * S + i, dy * S + j) = t2[j * w * S + i];
         free(t2);
         gpu_interp_note_write(g, dx, dy, w, h);
     }
 }
 
+/* ---- widescreen: ladrilhos de mapa das margens (vindos do patch do map.c) ---- */
+typedef struct { const uint8_t *img; int black, x, y; } WsTile;
+static WsTile ws_tiles[64];
+static int ws_ntiles;
+void dw_ws_dbg(int a, int b, int c) { if (getenv("DW_WS_STAT")) fprintf(stderr, "[ws] camera %d lim %d margem %d\n", a, b, c); }
+void dw_ws_dbg2(int a, int b, int c, int d, int e, int f) { if (getenv("DW_WS_STAT")) fprintf(stderr, "[ws] t %d,%d em %d,%d janela %d,%d\n", a, b, c, d, e, f); }
+int dw_ws_margin_px(void) { extern Gpu dw_gpu; return dw_gpu.wsb ? dw_gpu.ws_m : 0; }
+void dw_ws_tile(void *img, int black, int x, int y)
+{
+    if (getenv("DW_WS_STAT")) fprintf(stderr, "[ws] ladrilho %d,%d preto=%d\n", x, y, black);
+    if (ws_ntiles < 64) { ws_tiles[ws_ntiles].img = (const uint8_t *)img; ws_tiles[ws_ntiles].black = black || !img; ws_tiles[ws_ntiles].x = x; ws_tiles[ws_ntiles].y = y; ws_ntiles++; }
+}
+static void ws_emit_tiles(Gpu *g);
+
 void gpu_fill_rect(Gpu *g, int x, int y, int w, int h, uint8_t r, uint8_t gr, uint8_t b)
 {
     uint16_t c = gpu_rgb15(r, gr, b);
     int i, j;
+    if (getenv("DW_FILLDUMP")) fprintf(stderr, "[fill] %d,%d %dx%d cor %04x\n", x, y, w, h, c);
     for (j = 0; j < h; j++)
         for (i = 0; i < w; i++)
             g->vram[(y + j) & (GPU_VRAM_H - 1)][(x + i) & (GPU_VRAM_W - 1)] = c;
     if (g->hv) {
         h_from_native(g, x, y, w, h);
+        if (g->wsb && x <= WS_X0 && x + w >= WS_X0 + WS_W && y >= 0 && y + h <= WS_H) {
+            /* limpeza da tela inteira: limpa tambem as margens do widescreen */
+            int S = g->hs, M = g->ws_m, X, Y;
+            for (Y = y * S; Y < (y + h) * S; Y++) {
+                for (X = (WS_X0 - M) * S; X < WS_X0 * S; X++) HV(g, X, Y) = c;
+                for (X = (WS_X0 + WS_W) * S; X < (WS_X0 + WS_W + M) * S; X++) HV(g, X, Y) = c;
+            }
+        }
         gpu_interp_note_fill(g, x, y, w, h, c);
+        if (g->wsb && ws_ntiles && x <= WS_X0 && x + w >= WS_X0 + WS_W && y >= 0 && y + h <= WS_H) ws_emit_tiles(g);
     }
 }
 
@@ -249,14 +278,20 @@ typedef struct {
 typedef struct { const Gpu *g; HState st; int y0, y1; } HCtx;
 
 /* posicao na VRAM grande, dando a volta nas bordas (3x nao e potencia de 2: usa resto) */
+int gpu_ws_margin;
+float gpu_display_aspect = 4.0f / 3.0f;
 static inline uint16_t *hvp(const Gpu *g, int X, int Y)
 {
     int W = GPU_VRAM_W * g->hs, H = GPU_VRAM_H * g->hs;
+    if (g->wsb) {
+        int S = g->hs, M = g->ws_m;
+        if (Y >= 0 && Y < WS_H * S && X >= (WS_X0 - M) * S && X < (WS_X0 + WS_W + M) * S)
+            return &g->wsb[(size_t)Y * (size_t)((WS_W + 2 * M) * S) + (size_t)(X - (WS_X0 - M) * S)];
+    }
     if (g->hs & (g->hs - 1)) { X %= W; if (X < 0) X += W; Y %= H; if (Y < 0) Y += H; }
     else { X &= W - 1; Y &= H - 1; }
     return &g->hv[(size_t)Y * (size_t)W + (size_t)X];
 }
-#define HV(g, X, Y) (*hvp((g), (X), (Y)))
 
 static int h_fetch(const HCtx *cx, int u, int v, int clutx, int cluty)
 {
@@ -486,8 +521,9 @@ static void h_line(const HCtx *cx, Vtx a, Vtx b, int semi)
     }
 }
 
+static const uint8_t ws_black[1];
 static void h_rect(const HCtx *cx, float fx, float fy, int rw, int rh, int u0, int v0, int tex, int semi, int raw,
-                   int clutx, int cluty, int r, int gr, int b)
+                   int clutx, int cluty, int r, int gr, int b, const uint8_t *ram)
 {
     const HState *st = &cx->st;
     int S = cx->g->hs, X, Y, X0 = (int)lrintf(fx * S), Y0 = (int)lrintf(fy * S);
@@ -495,7 +531,13 @@ static void h_rect(const HCtx *cx, float fx, float fy, int rw, int rh, int u0, i
     for (Y = imax(Y0, cy1); Y < imin(Y0 + rh * S, cy2 + 1); Y++)
         for (X = imax(X0, cx1); X < imin(X0 + rw * S, cx2 + 1); X++) {
             int texel = 0;
-            if (tex) {
+            if (ram) {   /* ladrilho da memoria (margem do widescreen) */
+                int idx;
+                if (ram == ws_black) { HV(cx->g, X, Y) = 0x8000; continue; }
+                idx = ram[(((Y - Y0) / S) & 127) * 128 + (((X - X0) / S) & 127)];
+                texel = cx->g->vram[cluty & 511][(clutx + idx) & 1023];
+                if (texel == 0) continue;
+            } else if (tex) {
                 texel = h_fetch(cx, u0 + (X - X0) / S, v0 + (Y - Y0) / S, clutx, cluty);
                 if (texel == 0) continue;
             }
@@ -511,6 +553,7 @@ typedef struct {
     Vtx v[3];
     int x, y, w, h, u0, v0, r, gr, b;
     float rfx, rfy;        /* origem do retangulo (pode ter fracao na interpolacao) */
+    const uint8_t *ram;    /* ladrilho de mapa lido da memoria (widescreen), 128x128 8 bits */
     int ox, oy;            /* deslocamento de desenho quando foi gravado */
     HState st;
 } HCmd;
@@ -549,6 +592,23 @@ static HCmd *h_push(Gpu *g, int type)
     return c;
 }
 
+/* widescreen: o que pode aparecer nas margens (mundo 3D, ladrilhos, camadas de tela cheia) */
+static int ws_world(const HCmd *c)
+{
+    int w, h;
+    if (c->type == HC_FILL) return 1;
+    if (c->type == HC_RECT) {
+        if (c->ram) return 1;
+        return c->w >= 300 || (c->tex && c->w >= 64 && c->h >= 64);
+    }
+    if (c->type != HC_TRI) return 0;
+    if (c->v[0].id || c->v[1].id || c->v[2].id) return 1;     /* projetado pelo GTE: mundo 3D */
+    w = imax(c->v[0].x, imax(c->v[1].x, c->v[2].x)) - imin(c->v[0].x, imin(c->v[1].x, c->v[2].x));
+    h = imax(c->v[0].y, imax(c->v[1].y, c->v[2].y)) - imin(c->v[0].y, imin(c->v[1].y, c->v[2].y));
+    if (w >= 300) return 1;                                     /* camada de tela cheia */
+    return c->tex && w >= 64 && h >= 64;                        /* ladrilho de cenario */
+}
+
 static void h_run_band(Gpu *g, int band)
 {
     int i, span = h_by1 - h_by0;
@@ -560,13 +620,52 @@ static void h_run_band(Gpu *g, int band)
     for (i = 0; i < hq_n; i++) {
         const HCmd *c = &hq[i];
         cx.st = c->st;
+        if (getenv("DW_WIDEDUMP") && band == 0 && !c->tex && ((c->type == HC_RECT && c->w >= 300) || (c->type == HC_TRI && imax(c->v[0].x, imax(c->v[1].x, c->v[2].x)) - imin(c->v[0].x, imin(c->v[1].x, c->v[2].x)) >= 300)))
+            fprintf(stderr, "[wide] tipo %d semi %d x %d w %d clip %d,%d-%d,%d cor %d,%d,%d\n", c->type, c->semi, c->type == HC_RECT ? c->x : imin(c->v[0].x, imin(c->v[1].x, c->v[2].x)), c->type == HC_RECT ? c->w : 0, c->st.clip_x1, c->st.clip_y1, c->st.clip_x2, c->st.clip_y2, c->type == HC_RECT ? c->r : c->v[0].r, c->type == HC_RECT ? c->gr : c->v[0].g, c->type == HC_RECT ? c->b : c->v[0].b);
+        if (getenv("DW_WS_CLIP") && band == 0 && c->type == HC_TRI && c->v[0].x < c->st.clip_x1) fprintf(stderr, "[clip] v %d,%d clip %d,%d-%d,%d ofs %d\n", c->v[0].x, c->v[0].y, c->st.clip_x1, c->st.clip_y1, c->st.clip_x2, c->st.clip_y2, c->ox);
+        if (g->wsb && cx.st.clip_x1 <= WS_X0 && cx.st.clip_x2 >= WS_X0 + WS_W - 1 && cx.st.clip_y1 >= 0 && cx.st.clip_y2 < WS_H
+            && ws_world(c)) {
+            /* desenho do mundo na tela inteira: libera as margens do widescreen (a interface
+               continua cortada nos 320 do original -- o jogo esconde coisas fora da tela) */
+            int bx1 = cx.st.clip_x1, bx2 = cx.st.clip_x2;
+            cx.st.clip_x1 = WS_X0 - g->ws_m; cx.st.clip_x2 = WS_X0 + WS_W - 1 + g->ws_m;
+            int flat = !c->tex;
+            if (c->tex && c->type == HC_TRI) {
+                /* textura de cor unica (o fade do jogo usa 2x2 texels): pode esticar */
+                int du = imax(c->v[0].u, imax(c->v[1].u, c->v[2].u)) - imin(c->v[0].u, imin(c->v[1].u, c->v[2].u));
+                int dv = imax(c->v[0].v, imax(c->v[1].v, c->v[2].v)) - imin(c->v[0].v, imin(c->v[1].v, c->v[2].v));
+                flat = du <= 4 && dv <= 4;
+            }
+            if (flat && (c->type == HC_TRI || c->type == HC_RECT)) {
+                /* camada de cor unica que cobre a largura toda (escurecer, fade): estica ate
+                   as margens */
+                HCmd e = *c;
+                int k, mn, mx;
+                if (e.type == HC_RECT) {
+                    if (e.x <= bx1 && e.x + e.w > bx2) { e.x -= g->ws_m; e.rfx -= g->ws_m; e.w += 2 * g->ws_m; }
+                    if (e.x != c->x) { h_rect(&cx, e.rfx, e.rfy, e.w, e.h, e.u0, e.v0, 0, e.semi, e.raw, 0, 0, e.r, e.gr, e.b, NULL); continue; }
+                } else {
+                    mn = imin(e.v[0].x, imin(e.v[1].x, e.v[2].x)); mx = imax(e.v[0].x, imax(e.v[1].x, e.v[2].x));
+                    if (mn <= bx1 && mx > bx2) {
+                        for (k = 0; k < 3; k++) {
+                            if (e.v[k].x <= bx1) { e.v[k].x -= g->ws_m; e.v[k].fx -= g->ws_m; }
+                            else if (e.v[k].x > bx2) { e.v[k].x += g->ws_m; e.v[k].fx += g->ws_m; }
+                        }
+                        h_tri(&cx, e.v[0], e.v[1], e.v[2], e.tex, e.semi, e.raw, e.clutx, e.cluty);
+                        continue;
+                    }
+                }
+            }
+        }
         switch (c->type) {
         case HC_TRI: h_tri(&cx, c->v[0], c->v[1], c->v[2], c->tex, c->semi, c->raw, c->clutx, c->cluty); break;
-        case HC_RECT: h_rect(&cx, c->rfx, c->rfy, c->w, c->h, c->u0, c->v0, c->tex, c->semi, c->raw, c->clutx, c->cluty, c->r, c->gr, c->b); break;
+        case HC_RECT: h_rect(&cx, c->rfx, c->rfy, c->w, c->h, c->u0, c->v0, c->tex, c->semi, c->raw, c->clutx, c->cluty, c->r, c->gr, c->b, c->ram); break;
         case HC_LINE: h_line(&cx, c->v[0], c->v[1], c->semi); break;
         case HC_FILL: {
             int S = g->hs, X, Y, y0 = imax(c->y * S, cx.y0), y1 = imin((c->y + c->h) * S, cx.y1);
-            for (Y = y0; Y < y1; Y++) for (X = c->x * S; X < (c->x + c->w) * S; X++) HV(g, X, Y) = (uint16_t)c->r;
+            int fx0 = c->x, fx1 = c->x + c->w;
+            if (g->wsb && fx0 <= WS_X0 && fx1 >= WS_X0 + WS_W && c->y >= 0 && c->y + c->h <= WS_H) { fx0 = WS_X0 - g->ws_m; fx1 = WS_X0 + WS_W + g->ws_m; }
+            for (Y = y0; Y < y1; Y++) for (X = fx0 * S; X < fx1 * S; X++) HV(g, X, Y) = (uint16_t)c->r;
             break; }
         }
     }
@@ -658,13 +757,35 @@ void gpu_set_scale(Gpu *g, int s)
     free(g->hv);
     g->hv = NULL;
     g->hs = 1;
-    if (s == 1 && !gpu_interp_enabled) return;
+    free(g->wsb); g->wsb = NULL; g->ws_m = 0;
+    if (s == 1 && !gpu_interp_enabled && !gpu_ws_margin) return;
     g->hv = (uint16_t *)malloc((size_t)GPU_VRAM_W * s * GPU_VRAM_H * s * 2);
     if (!g->hv) return;
     g->hs = s;
+    if (gpu_ws_margin > 0) {
+        g->wsb = (uint16_t *)calloc((size_t)(WS_W + 2 * gpu_ws_margin) * s * (size_t)WS_H * s, 2);
+        if (g->wsb) g->ws_m = gpu_ws_margin;
+    }
     h_from_native(g, 0, 0, GPU_VRAM_W, GPU_VRAM_H);
 }
 
+
+static void ws_emit_tiles(Gpu *g)
+{
+    int i;
+    for (i = 0; i < ws_ntiles; i++) {
+        HCmd *c;
+        int ax = ws_tiles[i].x + g->ofs_x - g->clip_x1, ay = ws_tiles[i].y + g->ofs_y - g->clip_y1;
+        if (ax + 128 <= -g->ws_m || ax >= WS_W + g->ws_m || ay + 128 <= 0 || ay >= 240) continue;
+        c = h_push(g, HC_RECT);
+        c->x = ws_tiles[i].x + g->ofs_x; c->y = ws_tiles[i].y + g->ofs_y;
+        c->rfx = (float)c->x; c->rfy = (float)c->y;
+        c->w = 128; c->h = 128; c->tex = 1; c->raw = 1;
+        c->clutx = 0; c->cluty = 480;      /* paleta dos ladrilhos do mapa (GetClut(0, 480)) */
+        c->ram = ws_tiles[i].black ? ws_black : ws_tiles[i].img;
+    }
+    ws_ntiles = 0;
+}
 
 /* ================= quadros intermediarios (60 fps suave) =================
    O jogo desenha um quadro a cada 3 vblanks (20 fps). Cada quadro tem sua lista de
@@ -681,6 +802,7 @@ static uint16_t *il_backup;
 static size_t il_backup_cap;
 static int il_bx, il_by, il_bw, il_bh, il_dx, il_dy, il_active;
 static uint16_t *il_vram_saved;
+static int il_sx, il_sy;   /* origem da tela do quadro novo (sem margens) */
 
 static void interp_record(const HCmd *c, int n)
 {
@@ -752,7 +874,7 @@ static uint32_t cmd_sig(const HCmd *c)
     uint32_t h = mix32(c->type * 0x9E3779B1u ^ ((uint32_t)c->tex << 8) ^ ((uint32_t)c->semi << 9) ^ ((uint32_t)c->raw << 10));
     if (c->type == HC_RECT) {
         h = mix32(h ^ (uint32_t)c->u0 ^ ((uint32_t)c->v0 << 8) ^ ((uint32_t)c->w << 16));
-        h = mix32(h ^ (uint32_t)c->h ^ ((uint32_t)c->clutx << 10) ^ ((uint32_t)c->cluty << 17));
+        h = mix32(h ^ (uint32_t)c->h ^ ((uint32_t)c->clutx << 10) ^ ((uint32_t)c->cluty << 17) ^ (uint32_t)(uintptr_t)c->ram);
         if (!c->tex) h = mix32(h ^ (uint32_t)c->r ^ ((uint32_t)c->gr << 8) ^ ((uint32_t)c->b << 16));
     } else {
         int k, nv = c->type == HC_TRI ? 3 : 2;
@@ -880,6 +1002,8 @@ int gpu_interp_render(Gpu *g, float t)
     il_dx = g->disp_x; il_dy = g->disp_y;
     il_bx = (g->disp_x + (ndx - odx)) & (GPU_VRAM_W - 1); il_by = (g->disp_y + (ndy - ody)) & (GPU_VRAM_H - 1);
     il_bw = g->disp_w; il_bh = g->disp_h;
+    il_sx = il_bx; il_sy = il_by;
+    if (g->wsb && il_bx == WS_X0 && il_bw == WS_W) { il_bx -= g->ws_m; il_bw += 2 * g->ws_m; }
     for (i = 0; i < il_new.n; i++) {
         const HCmd *c = &il_new.c[i];
         if (c->type == HC_LOAD && !(c->x >= il_bx + il_bw || c->x + c->w <= il_bx || c->y >= il_by + il_bh || c->y + c->h <= il_by))
@@ -1133,7 +1257,7 @@ int gpu_interp_render(Gpu *g, float t)
     gpu_hflush(g);
     memcpy(g->vram, il_vram_saved, sizeof g->vram);
     interp_replaying = 0;
-    g->disp_x = il_bx; g->disp_y = il_by;
+    g->disp_x = il_sx; g->disp_y = il_sy;
     il_active = 1;
     return 1;
 }
@@ -1417,10 +1541,18 @@ void gpu_display_rgba(const Gpu *g, uint32_t *out, int max_w, int max_h, int *w,
         gpu_hflush((Gpu *)g);
         S = g->hs;
         {
-        int W = imin(g->disp_w * S, max_w), H = imin(g->disp_h * S, max_h);
+        int ex = (g->wsb && g->disp_x == WS_X0 && g->disp_w == WS_W && g->disp_y >= 0 && g->disp_y + g->disp_h <= WS_H) ? g->ws_m : 0;
+        int W = imin((g->disp_w + 2 * ex) * S, max_w), H = imin(g->disp_h * S, max_h);
         *w = W; *h = H;
+        gpu_display_aspect = (4.0f / 3.0f) * (float)(g->disp_w + 2 * ex) / (float)g->disp_w;
         for (y = 0; y < H; y++) {
-            int X0 = g->disp_x * S;
+            int X0 = (g->disp_x - ex) * S;
+            if (ex) {
+                const uint16_t *row = hvp(g, X0, g->disp_y * S + y);
+                uint32_t *o = &out[y * W];
+                for (x = 0; x < W; x++) o[x] = rgb15_to_rgba(row[x]);
+                continue;
+            }
             if (X0 + W <= GPU_VRAM_W * S) {          /* linha sem dar a volta: ponteiro direto */
                 const uint16_t *row = hvp(g, X0, g->disp_y * S + y);
                 uint32_t *o = &out[y * W];
@@ -1433,6 +1565,7 @@ void gpu_display_rgba(const Gpu *g, uint32_t *out, int max_w, int max_h, int *w,
         }
     }
     *w = ww; *h = hh;
+    gpu_display_aspect = 4.0f / 3.0f;
     for (y = 0; y < hh; y++) {
         const uint16_t *row = g->vram[(g->disp_y + y) & 511];
         for (x = 0; x < ww; x++) {

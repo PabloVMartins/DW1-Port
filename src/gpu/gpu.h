@@ -35,6 +35,10 @@ typedef struct Gpu {
        desenhada junto com a VRAM original; texturas e leituras usam sempre a original */
     int hs;
     uint16_t *hv;
+    /* widescreen: area de tela (x 0..320, y 0..480 do Digimon World) desenhada num
+       buffer proprio, mais largo (ws_m pixels a mais de cada lado) */
+    int ws_m;
+    uint16_t *wsb;
     uint32_t prims_drawn; /* estatistica: primitivas executadas */
     uint32_t prims_unknown;
 } Gpu;
@@ -54,6 +58,10 @@ void gpu_fill_rect(Gpu *g, int x, int y, int w, int h, uint8_t r, uint8_t gr, ui
 
 /* Escala da resolucao interna (1 = original, ate 4). */
 void gpu_set_scale(Gpu *g, int s);
+/* margem do widescreen em pixels do original (0 = desligado); chamar antes de gpu_set_scale */
+extern int gpu_ws_margin;
+/* proporcao da imagem que gpu_display_rgba entregou (largura/altura na TV) */
+extern float gpu_display_aspect;
 /* Threads para desenhar a imagem de alta resolucao (chamar uma vez; 1 = sem threads). */
 void gpu_set_threads(int n);
 /* Executa os comandos de alta resolucao pendentes (antes de ler g->hv diretamente). */

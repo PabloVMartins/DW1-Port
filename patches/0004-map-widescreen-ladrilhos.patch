@@ -1,0 +1,92 @@
+--- a/src/main/map.c
++++ b/src/main/map.c
+@@ -4010,6 +4010,30 @@
+ 		}
+ 	}
+ 
++	{
++		/* port: widescreen -- o jogo so desenha 4x3 ladrilhos (o que cabe nos 320 pixels
++		   e na VRAM); os que caem nas margens largas sao desenhados pelo port direto da
++		   imagem na memoria */
++		extern int dw_ws_margin_px(void);
++		extern void dw_ws_tile(void *img, int black, int x, int y);
++		int m = dw_ws_margin_px();
++		int tx, ty;
++		if (m > 0) {
++			for (ty = 0; ty < MAP_TILE_DATA.height; ty++) {
++				for (tx = 0; tx < MAP_TILE_DATA.width; tx++) {
++					MapTileData *t = &MAP_TILE_DATA.tiles[tx + ty * MAP_TILE_DATA.width];
++					int16_t x = (t->posX - 160) - (MAP_TILE_DATA.cameraX - (160 - DRAWING_OFFSET_X));
++					int16_t y = (t->posY - 120) - (MAP_TILE_DATA.cameraY - (120 - DRAWING_OFFSET_Y));
++					if (tx >= MAP_TILE_X && tx < MAP_TILE_X + columns && ty >= MAP_TILE_Y && ty < MAP_TILE_Y + 3)
++						continue;
++					if (x < -1024 || x > 1024 || y < -1024 || y > 1024)
++						continue;   /* o port descarta o que nao aparece (conhece o deslocamento de desenho) */
++					dw_ws_tile(t->imagePtr, MAP_TILES[tx + ty * MAP_TILE_DATA.width] == -1, x, y);
++				}
++			}
++		}
++	}
++
+ 	renderMapOverlays(MAP_TILE_DATA.objects,
+ 			  MAP_TILE_DATA.cameraX, MAP_TILE_DATA.cameraY);
+ 
+@@ -4378,12 +4402,21 @@
+ 	PLAYER_OFFSET_X += viewScreen.vx - tamerScreen.vx;
+ 	PLAYER_OFFSET_Y += viewScreen.vy - tamerScreen.vy;
+ 
+-	if (MAP_TILE_DATA.cameraX < 0) {
+-		MAP_TILE_DATA.cameraX = 0;
+-		DRAWING_OFFSET_X = DRAW_OFFSET_LIMIT_X_MAX;
+-	} else if (MAP_TILE_DATA.cameraX > ((MAP_TILE_DATA.width * 128) - 320)) {
+-		MAP_TILE_DATA.cameraX = (MAP_TILE_DATA.width * 128) - 320;
+-		DRAWING_OFFSET_X = DRAW_OFFSET_LIMIT_X_MIN;
++	{
++		/* port: widescreen -- a camera para antes da borda, para a tela larga nao mostrar
++		   o preto alem do mapa (em mapas estreitos, o quanto der) */
++		extern int dw_ws_margin_px(void);
++		int lim = MAP_TILE_DATA.width * 128 - 320;
++		int wm = dw_ws_margin_px();
++		if (wm > lim / 2) wm = lim / 2;
++		if (wm < 0) wm = 0;
++		if (MAP_TILE_DATA.cameraX < wm) {
++			MAP_TILE_DATA.cameraX = wm;
++			DRAWING_OFFSET_X = DRAW_OFFSET_LIMIT_X_MAX - wm;
++		} else if (MAP_TILE_DATA.cameraX > lim - wm) {
++			MAP_TILE_DATA.cameraX = lim - wm;
++			DRAWING_OFFSET_X = DRAW_OFFSET_LIMIT_X_MIN + wm;
++		}
+ 	}
+ 
+ 	if (MAP_TILE_DATA.cameraY < 0) {
+@@ -4819,14 +4852,22 @@
+ {
+ 	*outX = *outY = 1;
+ 
+-	if (MAP_TILE_DATA.cameraX < 0) {
+-		MAP_TILE_DATA.cameraX = 0;
+-		DRAWING_OFFSET_X = DRAW_OFFSET_LIMIT_X_MAX;
+-		*outX = 0;
+-	} else if (MAP_TILE_DATA.cameraX > (MAP_TILE_DATA.width * 128 - 320)) {
+-		MAP_TILE_DATA.cameraX = MAP_TILE_DATA.width * 128 - 320;
+-		DRAWING_OFFSET_X = DRAW_OFFSET_LIMIT_X_MIN;
+-		*outX = 0;
++	{
++		/* port: widescreen (ver tickCameraFollowPlayer) */
++		extern int dw_ws_margin_px(void);
++		int lim = MAP_TILE_DATA.width * 128 - 320;
++		int wm = dw_ws_margin_px();
++		if (wm > lim / 2) wm = lim / 2;
++		if (wm < 0) wm = 0;
++		if (MAP_TILE_DATA.cameraX < wm) {
++			MAP_TILE_DATA.cameraX = wm;
++			DRAWING_OFFSET_X = DRAW_OFFSET_LIMIT_X_MAX - wm;
++			*outX = 0;
++		} else if (MAP_TILE_DATA.cameraX > lim - wm) {
++			MAP_TILE_DATA.cameraX = lim - wm;
++			DRAWING_OFFSET_X = DRAW_OFFSET_LIMIT_X_MIN + wm;
++			*outX = 0;
++		}
+ 	}
+ 
+ 	if (MAP_TILE_DATA.cameraY < 0) {

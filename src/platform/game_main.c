@@ -124,6 +124,18 @@ static void on_vsync_body(void)
     if (getenv("DW_OTDUMP") && frame_limit >= 0 && frames == frame_limit - 2) { extern FILE *dw_ot_dump; dw_ot_dump = fopen(getenv("DW_OTDUMP"), "w"); }
     if (frame_limit >= 0 && frames >= frame_limit) {
         if (ppm_out) save_ppm(ppm_out);
+        if (getenv("DW_VRAM_DUMP")) {   /* depuracao: VRAM original inteira em PPM */
+            FILE *vf = fopen(getenv("DW_VRAM_DUMP"), "wb");
+            if (vf) {
+                int vx, vy;
+                fprintf(vf, "P6\n1024 512\n255\n");
+                for (vy = 0; vy < 512; vy++) for (vx = 0; vx < 1024; vx++) {
+                    uint16_t c = dw_gpu.vram[vy][vx];
+                    fputc((c & 31) << 3, vf); fputc(((c >> 5) & 31) << 3, vf); fputc(((c >> 10) & 31) << 3, vf);
+                }
+                fclose(vf);
+            }
+        }
         if (getenv("DW_PGXP_STAT")) { extern long dw_pgxp_cnt[2]; fprintf(stderr, "pgxp: %ld de %ld vertices\n", dw_pgxp_cnt[1], dw_pgxp_cnt[0]); }
         if (getenv("DW_TRACE_LAST")) { extern int dw_gpu_trace; dw_gpu_trace = 0; }
         if (getenv("DW_VRAM_RAW")) {   /* depuracao: VRAM crua (16 bits por pixel) */
@@ -206,6 +218,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--debug")) dw_debug = 1;
         else if (!strcmp(argv[i], "--janela")) windowed = 1;
         else if (!strcmp(argv[i], "--threads") && i + 1 < argc) gpu_threads_opt = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--widescreen") && i + 1 < argc) dw_cfg.widescreen = atoi(argv[++i]) != 0;
         else if (!strcmp(argv[i], "--suave") && i + 1 < argc) dw_cfg.suave = atoi(argv[++i]) != 0;
         else if (!strcmp(argv[i], "--precisao") && i + 1 < argc) dw_cfg.precisao = atoi(argv[++i]) != 0;
         else if (!strcmp(argv[i], "--resolucao") && i + 1 < argc) dw_cfg.resolucao = atoi(argv[++i]);
@@ -282,6 +295,7 @@ int main(int argc, char **argv)
         gpu_set_threads(n > 8 ? 8 : n);
     }
     gpu_interp_enabled = dw_cfg.suave;
+    gpu_ws_margin = dw_cfg.widescreen ? 53 : 0;   /* 320 + 2*53 = 426 de largura = 16:9 */
     gpu_set_scale(&dw_gpu, dw_cfg.resolucao);
     {
         extern int dw_pgxp_enabled, dw_pgxp_draw;

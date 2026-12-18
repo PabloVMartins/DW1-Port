@@ -12,6 +12,9 @@ CONTROLES
            Q/W = L1/R1, E/R = L2/R2, Enter = START, Backspace = SELECT.
   Alt+Enter = tela cheia. F12 = salva uma foto da tela em PNG na pasta Capturas. Feche pelo X da janela.
 
+Proporcao 16:9 (aba Imagem): tela larga que mostra mais cenario dos lados. Os
+ladrilhos do mapa que o jogo original nao desenha sao completados pelo port.
+
 60 fps suave (aba Imagem): o jogo original desenha 20 quadros por segundo; com
 esta opcao o port mostra quadros intermediarios e a imagem fica a 60, sem
 acelerar o jogo. Desligue se notar algum modelo se deformando nas trocas de pose.

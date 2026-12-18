@@ -137,11 +137,11 @@ int dw_present_frame(void)
         SDL_GetRenderOutputSize(ren, &ow, &oh);
         if (dw_cfg.proporcao == 1) { dst.x = 0; dst.y = 0; dst.w = (float)ow; dst.h = (float)oh; }
         else {
-            float tw = 4.0f, th = 3.0f, k;
+            float tw = 4.0f * gpu_display_aspect / (4.0f / 3.0f), th = 3.0f, k;
             if (dw_cfg.proporcao == 2) {                 /* inteiro: multiplo exato de 320x240 */
                 int m = ow / 320 < oh / 240 ? ow / 320 : oh / 240;
                 if (m < 1) m = 1;
-                tw = (float)(320 * m); th = (float)(240 * m);
+                tw = (float)(320 * m) * gpu_display_aspect / (4.0f / 3.0f); th = (float)(240 * m);
                 k = 1.0f;
             } else k = (float)ow / tw < (float)oh / th ? (float)ow / tw : (float)oh / th;
             dst.w = tw * k; dst.h = th * k;
