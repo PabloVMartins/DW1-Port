@@ -30,6 +30,7 @@ void gpu_reset(Gpu *g)
 
 /* ---------- VRAM ---------- */
 static void h_from_native(Gpu *g, int x, int y, int w, int h);
+float dw_hz_frac[4];   /* fracao da camera interpolada do Horizon (patch 0007): fundo x,y, mundo 3D x,y */
 /* variaveis de ambiente de depuracao: lidas uma vez (getenv no Windows e lento) */
 static const char *dbg_env(const char *name)
 {
@@ -831,7 +832,7 @@ static void ws_emit_tiles(Gpu *g)
         if (ax + 128 <= -g->ws_m || ax >= WS_W + g->ws_m || ay + 128 <= 0 || ay >= 240) continue;
         c = h_push(g, HC_RECT);
         c->x = ws_tiles[i].x + g->ofs_x; c->y = ws_tiles[i].y + g->ofs_y;
-        c->rfx = (float)c->x; c->rfy = (float)c->y;
+        c->rfx = (float)c->x - dw_hz_frac[0]; c->rfy = (float)c->y - dw_hz_frac[1];
         c->w = 128; c->h = 128; c->tex = 1; c->raw = 1;
         c->clutx = 0; c->cluty = 480;      /* paleta dos ladrilhos do mapa (GetClut(0, 480)) */
         c->ram = ws_tiles[i].black ? ws_black : ws_tiles[i].img;
@@ -1400,6 +1401,19 @@ static void poly(Gpu *g, const uint32_t *w, int n)
     }
     tri(g, v[0], v[1], v[2], tex, semi, raw, clutx, cluty);
     if (quad) tri(g, v[1], v[2], v[3], tex, semi, raw, clutx, cluty);
+    if (g->hv && (dw_hz_frac[0] != 0 || dw_hz_frac[1] != 0 || dw_hz_frac[2] != 0 || dw_hz_frac[3] != 0)) {
+        /* 60 fps do Horizon: a camera interpolada tem fracao; o original desenha em
+           pixels inteiros, aqui o mundo 3D e o cenario andam entre eles */
+        int any3d = v[0].id || v[1].id || v[2].id || (quad && v[3].id);
+        int scen = !any3d && tex && ((g->tp_x >= 768 && cluty == 480) || (g->tp_y == 0 && g->tp_x >= 384 && cluty >= 468 && cluty <= 500));
+        if (any3d || scen) {
+            float sx = any3d ? dw_hz_frac[2] : -dw_hz_frac[0], sy = any3d ? dw_hz_frac[3] : -dw_hz_frac[1];
+            for (k = 0; k < nv; k++) {
+                if (!v[k].hp) { v[k].fx = (float)v[k].x; v[k].fy = (float)v[k].y; v[k].hp = 2; }
+                v[k].fx += sx; v[k].fy += sy;
+            }
+        }
+    }
     if (g->hv) {
         HCmd *c = h_push(g, HC_TRI);
         c->tex = (uint8_t)tex; c->semi = (uint8_t)semi; c->raw = (uint8_t)raw; c->clutx = clutx; c->cluty = cluty;
@@ -1483,6 +1497,12 @@ static void rect(Gpu *g, const uint32_t *w, int n)
         c->x = x; c->y = y; c->rfx = (float)x; c->rfy = (float)y;
         c->w = rw; c->h = rh; c->u0 = u0; c->v0 = v0; c->tex = (uint8_t)tex; c->semi = (uint8_t)semi;
         c->raw = (uint8_t)raw; c->clutx = clutx; c->cluty = cluty; c->r = r; c->gr = gr; c->b = b;
+        if ((dw_hz_frac[0] != 0 || dw_hz_frac[1] != 0) && tex
+            && ((g->tp_x >= 768 && cluty == 480 && rw >= 120 && rh >= 120)
+                || (g->tp_y == 0 && g->tp_x >= 384 && cluty >= 468 && cluty <= 500))) {
+            /* 60 fps do Horizon: cenario na posicao fracionaria da camera */
+            c->rfx -= dw_hz_frac[0]; c->rfy -= dw_hz_frac[1];
+        }
     }
 }
 

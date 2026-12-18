@@ -1,0 +1,20 @@
+# port: o menu Lab do Horizon (SELECT na pausa) fica escondido; DW_LAB=1 liga
+--- a/src/main/utils2.c
++++ b/src/main/utils2.c
+@@ -61,6 +61,7 @@
+ void createPauseBox(void);
+ void handlePause(void);
+ void modLabMenu(uint32_t *input, uint32_t *previous); /* MOD: mod_lab.c */
++int dw_lab_enabled(void); /* port: o menu Lab (trapacas) so com DW_LAB=1 */
+ void renderPauseBox(int32_t instanceId);
+ void setPosDataPolyFT4(POLY_FT4 *prim, int16_t posX, int16_t posY, int16_t width, int16_t height);
+ void setUVDataPolyFT4(POLY_FT4 *prim, int16_t xPos, int16_t yPos, int16_t width, int16_t height);
+@@ -425,7 +426,7 @@
+ 			PAUSE_STATE = (PAUSE_STATE + 1) & 1;
+ 		}
+ 		/* MOD: SELECT while paused opens the lab menu (mod_lab.c) */
+-		if ((PAUSE_INPUT & 0x100) && !(PAUSE_INPUT_PREVIOUS & 0x100)) {
++		if (dw_lab_enabled() && (PAUSE_INPUT & 0x100) && !(PAUSE_INPUT_PREVIOUS & 0x100)) {
+ 			PAUSE_INPUT_PREVIOUS = PAUSE_INPUT;
+ 			modLabMenu(&PAUSE_INPUT, &PAUSE_INPUT_PREVIOUS);
+ 			MAIN_D_80134E7C = 0;

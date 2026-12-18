@@ -1,7 +1,8 @@
 # DW1-Port: Digimon World (PS1) nativo para Windows
 
 Port nativo do **Digimon World** de PlayStation (versão americana, `SLUS-01032`) para Windows,
-construído sobre a decompilação [jype0/dw_decomp](https://github.com/jype0/dw_decomp).
+construído sobre a decompilação [jype0/dw_decomp](https://github.com/jype0/dw_decomp) e com
+patches do [dw1horizon](https://github.com/felixcarmona/dw1horizon) (60 fps e correções de bugs).
 
 O código C do jogo (decompilado) é compilado como programa de PC. O que no PlayStation era
 hardware ou biblioteca da Sony foi reimplementado aqui.
@@ -42,8 +43,8 @@ O código é compilado com GCC/MinGW (testado a partir do Linux, gerando o `.exe
 
 Requisitos:
 - `i686-w64-mingw32-gcc` (Windows) ou `gcc -m32` (Linux, para testes sem janela), `python3`;
-- o decomp com o submódulo dos headers:
-  `git clone --recursive https://github.com/jype0/dw_decomp` (ou `git submodule update --init external/psyq_headers`);
+- a base do jogo: o decomp no commit fixado pelo dw1horizon, com os patches dele que o port usa
+  (`tools/preparar_base.sh <pasta>` clona os dois e aplica tudo; o submódulo dos headers vem junto);
 - SDL3 estático para i686-mingw (janela, áudio e controle), por exemplo:
   ```
   cmake -S SDL -B b -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_C_COMPILER=i686-w64-mingw32-gcc \
@@ -54,12 +55,12 @@ Requisitos:
 
 ```
 # jogo (Windows)
-tools/build_game.sh <dw_decomp> auto DigimonWorld.exe win <sdl-i686>
+tools/build_game.sh <base> auto DigimonWorld.exe win <sdl-i686>
 # jogo (Linux, sem janela: roda N quadros e salva a tela; usado nos testes)
-tools/build_game.sh <dw_decomp> auto game32 linux
+tools/build_game.sh <base> auto game32 linux
 ./game32 imagem.bin --frames 3600 --png tela.ppm
 # instalador (o ícone .ico é opcional e não fica no repositório)
-tools/build_installer.sh <dw_decomp> <sdl-i686> "Instalar Digimon World.exe" [icone.ico]
+tools/build_installer.sh <base> <sdl-i686> "Instalar Digimon World.exe" [icone.ico]
 ```
 
 `auto` monta os headers da Sony a partir do submódulo do decomp; `src/gte/gte_macros.h` é gerado
@@ -83,6 +84,11 @@ do `inline_n.h` do decomp. Correções de bugs do jogo original que só aparecem
 | `tests/` | testes da GPU, GTE, libgpu e do interpretador |
 
 ## Licença e direitos
+
+O 60 fps (lógica a 20 Hz com quadros interpolados), as correções do gcc e várias correções de bugs
+do jogo original vêm do **dw1horizon** de Felix Carmona (licença MIT, © 2026 felixcarmona),
+aplicados como patches sobre o decomp por `tools/preparar_base.sh`. Os patches `0006`–`0008` em
+`patches/` adaptam esse código ao port.
 
 Digimon World é © Bandai. Os headers e bibliotecas da Sony não fazem parte deste repositório.
 Use apenas com uma cópia do jogo que você possua.

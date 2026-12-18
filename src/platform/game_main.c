@@ -150,6 +150,9 @@ static void on_vsync_body(void)
                 fclose(vf);
             }
         }
+#ifdef DW_HZ_FPS
+        if (getenv("DW_HZ_STAT")) { extern int32_t MOD_FPS_TICKS, MOD_FPS_RENDERS; fprintf(stderr, "horizon: %d ticks, %d desenhos em %ld vblanks\n", MOD_FPS_TICKS, MOD_FPS_RENDERS, (long)frames); }
+#endif
         if (getenv("DW_PGXP_STAT")) { extern long dw_pgxp_cnt[2]; fprintf(stderr, "pgxp: %ld de %ld vertices\n", dw_pgxp_cnt[1], dw_pgxp_cnt[0]); }
         if (getenv("DW_TRACE_LAST")) { extern int dw_gpu_trace; dw_gpu_trace = 0; }
         if (getenv("DW_VRAM_RAW")) {   /* depuracao: VRAM crua (16 bits por pixel) */
@@ -308,13 +311,22 @@ int main(int argc, char **argv)
         int n = gpu_threads_opt > 0 ? gpu_threads_opt : dw_cpu_count();
         gpu_set_threads(n > 16 ? 16 : n);
     }
+#ifdef DW_HZ_FPS
+    {   /* 60 fps do Horizon: o proprio jogo desenha 3 vezes por tick, interpolando camera,
+           personagens e ossos; a interpolacao por comandos de GPU fica desligada */
+        extern int32_t MOD_FPS_MODE;
+        MOD_FPS_MODE = dw_cfg.suave ? 2 : 0;
+        gpu_interp_enabled = 0;
+    }
+#else
     gpu_interp_enabled = dw_cfg.suave;
+#endif
     gpu_ws_margin = dw_cfg.widescreen ? 53 : 0;   /* 320 + 2*53 = 426 de largura = 16:9 */
     gpu_set_scale(&dw_gpu, dw_cfg.resolucao);
     {
         extern int dw_pgxp_enabled, dw_pgxp_draw;
         dw_pgxp_draw = dw_cfg.precisao && dw_cfg.resolucao > 1;
-        dw_pgxp_enabled = dw_pgxp_draw || dw_cfg.suave;
+        dw_pgxp_enabled = dw_pgxp_draw || gpu_interp_enabled;
     }
     return dw_game_main();
 }

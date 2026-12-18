@@ -1,3 +1,5 @@
+# pular-se: src/main/efe.c original only works because EFEDAT_CD_LOCATION
+# (a mesma correcao ja vem nos patches do Horizon)
 --- a/src/main/efe.c
 +++ b/src/main/efe.c
 @@ -117,7 +117,8 @@

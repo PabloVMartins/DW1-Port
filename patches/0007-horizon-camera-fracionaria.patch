@@ -1,0 +1,35 @@
+# Horizon: fracao da camera interpolada para o port desenhar o cenario entre os pixels
+--- a/src/main/main.c
++++ b/src/main/main.c
+@@ -4822,6 +4822,10 @@
+ 	ModInterpRoot *cur;
+ 	ModInterpRoot *prev;
+ 	SVECTOR rot;
++	{
++		extern float dw_hz_frac[4];
++		dw_hz_frac[0] = dw_hz_frac[1] = dw_hz_frac[2] = dw_hz_frac[3] = 0;
++	}
+ 
+ 	modInterpLastPassLerped = 0;
+ 	modViewLastPass = 0;
+@@ -4892,6 +4896,20 @@
+ 		DRAWING_OFFSET_Y = dy;
+ 		POSITION.offx = ox;
+ 		POSITION.offy = oy;
++		{
++			/* port: a parte fracionaria da camera interpolada (o PS1 so desenha em
++			   pixels inteiros; com resolucao maior o port desenha entre eles) */
++			extern float dw_hz_frac[4];
++			double a = alpha / 4096.0;
++			double bx = (modCamPrev.cx + modCamPrev.dx - modCamPrev.ox) + ((modCamCur.cx + modCamCur.dx - modCamCur.ox) - (modCamPrev.cx + modCamPrev.dx - modCamPrev.ox)) * a;
++			double by = (modCamPrev.cy + modCamPrev.dy - modCamPrev.oy) + ((modCamCur.cy + modCamCur.dy - modCamCur.oy) - (modCamPrev.cy + modCamPrev.dy - modCamPrev.oy)) * a;
++			double ex = modCamPrev.ox + (modCamCur.ox - modCamPrev.ox) * a;
++			double ey = modCamPrev.oy + (modCamCur.oy - modCamPrev.oy) * a;
++			dw_hz_frac[0] = (float)(bx - (cx + dx - ox));
++			dw_hz_frac[1] = (float)(by - (cy + dy - oy));
++			dw_hz_frac[2] = (float)(ex - ox);
++			dw_hz_frac[3] = (float)(ey - oy);
++		}
+ 		if (isMistActive()) {
+ 			/* the mist moves by the camera step of each tick (tickMist) */
+ 			MOD_MIST_SHIFT[0] = modCamCur.cx - cx;

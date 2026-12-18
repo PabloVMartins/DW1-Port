@@ -1,3 +1,4 @@
+#include <time.h>
 /* Implementacao de libgpu/libetc (parte grafica) sobre a GPU em software.
  * Usa as estruturas do libgpu.h da Sony (RECT, DRAWENV, DISPENV, P_TAG, TIM_IMAGE...). */
 #include <libgpu.h>
@@ -64,24 +65,40 @@ int ResetCallback(void) { return 0; }
 /* Laços de espera ativa (ex.: a pausa faz while(PAUSE_STATE) PadRead(1); sem VSync).
    No PS1 os vblanks continuam chegando durante o laço; aqui, depois de varias
    consultas no mesmo quadro, passamos um vblank: janela, controle e callbacks andam. */
+static uint64_t last_vblank_ns;
+uint64_t dw_now_ns(void);
 void dw_busy_poll(void)
 {
     static int last_frame = -1, polls;
     if (frame_count != last_frame) { last_frame = frame_count; polls = 0; return; }
     if (++polls < 8) return;
+    /* so conta como espera ativa se ja passou o tempo de um quadro desde o ultimo
+       vblank (o 60 fps do Horizon le VSync(-1) varias vezes por quadro sem esperar) */
+    if (last_vblank_ns && dw_now_ns() - last_vblank_ns < 16666667ull) return;
     polls = 0;
     frame_count++;
     hblank_total += 263;
     last_frame = frame_count;
     if (dw_vsync_hook) dw_vsync_hook();
     if (vsync_cb) vsync_cb();
+    last_vblank_ns = dw_now_ns();
+}
+
+/* contador de linhas (hblanks) como o timer 1 do PS1: 263 por vblank, e dentro do
+   quadro avanca com o tempo real desde o ultimo vblank (63,4 us por linha) */
+int dw_hblank_counter(void)
+{
+    uint64_t d = last_vblank_ns ? dw_now_ns() - last_vblank_ns : 0;
+    int l = (int)(d / 63391ull);
+    if (l > 262) l = 262;
+    return hblank_total + l;
 }
 
 int VSync(int mode)
 {
     int n, i, ret;
     if (mode < 0) { dw_busy_poll(); return frame_count; }
-    if (mode == 1) return hblank_total;
+    if (mode == 1) return dw_hblank_counter() - hblank_total;   /* linhas desde o ultimo vblank */
     n = mode == 0 ? 1 : mode;
     gpu_interp_frame_end(&dw_gpu);
     for (i = 0; i < n; i++) {
@@ -90,6 +107,7 @@ int VSync(int mode)
         hblank_total += 263;
         if (dw_vsync_hook) dw_vsync_hook();
         if (vsync_cb) vsync_cb();
+        last_vblank_ns = dw_now_ns();
     }
     dw_vsync_phase = 0; dw_vsync_n = 1;
     ret = hblank_total - hblank_last;

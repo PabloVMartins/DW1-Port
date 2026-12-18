@@ -442,3 +442,9 @@ void NormalColorCol3(SVECTOR *v0, SVECTOR *v1, SVECTOR *v2, CVECTOR *v3, CVECTOR
     gte_ncct();
     gte_strgb3(v4, v5, v6);
 }
+
+/* distancia de projecao (registrador H do GTE, lido como 16 bits sem sinal) */
+long ReadGeomScreen(void)
+{
+    return (long)(dw_gte_cfc2(26) & 0xFFFF);
+}

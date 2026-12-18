@@ -1,0 +1,14 @@
+# Horizon: o contador de linhas do PS1 (0x1F801110) nao existe no PC
+--- a/src/main/main.c
++++ b/src/main/main.c
+@@ -3926,7 +3926,9 @@
+ 
+ static int32_t modLines(void)
+ {
+-	return *(volatile uint16_t *)0x1F801110;
++	/* port: o contador de linhas (timer 1 do PS1) vem do relogio do PC */
++	extern int dw_hblank_counter(void);
++	return dw_hblank_counter() & 0xFFFF;
+ }
+ 
+ /* MOD (fps): struct assignments and memcpy() here call the BIOS memcpy, which

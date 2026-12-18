@@ -88,3 +88,9 @@ void GsSortObject4J(GsDOBJ2 *objp, GsOT *otp, int shift, u_long *scratch)
 #undef CALL_L
 #undef CALL_N
 }
+
+/* o decomp mais novo chama a variante sem a tabela de saltos J; no port as duas desenham igual */
+void GsSortObject4(GsDOBJ2 *objp, GsOT *otp, int shift, u_long *scratch)
+{
+    GsSortObject4J(objp, otp, shift, scratch);
+}

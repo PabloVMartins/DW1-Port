@@ -55,17 +55,48 @@ for pt in "$ROOT"/patches/*.patch; do
   for f in $(grep '^+++ b/' "$pt" | sed 's|^+++ b/||'); do
     [ -f "$PATCHED/$f" ] || { mkdir -p "$PATCHED/$(dirname $f)"; cp "$DECOMP/$f" "$PATCHED/$f"; }
   done
+  # "# pular-se: <arquivo> <texto>": a correcao ja existe nas fontes quando o texto aparece
+  skip=$(sed -n 's/^# pular-se: //p' "$pt" | head -1)
+  if [ -n "$skip" ] && grep -qF "${skip#* }" "$DECOMP/${skip%% *}" 2>/dev/null; then echo "patch substituido: $(basename "$pt")"; continue; fi
+  # ja contido nas fontes (ex.: a mesma correcao veio de outro conjunto de patches)? pula
+  if patch -s -p1 -R --dry-run -d "$PATCHED" < "$pt" >/dev/null 2>&1; then echo "patch ja aplicado: $(basename "$pt")"; continue; fi
   patch -s -p1 -d "$PATCHED" < "$pt" || { echo "patch falhou: $pt" >&2; exit 1; }
 done
+# Windows i686: simbolos C levam "_" na frente; os apelidos em asm (.globl/.set) do decomp precisam dele
+if [ "$TARGET" = win ]; then
+  for f in $(cd "$DECOMP" && grep -rl '__asm__(".globl' src --include=*.c); do
+    [ -f "$PATCHED/$f" ] || { mkdir -p "$PATCHED/$(dirname $f)"; cp "$DECOMP/$f" "$PATCHED/$f"; }
+    sed -i -E 's/\.globl ([A-Za-z][A-Za-z0-9_]*)/.globl _\1/; s/\.set ([A-Za-z][A-Za-z0-9_]*), ([A-Za-z][A-Za-z0-9_]*)/.set _\1, _\2/' "$PATCHED/$f"
+  done
+fi
 n=0
+GENI=""
+if [ -f "$DECOMP/mk/version/us.mk" ]; then
+  # decomp novo: lista de fontes da versao US em mk/version/us.mk e textos em text/*.yaml
+  LIST=$(python3 - "$DECOMP/mk/version/us.mk" <<'PY'
+import re,sys
+t=open(sys.argv[1]).read().replace('\\\n',' ')
+out=[]
+for m in re.finditer(r'^([A-Z0-9_]+)_C_SRC\s*:?=\s*(.*)$', t, re.M):
+    out += [w for w in m.group(2).split() if w.endswith('.c') and '_psstart' not in w]
+print('\n'.join(out))
+PY
+)
+  mkdir -p "$OBJ/gen"; GENI="-I$OBJ/gen"
+  for y in $(cd "$DECOMP" && find text -mindepth 2 -name '*.yaml'); do
+    h="$OBJ/gen/${y%.yaml}.h"; mkdir -p "$(dirname "$h")"
+    if [ ! -f "$h" ] || [ "$DECOMP/$y" -nt "$h" ]; then (cd "$DECOMP" && python3 tools/gen_text.py us "$y" "$h"); fi
+  done
+else
 LIST=$(cd "$DECOMP" && ls src/*/*.c | grep -v "_psstart\|_bss_jp\|_bss_eu\|file_table_eu\|file_table_jp\|vs_demo" )
+fi
 for f in $LIST; do
   case $f in *_bss_*) case $f in *_bss_us.c) ;; *) continue;; esac;; esac
   o="$OBJ/$(echo $f | tr / _ | sed 's/\.c$/.o/')"
   src="$DECOMP/$f"; [ -f "$PATCHED/$f" ] && src="$PATCHED/$f"
   if [ ! -f "$o" ] || [ "$src" -nt "$o" ] || [ "$PATCHED/$f" -nt "$o" ]; then
     (cd "$DECOMP" && $CC -c $CF -Dmain=dw_game_main -include "$ROOT/src/compat/dw_prelude.h" \
-      -I"$ROOT/src/compat" -I"$PSYQ" -Iinclude -I"$DECOMP/$(dirname $f)" -I"$DECOMP/../gen" "$src" -o "$o")
+      -I"$ROOT/src/compat" -I"$PSYQ" -Iinclude $GENI -I"$DECOMP/$(dirname $f)" -I"$DECOMP/../gen" "$src" -o "$o")
   fi
   n=$((n+1))
 done
@@ -96,7 +127,9 @@ if [ "$TARGET" = win ]; then
   printf '1 24 "%s"\n' "$OBJ/res/app.manifest" >> "$OBJ/res/recursos.rc"
   i686-w64-mingw32-windres "$OBJ/res/recursos.rc" -O coff -o "$OBJ/res/recursos.res" && RES="$OBJ/res/recursos.res"
 fi
-$CC $CF -O2 -fexec-charset=UTF-8 $SDLF -Isrc/compat -I"$PSYQ" -Isrc/gte -Isrc/gpu $PSRC "$OBJ"/*.o $RES $LDX $SDLL -lm -lpthread -o "$OUT"
+# decomp com o 60 fps do Horizon (logica a 20 Hz, desenho interpolado pelo proprio jogo)
+HZF=""; grep -q "MOD_FPS_MODE" "$DECOMP/src/main/main.c" 2>/dev/null && HZF="-DDW_HZ_FPS"
+$CC $CF $HZF -O2 -fexec-charset=UTF-8 $SDLF -Isrc/compat -I"$PSYQ" -Isrc/gte -Isrc/gpu $PSRC "$OBJ"/*.o $RES $LDX $SDLL -lm -lpthread -o "$OUT"
 # todos os dados precisam ficar abaixo de 16 MB (enderecos de 24 bits nas primitivas)
 NM=nm; [ "$TARGET" = win ] && NM=i686-w64-mingw32-nm
 MAXA=$($NM "$OUT" | awk '$2 ~ /^[bBdD]$/ {print $1}' | sort | tail -1)

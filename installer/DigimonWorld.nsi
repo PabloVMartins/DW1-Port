@@ -4,7 +4,7 @@
 !include "LogicLib.nsh"
 
 !define NOME "Digimon World (port nativo)"
-!define VERSAO "0.7.5 experimental"
+!define VERSAO "0.8.0 experimental"
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\DigimonWorldPortNativo"
 
 Name "${NOME}"
@@ -91,6 +91,7 @@ Section "Jogo (obrigatório)" SecJogo
   SetOutPath "$INSTDIR"
   File "${ORIGEM}\DigimonWorld.exe"
   File "${ORIGEM}\LEIA-ME.txt"
+  File "${ORIGEM}\LICENCA-dw1horizon.txt"
   File "${ORIGEM}\Jogar gravando para depuracao.bat"
   DetailPrint "Copiando os dados do jogo da sua imagem (pode levar alguns instantes)..."
   nsExec::ExecToLog '"$INSTDIR\DigimonWorld.exe" --instalar "$Imagem" "$INSTDIR\DigimonWorld.dat"'
@@ -128,6 +129,7 @@ Section "Uninstall"
   Delete "$INSTDIR\DigimonWorld.dat"
   Delete "$INSTDIR\DigimonWorld.dat.tmp"
   Delete "$INSTDIR\LEIA-ME.txt"
+  Delete "$INSTDIR\LICENCA-dw1horizon.txt"
   Delete "$INSTDIR\DigimonWorld.ini"
   ; as capturas de tela (pasta Capturas) ficam
   Delete "$INSTDIR\Jogar gravando para depuracao.bat"
