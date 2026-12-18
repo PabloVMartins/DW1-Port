@@ -601,7 +601,7 @@ static void page_about(Ui *ui, float y)
     section(y, "ATALHOS NO JOGO", NULL, 0, ui);
     text(F_REG, 13.5f, MAIN_X, y + 30, C_TEXT, 0, "Alt+Enter  tela cheia     F12  foto da tela     Shift ao abrir  mostra este menu");
     y += 66;
-    text(F_REG, 11.5f, MAIN_X, y + 20, C_DIM, 0, "Digimon World © Bandai. Ícone: fan art de Robbie Does Stuff. Fontes Poppins e Archivo Black (OFL).");
+    text(F_REG, 11.5f, MAIN_X, y + 20, C_DIM, 0, "Digimon World © Bandai. Fontes Poppins e Archivo Black (SIL Open Font License).");
 }
 
 /* ---------- quadro ---------- */
