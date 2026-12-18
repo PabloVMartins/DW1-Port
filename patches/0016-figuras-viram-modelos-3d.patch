@@ -1,7 +1,7 @@
 # port: Digimon em figura 2D no cenario viram o modelo 3D (aba Mods)
 --- a/src/main/overworld.c
 +++ b/src/main/overworld.c
-@@ -464,6 +464,243 @@
+@@ -464,6 +464,244 @@
  	}
  }
  
@@ -23,6 +23,7 @@
 +	int16_t scale;    /* 4096 = tamanho normal do modelo */
 +	uint8_t sprW;     /* tamanho da figura (0 = qualquer): confere que e a figura certa */
 +	uint8_t sprH;
++	int16_t rotX;     /* inclinacao para a frente */
 +} DwSpriteNpc;
 +#define DW_ANCORA 0x7fff
 +static const DwSpriteNpc DW_SPRITE_NPCS[] = {
@@ -30,7 +31,7 @@
 +	{ 218, 218, 7, 15, 0x380, -120, 18, 46, 4600, 48, 64 },  /* casa do Jijimon: Punimon no sofa */
 +	{ 168, 179, 68, 44, 0x180, 20, 16, 30, 5000, 32, 40 },   /* File City de baixo: Tanemon no canteiro */
 +	{ 204, 204, 68, 44, 0x180, 20, 16, 30, 5000, 32, 40 },
-+	{ 180, 203, 108, 49, 0xE00, 0, 24, 46, 3400, 48, 48 },   /* File City de cima: Coelamon na barraca */
++	{ 180, 203, 108, 49, 0xE00, 0, 26, 42, 3400, 48, 48, 0x100 },   /* File City de cima: Coelamon na barraca */
 +};
 +#define DW_SPRITE_NPC_COUNT ((int32_t)(sizeof(DW_SPRITE_NPCS) / sizeof(DW_SPRITE_NPCS[0])))
 +static int8_t DW_SPRITE_NPC_ENTITY[188]; /* figura -> entidade (0 = nenhuma) */
@@ -113,7 +114,7 @@
 +			setEntityPosition(id, 0, d->height, 0);
 +			DW_SPRITE_NPC_PENDING[d->instance] = (int8_t)(s + 1);
 +		}
-+		setEntityRotation(id, 0, d->rotY, 0);
++		setEntityRotation(id, d->rotX, d->rotY, 0);
 +		ENTITY_TABLE[id]->posData->scale.vx = d->scale;
 +		ENTITY_TABLE[id]->posData->scale.vy = d->scale;
 +		ENTITY_TABLE[id]->posData->scale.vz = d->scale;
@@ -245,7 +246,7 @@
  void tickMapOverlays(LocalMapObjectInstance *instances, int16_t screenX,
                       int16_t screenY)
  {
-@@ -480,6 +717,8 @@
+@@ -480,6 +718,8 @@
  		tickMist();
  	}
  
@@ -254,7 +255,7 @@
  	for (i = 0; i < 188; i++) {
  		draw = &MOD_OVERLAY_DRAW[i];
  		draw->kind = 0;
-@@ -539,7 +778,7 @@
+@@ -539,7 +779,7 @@
  	org = ACTIVE_ORDERING_TABLE->org;
  	for (i = 0; i < 188; i++, instances++) {
  		draw = &MOD_OVERLAY_DRAW[i];
@@ -263,7 +264,7 @@
  			continue;
  		}
  		obj = &LOCAL_MAP_OBJECTS[instances->animSprites[draw->frame]];
-@@ -1233,6 +1472,7 @@
+@@ -1233,6 +1473,7 @@
  	Entity *entity;
  	int32_t i;
  	int32_t j;
@@ -271,14 +272,34 @@
  
  	for (j = 0; j < 8; j++) {
  		unloaded[j] = -1;
-@@ -1961,3 +2201,4 @@
+@@ -1961,3 +2202,4 @@
  }
  
  void renderPlayerMenu(void);
 +
 --- a/src/main/map.c
 +++ b/src/main/map.c
-@@ -4268,6 +4268,10 @@
+@@ -3592,6 +3592,19 @@
+ 		}
+ 	}
+ 
++	/* port: modelos que trocam figuras 2D (entidades 10 e 11) sao solidos no mapa, como
++	   parede (codigo 10): sem conversa e sem entrar na conta dos NPCs */
++	if (GAME_STATE == 0) {
++		for (i = 10; i < ENTITY_MAX; i++) {
++			other = ENTITY_TABLE[i];
++			if ((other != NULL) && (other != entity) && (other->isOnMap != 0) &&
++			    (entityCheckEntityCollision(entity, other, dx, dz) != 0)) {
++				*loc = saved;
++				return 10;
++			}
++		}
++	}
++
+ 	*loc = saved;
+ 
+ 	return -1;
+@@ -4268,6 +4281,10 @@
  	clearMapDigimon();
  	loadMapEntities(GENERAL_BUFFER_PTR + entityOffset, mapId,
  			CURRENT_EXIT);
