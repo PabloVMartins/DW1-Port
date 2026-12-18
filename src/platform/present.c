@@ -8,6 +8,10 @@
 extern int dw_debug;
 
 static SDL_Window *win;
+static int perf_show;            /* F10: desempenho no titulo da janela */
+static char win_title[128];
+static uint64_t perf_wake, perf_sum, perf_max;
+static int perf_n, perf_late;
 static SDL_Renderer *ren;
 static SDL_Texture *tex;
 static int tex_w, tex_h;
@@ -29,6 +33,7 @@ static void audio_sink(const int16_t *pcm, int frames)
 
 int dw_present_init(const char *titulo, int escala)
 {
+    SDL_strlcpy(win_title, titulo, sizeof win_title);
     SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON, "1");        /* icone do executavel (recurso 1) */
     SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON_SMALL, "1");
     if (!SDL_Init(SDL_INIT_VIDEO)) { SDL_Log("SDL_Init: %s", SDL_GetError()); return 1; }
@@ -105,6 +110,10 @@ int dw_present_frame(void)
     while (SDL_PollEvent(&e))
         if (e.type == SDL_EVENT_QUIT) running = 0;
         else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_F12 && !e.key.repeat) dw_present_snapshot();
+        else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_F10 && !e.key.repeat) {
+            perf_show = !perf_show;
+            if (!perf_show) SDL_SetWindowTitle(win, win_title);
+        }
         else if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && (e.key.mod & SDL_KMOD_ALT) &&
                  (e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER)) {          /* Alt+Enter: tela cheia */
             int full = (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) != 0;
@@ -158,9 +167,24 @@ int dw_present_frame(void)
 void dw_present_pace(void)
 {
     uint64_t now = SDL_GetTicksNS();
+    if (perf_wake) {   /* tempo de trabalho desta atualizacao (sem a espera) */
+        uint64_t work = now - perf_wake;
+        perf_sum += work; if (work > perf_max) perf_max = work;
+        if (work > 16666667ull) perf_late++;
+        if (++perf_n == 60) {
+            if (perf_show && win) {
+                char t[200];
+                SDL_snprintf(t, sizeof t, "%s  |  media %.1f ms  pior %.1f ms  atrasos %d/60  (limite 16.7 ms)",
+                             win_title, perf_sum / 60 / 1e6, perf_max / 1e6, perf_late);
+                SDL_SetWindowTitle(win, t);
+            }
+            perf_n = 0; perf_sum = perf_max = 0; perf_late = 0;
+        }
+    }
     next_ns += 16666667ull;
     if (next_ns > now) SDL_DelayNS(next_ns - now);
     else next_ns = now;
+    perf_wake = SDL_GetTicksNS();
 }
 
 void dw_present_quit(void)

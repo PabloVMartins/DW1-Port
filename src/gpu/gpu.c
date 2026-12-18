@@ -727,7 +727,8 @@ void gpu_hflush(Gpu *g)
     }
     h_g = g;
     h_nbands = h_nthreads;
-    if (h_nthreads <= 1 || h_by1 - h_by0 < 64) {
+    /* lote pequeno: acordar as threads custa mais que desenhar (no Windows, bem mais) */
+    if (h_nthreads <= 1 || h_by1 - h_by0 < 64 || hq_n < 48) {
         h_nbands = 1;
         h_run_band(g, 0);
     } else {

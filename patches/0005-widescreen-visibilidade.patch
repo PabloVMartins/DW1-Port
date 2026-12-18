@@ -1,0 +1,44 @@
+--- a/src/main/model.c
++++ b/src/main/model.c
+@@ -2892,7 +2892,14 @@
+ 			return;
+ 		}
+ 		if (ENTITY_TABLE[instanceId]->isOnScreen == 0) {
+-			return;
++			/* port: widescreen -- a logica considera so os 320 pixels do original; para
++			   desenhar, vale a tela larga */
++			extern int dw_ws_margin_px(void);
++			extern int32_t entityIsOffScreen(Entity *entity, int32_t width, int32_t height);
++			int wm = dw_ws_margin_px();
++			if (wm == 0 || entityIsOffScreen(ENTITY_TABLE[instanceId], 320 + 2 * wm, 240)) {
++				return;
++			}
+ 		}
+ 	}
+ 	pos = ENTITY_TABLE[instanceId]->posData;
+--- a/src/main/overworld.c
++++ b/src/main/overworld.c
+@@ -495,8 +495,9 @@
+ 		if (instances->animSprites[startFrame] != -2 &&
+ 		    instances->flag != 1) {
+ 			obj = &LOCAL_MAP_OBJECTS[instances->animSprites[startFrame]];
+-			if (((screenX - 40 < instances->x + obj->width) &&
+-			     (instances->x < screenX + 360) &&
++			extern int dw_ws_margin_px(void);   /* port: widescreen */
++			if (((screenX - 40 - dw_ws_margin_px() < instances->x + obj->width) &&
++			     (instances->x < screenX + 360 + dw_ws_margin_px()) &&
+ 			     (screenY - 60 < instances->y + obj->height) &&
+ 			     (instances->y < screenY + 300)) ||
+ 			    (instances->flag & 0x80) ||
+--- a/src/main/map_object.c
++++ b/src/main/map_object.c
+@@ -1058,7 +1058,8 @@
+ 			gte_ldv0(&corner);
+ 			gte_rtps();
+ 			gte_stsxy((long *)&screen);
+-			if (isOffScreen(&screen, 320, 240) == 0) {
++			extern int dw_ws_margin_px(void);   /* port: widescreen (so desenho) */
++			if (isOffScreen(&screen, 320 + 2 * dw_ws_margin_px(), 240) == 0) {
+ 				return 0;
+ 			}
+ 		}

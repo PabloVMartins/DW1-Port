@@ -12,6 +12,9 @@ CONTROLES
            Q/W = L1/R1, E/R = L2/R2, Enter = START, Backspace = SELECT.
   Alt+Enter = tela cheia. F12 = salva uma foto da tela em PNG na pasta Capturas. Feche pelo X da janela.
 
+F10 durante o jogo: mostra no titulo da janela quanto tempo cada quadro leva
+(media, pior caso e quantos passaram do limite de 16,7 ms). Aperte de novo para esconder.
+
 Proporcao 16:9 (aba Imagem): tela larga que mostra mais cenario dos lados. Os
 ladrilhos do mapa que o jogo original nao desenha sao completados pelo port.
 
