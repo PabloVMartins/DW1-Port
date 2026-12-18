@@ -342,13 +342,16 @@ static void icon(int k, float x, float y, uint32_t c)
             rrect(x + 11, y + 7, 2.2f, 2.2f, 1.1f, c, 255); rrect(x + 13, y + 9.4f, 2.2f, 2.2f, 1.1f, c, 255); break;
     case 4: rrect_border(x + 1, y + 1, 14, 15, 2, 1.6f, c, C_SIDE, 255);                        /* memory card */
             rrect(x + 4, y + 4, 8, 4, 1, c, 255); break;
-    case 5: rrect_border(x, y, 16, 16, 8, 1.6f, c, C_SIDE, 255);                                /* sobre */
+    case 5: rrect_border(x + 2, y + 2, 12, 12, 2, 1.6f, c, C_SIDE, 255);                        /* mods (estrela de 4 pontas) */
+            tri(x + 8, y - 1, x + 5.5f, y + 8, x + 10.5f, y + 8, c); tri(x + 8, y + 17, x + 5.5f, y + 8, x + 10.5f, y + 8, c);
+            tri(x - 1, y + 8, x + 8, y + 5.5f, x + 8, y + 10.5f, c); tri(x + 17, y + 8, x + 8, y + 5.5f, x + 8, y + 10.5f, c); break;
+    case 6: rrect_border(x, y, 16, 16, 8, 1.6f, c, C_SIDE, 255);                                /* sobre */
             rrect(x + 7.2f, y + 7, 1.6f, 5.5f, 0.8f, c, 255); rrect(x + 7.2f, y + 3.6f, 1.6f, 1.6f, 0.8f, c, 255); break;
     }
 }
 
 /* ---------- telas ---------- */
-static const char *const page_names[UI_NPAGES] = { "Jogar", "Imagem", "Som e vídeos", "Controles", "Saves", "Sobre" };
+static const char *const page_names[UI_NPAGES] = { "Jogar", "Imagem", "Som e vídeos", "Controles", "Saves", "Mods", "Sobre" };
 static const char *const btn_names[DW_NBUTTONS] = { "Direcional ↑", "Direcional ↓", "Direcional ←", "Direcional →",
     "✕  (X)", "○  (Bolinha)", "□  (Quadrado)", "△  (Triângulo)", "L1", "R1", "L2", "R2", "Start", "Select" };
 
@@ -569,6 +572,18 @@ static void page_saves(Ui *ui, float y)
     if (ui->message[0]) text(F_MED, 13.5f, MAIN_X, y + 116, C_GREEN, 0, ui->message);
 }
 
+static void page_mods(Ui *ui, float y)
+{
+    static const char *const onoff[] = { "Desligado", "Ligado" };
+    (void)ui;
+    text(F_REG, 13.5f, MAIN_X, y + 20, C_MUTED, 0, "Mudanças opcionais no jogo. Desligadas, o jogo fica como o original (com as correções).");
+    y += 58;
+    section(y, "GINÁSIO", NULL, 0, ui);
+    y += 12;
+    row(y, "Bonus Try com super ajuda", "Roletas procuram o símbolo certo na volta toda (do Vicen04)");
+    dw_cfg.mod_bonus_super = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_bonus_super);
+}
+
 static void page_about(Ui *ui, float y)
 {
     char s[160];
@@ -665,6 +680,7 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
     case UI_PAGE_SOUND: page_sound(ui, y + 14); break;
     case UI_PAGE_CONTROLS: page_controls(ui, y + 2); break;
     case UI_PAGE_SAVES: page_saves(ui, y); break;
+    case UI_PAGE_MODS: page_mods(ui, y + 14); break;
     default: page_about(ui, y + 10); break;
     }
 

@@ -336,6 +336,10 @@ int main(int argc, char **argv)
         int n = gpu_threads_opt > 0 ? gpu_threads_opt : dw_cpu_count();
         gpu_set_threads(n > 16 ? 16 : n);
     }
+    {   /* mods (aba Mods do menu) */
+        extern int dw_mod_bonus_super;
+        dw_mod_bonus_super = dw_cfg.mod_bonus_super;
+    }
     {   /* 60 fps do Horizon: o proprio jogo desenha 3 vezes por tick, interpolando camera,
            personagens e ossos */
         extern int32_t MOD_FPS_MODE;
@@ -418,3 +422,5 @@ void dw_gl_present_test(const char *path)
     fclose(f);
 }
 #endif
+
+int dw_mod_bonus_super;   /* mod: Bonus Try com super ajuda (patch 0014) */

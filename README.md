@@ -85,6 +85,7 @@ do `inline_n.h` do decomp. Correções de bugs do jogo original que só aparecem
 
 ## Licença e direitos
 
+O mod "Bonus Try com super ajuda" (aba Mods do menu) vem do **Vicen04/Dw1DataAndPatches**.
 O ícone é um recorte da fan art de **Robbie Does Stuff** (installer/arte/), usada com crédito.
 
 O 60 fps (lógica a 20 Hz com quadros interpolados), as correções do gcc e várias correções de bugs

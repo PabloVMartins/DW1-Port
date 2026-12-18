@@ -1,0 +1,117 @@
+# port: mod Bonus Try com super ajuda (Vicen04/Dw1DataAndPatches), ligado pelo menu
+--- a/src/trn/trn_slots.c
++++ b/src/trn/trn_slots.c
+@@ -262,6 +262,10 @@
+ void TRN_chooseReelStop(int16_t i, SlotMachine *p)
+ {
+ 	int32_t j;
++	/* port: mod "Bonus Try com super ajuda" (Vicen04): a ajuda procura o simbolo na volta
++	   toda da roleta (13 posicoes) em vez de so 2 a frente */
++	extern int dw_mod_bonus_super;
++	int32_t dwReelScan = dw_mod_bonus_super ? 14 : 3;
+ 
+ 	switch (i) {
+ 	case 0:
+@@ -280,12 +284,12 @@
+ 			break;
+ 		case 2:
+ scan:
+-			for (j = 1; j < 3; j++) {
++			for (j = 1; j < dwReelScan; j++) {
+ 				if (TRN_D_8008F1AC[i][(p->reelPos[i] + 13 - j) % 13] == 7) {
+ 					break;
+ 				}
+ 			}
+-			if (j == 3) {
++			if (j == dwReelScan) {
+ 				p->stopSteps[i] = 0;
+ 				p->targetSymbol[i] = -1;
+ 			} else {
+@@ -304,12 +308,12 @@
+ 			if (p->targetSymbol[0] == 7) {
+ 				goto shift;
+ 			}
+-			for (j = 1; j < 3; j++) {
++			for (j = 1; j < dwReelScan; j++) {
+ 				if (TRN_D_8008F1AC[i][(p->reelPos[i] + 13 - j) % 13] == p->targetSymbol[0]) {
+ 					break;
+ 				}
+ 			}
+-			if ((j == 3) || (j == 0)) {
++			if ((j == dwReelScan) || (j == 0)) {
+ 				p->stopSteps[i] = 0;
+ 				p->targetSymbol[i] = -2;
+ 			} else {
+@@ -336,12 +340,12 @@
+ 				break;
+ 			}
+ 			if (p->targetSymbol[0] != 7) {
+-				for (j = 1; j < 3; j++) {
++				for (j = 1; j < dwReelScan; j++) {
+ 					if (TRN_D_8008F1AC[i][(p->reelPos[i] + 13 - j) % 13] == p->targetSymbol[0]) {
+ 						break;
+ 					}
+ 				}
+-				if ((j == 3) || (j == 0)) {
++				if ((j == dwReelScan) || (j == 0)) {
+ 					p->stopSteps[i] = 0;
+ 					p->targetSymbol[i] = -2;
+ 				} else {
+--- a/src/trn2/trn2_slots.c
++++ b/src/trn2/trn2_slots.c
+@@ -262,6 +262,10 @@
+ void TRN2_chooseReelStop(int16_t i, SlotMachine *p)
+ {
+ 	int32_t j;
++	/* port: mod "Bonus Try com super ajuda" (Vicen04): a ajuda procura o simbolo na volta
++	   toda da roleta (13 posicoes) em vez de so 2 a frente */
++	extern int dw_mod_bonus_super;
++	int32_t dwReelScan = dw_mod_bonus_super ? 14 : 3;
+ 
+ 	switch (i) {
+ 	case 0:
+@@ -280,12 +284,12 @@
+ 			break;
+ 		case 2:
+ scan:
+-			for (j = 1; j < 3; j++) {
++			for (j = 1; j < dwReelScan; j++) {
+ 				if (TRN2_D_8008DAA8[i][(p->reelPos[i] + 13 - j) % 13] == 7) {
+ 					break;
+ 				}
+ 			}
+-			if (j == 3) {
++			if (j == dwReelScan) {
+ 				p->stopSteps[i] = 0;
+ 				p->targetSymbol[i] = -1;
+ 			} else {
+@@ -304,12 +308,12 @@
+ 			if (p->targetSymbol[0] == 7) {
+ 				goto shift;
+ 			}
+-			for (j = 1; j < 3; j++) {
++			for (j = 1; j < dwReelScan; j++) {
+ 				if (TRN2_D_8008DAA8[i][(p->reelPos[i] + 13 - j) % 13] == p->targetSymbol[0]) {
+ 					break;
+ 				}
+ 			}
+-			if ((j == 3) || (j == 0)) {
++			if ((j == dwReelScan) || (j == 0)) {
+ 				p->stopSteps[i] = 0;
+ 				p->targetSymbol[i] = -2;
+ 			} else {
+@@ -336,12 +340,12 @@
+ 				break;
+ 			}
+ 			if (p->targetSymbol[0] != 7) {
+-				for (j = 1; j < 3; j++) {
++				for (j = 1; j < dwReelScan; j++) {
+ 					if (TRN2_D_8008DAA8[i][(p->reelPos[i] + 13 - j) % 13] == p->targetSymbol[0]) {
+ 						break;
+ 					}
+ 				}
+-				if ((j == 3) || (j == 0)) {
++				if ((j == dwReelScan) || (j == 0)) {
+ 					p->stopSteps[i] = 0;
+ 					p->targetSymbol[i] = -2;
+ 				} else {
