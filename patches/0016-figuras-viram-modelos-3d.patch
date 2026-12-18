@@ -1,7 +1,7 @@
 # port: Digimon em figura 2D no cenario viram o modelo 3D (aba Mods)
 --- a/src/main/overworld.c
 +++ b/src/main/overworld.c
-@@ -464,6 +464,244 @@
+@@ -464,6 +464,283 @@
  	}
  }
  
@@ -24,6 +24,7 @@
 +	uint8_t sprW;     /* tamanho da figura (0 = qualquer): confere que e a figura certa */
 +	uint8_t sprH;
 +	int16_t rotX;     /* inclinacao para a frente */
++	uint8_t talk;     /* 1 = encostar e apertar o botao usa o gatilho de conversa do chao perto */
 +} DwSpriteNpc;
 +#define DW_ANCORA 0x7fff
 +static const DwSpriteNpc DW_SPRITE_NPCS[] = {
@@ -31,7 +32,7 @@
 +	{ 218, 218, 7, 15, 0x380, -120, 18, 46, 4600, 48, 64 },  /* casa do Jijimon: Punimon no sofa */
 +	{ 168, 179, 68, 44, 0x180, 20, 16, 30, 5000, 32, 40 },   /* File City de baixo: Tanemon no canteiro */
 +	{ 204, 204, 68, 44, 0x180, 20, 16, 30, 5000, 32, 40 },
-+	{ 180, 203, 108, 49, 0xE00, 0, 34, 34, 3400, 48, 48, 0x100 },   /* File City de cima: Coelamon na barraca */
++	{ 180, 203, 108, 49, 0xE00, 0, 34, 34, 3400, 48, 48, 0x100, 1 },   /* File City de cima: Coelamon na barraca */
 +};
 +#define DW_SPRITE_NPC_COUNT ((int32_t)(sizeof(DW_SPRITE_NPCS) / sizeof(DW_SPRITE_NPCS[0])))
 +static int8_t DW_SPRITE_NPC_ENTITY[188]; /* figura -> entidade (0 = nenhuma) */
@@ -179,6 +180,44 @@
 +	return 0;
 +}
 +
++int32_t dw_sprite_npc_hit = -1; /* entidade (10/11) em que o jogador encostou neste tique */
++extern int32_t getTileTrigger(VECTOR *pos);
++
++/* gatilho de conversa (80..109, com botao) mais perto do modelo em que o jogador encostou */
++int32_t dwSpriteNpcTalkTrigger(void)
++{
++	Entity *e;
++	VECTOR p;
++	int32_t dx, dz, t, d, best = -1, bestD = 0x7fffffff;
++
++	if (dw_sprite_npc_hit < 10 || dw_sprite_npc_hit > 11) {
++		return -1;
++	}
++	if (!DW_SPRITE_NPC_CFG[dw_sprite_npc_hit - 10].talk) {
++		return -1;
++	}
++	e = ENTITY_TABLE[dw_sprite_npc_hit];
++	if (e == NULL) {
++		return -1;
++	}
++	for (dz = -400; dz <= 400; dz += 50) {
++		for (dx = -400; dx <= 400; dx += 50) {
++			p = e->posData->location;
++			p.vx += dx;
++			p.vz += dz;
++			t = getTileTrigger(&p);
++			if (t >= 80 && t < 110) {
++				d = dx * dx + dz * dz;
++				if (d < bestD) {
++					bestD = d;
++					best = t;
++				}
++			}
++		}
++	}
++	return best;
++}
++
 +/* o modelo ignora a mascara do cenario so dentro do retangulo onde a figura era desenhada */
 +void dwSpriteNpcBeginDraw(int32_t instanceId)
 +{
@@ -246,7 +285,7 @@
  void tickMapOverlays(LocalMapObjectInstance *instances, int16_t screenX,
                       int16_t screenY)
  {
-@@ -480,6 +718,8 @@
+@@ -480,6 +757,8 @@
  		tickMist();
  	}
  
@@ -255,7 +294,7 @@
  	for (i = 0; i < 188; i++) {
  		draw = &MOD_OVERLAY_DRAW[i];
  		draw->kind = 0;
-@@ -539,7 +779,7 @@
+@@ -539,7 +818,7 @@
  	org = ACTIVE_ORDERING_TABLE->org;
  	for (i = 0; i < 188; i++, instances++) {
  		draw = &MOD_OVERLAY_DRAW[i];
@@ -264,7 +303,7 @@
  			continue;
  		}
  		obj = &LOCAL_MAP_OBJECTS[instances->animSprites[draw->frame]];
-@@ -1233,6 +1473,7 @@
+@@ -1233,6 +1512,7 @@
  	Entity *entity;
  	int32_t i;
  	int32_t j;
@@ -272,17 +311,23 @@
  
  	for (j = 0; j < 8; j++) {
  		unloaded[j] = -1;
-@@ -1961,3 +2202,4 @@
+@@ -1961,3 +2241,4 @@
  }
  
  void renderPlayerMenu(void);
 +
 --- a/src/main/map.c
 +++ b/src/main/map.c
-@@ -3592,6 +3592,19 @@
+@@ -3592,6 +3592,29 @@
  		}
  	}
  
++	{
++		extern int32_t dw_sprite_npc_hit;
++		if (entity == ENTITY_TABLE[0]) {
++			dw_sprite_npc_hit = -1;
++		}
++	}
 +	/* port: modelos que trocam figuras 2D (entidades 10 e 11) sao solidos no mapa, como
 +	   parede (codigo 10): sem conversa e sem entrar na conta dos NPCs */
 +	if (GAME_STATE == 0) {
@@ -290,7 +335,11 @@
 +			other = ENTITY_TABLE[i];
 +			if ((other != NULL) && (other != entity) && (other->isOnMap != 0) &&
 +			    (entityCheckEntityCollision(entity, other, dx, dz) != 0)) {
++				extern int32_t dw_sprite_npc_hit;
 +				*loc = saved;
++				if (entity == ENTITY_TABLE[0]) {
++					dw_sprite_npc_hit = i;
++				}
 +				return 10;
 +			}
 +		}
@@ -299,7 +348,7 @@
  	*loc = saved;
  
  	return -1;
-@@ -4268,6 +4281,10 @@
+@@ -4268,6 +4291,10 @@
  	clearMapDigimon();
  	loadMapEntities(GENERAL_BUFFER_PTR + entityOffset, mapId,
  			CURRENT_EXIT);
@@ -542,3 +591,27 @@
  		name = PTR_DIGIMON_FILE_NAMES[digimonType];
  		loadDigimonTexture(digimonType, name, m);
  		concatStrings(path, MAIN_D_8011D46C, name);
+--- a/src/main/tamer.c
++++ b/src/main/tamer.c
+@@ -647,6 +647,21 @@
+ 		}
+ 	} else if (collision == 10) {
+ 		collisionGrace(NULL, ENTITY_TABLE[0], 0, 0);
++		{
++			/* port: encostou num modelo que troca figura 2D (Coelamon da barraca) e apertou o
++			   botao: usa o gatilho de conversa do chao mais proximo dele, como se o jogador
++			   estivesse no ladrilho da frente da figura */
++			extern int32_t dwSpriteNpcTalkTrigger(void);
++			int32_t t;
++			if (((CHANGED_INPUT & CONFIRM_BUTTON) != 0) && (IS_SCRIPT_PAUSED == 1) &&
++			    ((t = dwSpriteNpcTalkTrigger()) >= 0)) {
++				removeTriangleMenu();
++				closeInventoryBoxes();
++				removeUIBox1();
++				callScriptSection(CURRENT_SCRIPT_ID, t, 0);
++				return; /* nao chama o mesmo gatilho de novo pelo ladrilho embaixo do jogador */
++			}
++		}
+ 	}
+ 
+ 	if (TAMER_STATE != 0) {
