@@ -400,7 +400,7 @@ static void pad_display(const char *cfgv, char *out, size_t n)
 static const char *const onoff[] = { "Desligado", "Ligado" };
 static const char *const naosim[] = { "Não", "Sim" };
 static const char *const escalas[] = { "1×", "2×", "3×", "4×", "5×" };
-static const char *const props[] = { "4:3", "16:9", "Esticar", "Inteiro" };
+static const char *const props[] = { "4:3", "16:9" };
 static const char *const imgq[] = { "Nítida", "Suavizada" };
 static const char *const resol[] = { "1× original", "2×", "3×", "4×" };
 
@@ -414,7 +414,7 @@ static void page_play(Ui *ui, float y)
     y += 94;
     section(y, "IMAGEM E SOM", "Todas as configurações", UI_PAGE_IMAGE, ui);
     y += 12;
-    row(y, "Resolução interna", "Modelos 3D e bordas mais nítidos; 4× pede mais do processador");
+    row(y, "Resolução interna", "Mais nítido e sem tremor nos modelos 3D; 4× pede mais do processador");
     dw_cfg.resolucao = segmented(MAIN_X + MAIN_W, y + 10, resol, 4, dw_cfg.resolucao - 1) + 1;
     y += 54;
     row(y, "Tamanho da janela", "Tamanho inicial; a janela pode ser redimensionada");
@@ -443,27 +443,18 @@ static void page_image(Ui *ui, float y)
     y += 70;
     section(y, "IMAGEM", NULL, 0, ui);
     y += 12;
-    row(y, "Resolução interna", "Modelos 3D e bordas mais nítidos; 4× pede mais do processador");
+    row(y, "Resolução interna", "Mais nítido e sem tremor nos modelos 3D; 4× pede mais do processador");
     dw_cfg.resolucao = segmented(MAIN_X + MAIN_W, y + 10, resol, 4, dw_cfg.resolucao - 1) + 1;
     y += 50;
-    row(y, "Proporção", "4:3 original · 16:9 mostra mais cenário · esticar · inteiro");
-    {   /* 16:9 e o widescreen (imagem 4:3 + margens); os outros valores sao os de antes */
-        int cur = dw_cfg.widescreen ? 1 : (dw_cfg.proporcao == 0 ? 0 : dw_cfg.proporcao + 1);
-        int sel = segmented(MAIN_X + MAIN_W, y + 10, props, 4, cur);
-        if (sel != cur) {
-            dw_cfg.widescreen = sel == 1;
-            dw_cfg.proporcao = sel <= 1 ? 0 : sel - 1;
-        }
-    }
+    row(y, "Proporção", "4:3 como no original · 16:9 mostra mais cenário dos lados");
+    dw_cfg.widescreen = segmented(MAIN_X + MAIN_W, y + 10, props, 2, dw_cfg.widescreen ? 1 : 0);
+    dw_cfg.proporcao = 0;
     y += 50;
     row(y, "Pixels", "Nítidos como no original ou suavizados");
     dw_cfg.suavizar = segmented(MAIN_X + MAIN_W, y + 10, imgq, 2, dw_cfg.suavizar);
     y += 50;
     row(y, "60 fps suave", "Quadros intermediários; o jogo continua na mesma velocidade");
     dw_cfg.suave = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.suave);
-    y += 50;
-    row(y, "Geometria precisa", "Tira o tremor dos modelos 3D (só com resolução 2× ou mais)");
-    dw_cfg.precisao = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.precisao);
 }
 
 static void page_sound(Ui *ui, float y)

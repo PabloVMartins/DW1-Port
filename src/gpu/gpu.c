@@ -30,6 +30,16 @@ void gpu_reset(Gpu *g)
 
 /* ---------- VRAM ---------- */
 static void h_from_native(Gpu *g, int x, int y, int w, int h);
+/* variaveis de ambiente de depuracao: lidas uma vez (getenv no Windows e lento) */
+static const char *dbg_env(const char *name)
+{
+    static struct { const char *name, *val; } tab[24];
+    static int n;
+    int i;
+    for (i = 0; i < n; i++) if (tab[i].name == name || !strcmp(tab[i].name, name)) return tab[i].val;
+    if (n < 24) { tab[n].name = name; tab[n].val = getenv(name); return tab[n++].val; }
+    return getenv(name);
+}
 static inline uint16_t *hvp(const Gpu *g, int X, int Y);
 #define HV(g, X, Y) (*hvp((g), (X), (Y)))
 #define WS_X0 0      /* area de tela do jogo na VRAM (dois buffers de 320x240 empilhados) */
@@ -91,12 +101,12 @@ void gpu_move_image(Gpu *g, int sx, int sy, int dx, int dy, int w, int h)
 typedef struct { const uint8_t *img; int black, x, y; } WsTile;
 static WsTile ws_tiles[64];
 static int ws_ntiles;
-void dw_ws_dbg(int a, int b, int c) { if (getenv("DW_WS_STAT")) fprintf(stderr, "[ws] camera %d lim %d margem %d\n", a, b, c); }
-void dw_ws_dbg2(int a, int b, int c, int d, int e, int f) { if (getenv("DW_WS_STAT")) fprintf(stderr, "[ws] t %d,%d em %d,%d janela %d,%d\n", a, b, c, d, e, f); }
+void dw_ws_dbg(int a, int b, int c) { if (dbg_env("DW_WS_STAT")) fprintf(stderr, "[ws] camera %d lim %d margem %d\n", a, b, c); }
+void dw_ws_dbg2(int a, int b, int c, int d, int e, int f) { if (dbg_env("DW_WS_STAT")) fprintf(stderr, "[ws] t %d,%d em %d,%d janela %d,%d\n", a, b, c, d, e, f); }
 int dw_ws_margin_px(void) { extern Gpu dw_gpu; return dw_gpu.wsb ? dw_gpu.ws_m : 0; }
 void dw_ws_tile(void *img, int black, int x, int y)
 {
-    if (getenv("DW_WS_STAT")) fprintf(stderr, "[ws] ladrilho %d,%d preto=%d\n", x, y, black);
+    if (dbg_env("DW_WS_STAT")) fprintf(stderr, "[ws] ladrilho %d,%d preto=%d\n", x, y, black);
     if (ws_ntiles < 64) { ws_tiles[ws_ntiles].img = (const uint8_t *)img; ws_tiles[ws_ntiles].black = black || !img; ws_tiles[ws_ntiles].x = x; ws_tiles[ws_ntiles].y = y; ws_ntiles++; }
 }
 static void ws_emit_tiles(Gpu *g);
@@ -105,7 +115,7 @@ void gpu_fill_rect(Gpu *g, int x, int y, int w, int h, uint8_t r, uint8_t gr, ui
 {
     uint16_t c = gpu_rgb15(r, gr, b);
     int i, j;
-    if (getenv("DW_FILLDUMP")) fprintf(stderr, "[fill] %d,%d %dx%d cor %04x\n", x, y, w, h, c);
+    if (dbg_env("DW_FILLDUMP")) fprintf(stderr, "[fill] %d,%d %dx%d cor %04x\n", x, y, w, h, c);
     for (j = 0; j < h; j++)
         for (i = 0; i < w; i++)
             g->vram[(y + j) & (GPU_VRAM_H - 1)][(x + i) & (GPU_VRAM_W - 1)] = c;
@@ -620,9 +630,6 @@ static void h_run_band(Gpu *g, int band)
     for (i = 0; i < hq_n; i++) {
         const HCmd *c = &hq[i];
         cx.st = c->st;
-        if (getenv("DW_WIDEDUMP") && band == 0 && !c->tex && ((c->type == HC_RECT && c->w >= 300) || (c->type == HC_TRI && imax(c->v[0].x, imax(c->v[1].x, c->v[2].x)) - imin(c->v[0].x, imin(c->v[1].x, c->v[2].x)) >= 300)))
-            fprintf(stderr, "[wide] tipo %d semi %d x %d w %d clip %d,%d-%d,%d cor %d,%d,%d\n", c->type, c->semi, c->type == HC_RECT ? c->x : imin(c->v[0].x, imin(c->v[1].x, c->v[2].x)), c->type == HC_RECT ? c->w : 0, c->st.clip_x1, c->st.clip_y1, c->st.clip_x2, c->st.clip_y2, c->type == HC_RECT ? c->r : c->v[0].r, c->type == HC_RECT ? c->gr : c->v[0].g, c->type == HC_RECT ? c->b : c->v[0].b);
-        if (getenv("DW_WS_CLIP") && band == 0 && c->type == HC_TRI && c->v[0].x < c->st.clip_x1) fprintf(stderr, "[clip] v %d,%d clip %d,%d-%d,%d ofs %d\n", c->v[0].x, c->v[0].y, c->st.clip_x1, c->st.clip_y1, c->st.clip_x2, c->st.clip_y2, c->ox);
         if (g->wsb && cx.st.clip_x1 <= WS_X0 && cx.st.clip_x2 >= WS_X0 + WS_W - 1 && cx.st.clip_y1 >= 0 && cx.st.clip_y2 < WS_H
             && ws_world(c)) {
             /* desenho do mundo na tela inteira: libera as margens do widescreen (a interface
@@ -972,7 +979,7 @@ int gpu_interp_render(Gpu *g, float t)
     int i, k, S = g->hs, nmax, odx = 0, ody = 0, ndx = 0, ndy = 0, found = 0;
     uint32_t need;
     if (!gpu_interp_enabled || !il_fresh || !g->hv || g->disp_rgb24 || !g->disp_enabled) return 0;
-    if (getenv("DW_INTERP_T1")) t = 1.0f;
+    if (dbg_env("DW_INTERP_T1")) t = 1.0f;
     if (il_old.n == 0 || il_new.n == 0) return 0;
     /* deslocamentos de desenho dos dois quadros (buffer da frente x buffer de tras) */
     /* origem do buffer de cada quadro = a area de desenho mais usada pelos comandos */
@@ -1105,14 +1112,14 @@ int gpu_interp_render(Gpu *g, float t)
             sm_y = -((1.0f - t) * prev_dy + t * cur_dy) * 0.5f;
             /* sinal: d = antigo - novo; o caminho suave fica entre os dois */
             sm_x = -sm_x; sm_y = -sm_y;
-            if (getenv("DW_NOSMOOTH")) sm_x = sm_y = 0;
+            if (dbg_env("DW_NOSMOOTH")) sm_x = sm_y = 0;
         }
-        if (getenv("DW_CAMDUMP")) fprintf(stderr, "[cam] t=%.2f cam %.2f,%.2f n2d=%d\n", t, cam_dx, cam_dy, n2d);
-        if (getenv("DW_LINEDUMP")) {
+        if (dbg_env("DW_CAMDUMP")) fprintf(stderr, "[cam] t=%.2f cam %.2f,%.2f n2d=%d\n", t, cam_dx, cam_dy, n2d);
+        if (dbg_env("DW_LINEDUMP")) {
             for (i = 0; i < il_new.n; i++) if (il_new.c[i].type == HC_LINE)
                 fprintf(stderr, "[lin t=%.2f] #%d (%d,%d)-(%d,%d) ok=%d clip=%d,%d\n", t, i, il_new.c[i].v[0].x, il_new.c[i].v[0].y, il_new.c[i].v[1].x, il_new.c[i].v[1].y, okv[i], il_new.c[i].st.clip_x1, il_new.c[i].st.clip_y1);
         }
-        if (getenv("DW_INTERP_STAT")) {
+        if (dbg_env("DW_INTERP_STAT")) {
             int nt = 0, ntid = 0, nr = 0, nl = 0, nf = 0, nok = 0;
             for (i = 0; i < il_new.n; i++) {
                 const HCmd *c = &il_new.c[i];
@@ -1122,14 +1129,14 @@ int gpu_interp_render(Gpu *g, float t)
             }
             fprintf(stderr, "[interp] tri %d (com id %d) ret %d lin %d outros %d, interpolaveis %d\n", nt, ntid, nr, nl, nf, nok);
         }
-        if (getenv("DW_INTERP_STAT")) {
+        if (dbg_env("DW_INTERP_STAT")) {
             uint32_t j; int ng = 0, nr = 0;
             for (j = 0; j <= gmask; j++) if (grp[j].key) { ng++; { fprintf(stderr, "  grupo %d/%d novos %d\n", (int)grp[j].y, (int)grp[j].x, (int)grp[j].z); if ((grp[j].y > grp[j].x * 0.08f || grp[j].z > grp[j].x * 0.25f)) nr++; } }
             fprintf(stderr, "[interp] t=%.2f modelos %d, sem interpolar %d\n", t, ng, nr);
         }
-        if (getenv("DW_PROBE")) {
+        if (dbg_env("DW_PROBE")) {
             int qx = 0, qy = 0;
-            sscanf(getenv("DW_PROBE"), "%d,%d", &qx, &qy);
+            sscanf(dbg_env("DW_PROBE"), "%d,%d", &qx, &qy);
             for (i = 0; i < il_new.n; i++) {
                 const HCmd *c = &il_new.c[i];
                 int mnx, mxx, mny, mxy;
@@ -1204,7 +1211,6 @@ int gpu_interp_render(Gpu *g, float t)
                 /* 2D: so interpola o que andou junto com a camera (ladrilhos e enfeites do
                    cenario); a interface fica parada */
                 if (cam_dx == 0 && cam_dy == 0) ok = 0;
-                if (getenv("DW_OLD2D") && !big2d(&c)) ok = 0;
                 for (k = 0; k < nv && ok; k++) {
                     float px, py, nx, ny;
                     vpos(&c, k, &nx, &ny);
@@ -1245,8 +1251,6 @@ int gpu_interp_render(Gpu *g, float t)
                     }
                 }
             }
-            if (getenv("DW_MOVEDUMP") && memcmp(&c, &il_new.c[i], sizeof c))
-                fprintf(stderr, "[mov t=%.2f] #%d tipo %d tex %d (%d,%d)->(%d,%d) ids %x %x %x\n", t, i, c.type, c.tex, il_new.c[i].v[0].x, il_new.c[i].v[0].y, c.v[0].x, c.v[0].y, c.v[0].id, c.v[1].id, c.v[2].id);
             if (hq_n == hq_cap) {
                 if (hq_cap >= 16384) gpu_hflush(g);
                 else { hq_cap = hq_cap ? hq_cap * 2 : 1024; hq = (HCmd *)realloc(hq, sizeof *hq * (size_t)hq_cap); }

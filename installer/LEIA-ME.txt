@@ -19,8 +19,7 @@ ladrilhos do mapa que o jogo original nao desenha sao completados pelo port.
 esta opcao o port mostra quadros intermediarios e a imagem fica a 60, sem
 acelerar o jogo. Desligue se notar algum modelo se deformando nas trocas de pose.
 
-Geometria precisa (aba Imagem): com resolucao interna 2x ou mais, tira o tremor
-dos modelos 3D. Pode ser desligada se preferir o visual original do PS1.
+Resolucao interna 2x ou mais: alem de mais nitida, tira o tremor dos modelos 3D.
 
 CONFIGURACOES
   Resolucao interna (menu: Jogar ou Imagem): 1x e o original do PS1; 2x, 3x e 4x desenham o

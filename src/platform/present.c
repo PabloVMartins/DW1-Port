@@ -52,7 +52,7 @@ int dw_present_init(const char *titulo, int escala)
             dw_audio_sink = audio_sink;
         }
     }
-    win = SDL_CreateWindow(titulo, 320 * escala, 240 * escala,
+    win = SDL_CreateWindow(titulo, (dw_cfg.widescreen ? 427 : 320) * escala, 240 * escala,
                            SDL_WINDOW_RESIZABLE | (dw_cfg.tela_cheia ? SDL_WINDOW_FULLSCREEN : 0));
     ren = win ? SDL_CreateRenderer(win, NULL) : NULL;
     if (!ren) { SDL_Log("janela: %s", SDL_GetError()); return 1; }
