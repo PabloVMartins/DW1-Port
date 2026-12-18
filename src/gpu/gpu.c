@@ -119,6 +119,12 @@ int dw_hud_cur;   /* lado (-1/+1) da primitiva sendo desenhada, 0 = nenhum */
 extern unsigned char *GsGetWorkBase(void);
 void dw_hud_begin(int side)
 {
+    const uint8_t *now = GsGetWorkBase();
+    int i;
+    /* a area de pacotes recomecou (quadro novo, ou um quadro desenhado e descartado pela
+       velocidade x2 da batalha): os trechos antigos nao valem mais */
+    for (i = 0; i < hud_n; i++)
+        if (now < hud_r[i].b) { hud_n = 0; break; }
     if (hud_sp < 8) { hud_st[hud_sp].a = GsGetWorkBase(); hud_st[hud_sp].side = side; }
     hud_sp++;
 }
