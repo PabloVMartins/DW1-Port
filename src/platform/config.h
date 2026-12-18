@@ -17,6 +17,7 @@ typedef struct {
     int mod_bonus_super; /* mod: Bonus Try com super ajuda (Vicen04) */
     int mod_run;         /* mod: segurar R1 no mapa corre (andar devagar vai para o R2) */
     int mod_battle_speed; /* mod: R2 na batalha alterna x1/x2 */
+    int mod_sprite_npcs; /* mod: Digimon em figura 2D viram modelo 3D */
 } DwConfig;
 
 extern DwConfig dw_cfg;

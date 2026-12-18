@@ -115,7 +115,7 @@ void gpu_move_image(Gpu *g, int sx, int sy, int dx, int dy, int w, int h)
 static struct { const uint8_t *a, *b; int side; } hud_r[64];
 static int hud_n, hud_sp;
 static struct { const uint8_t *a; int side; } hud_st[8];
-int dw_hud_cur;   /* lado (-1/+1) da primitiva sendo desenhada, 0 = nenhum */
+int dw_hud_cur;   /* lado (-1/+1) da primitiva sendo desenhada, 0 = nenhum; 2 = mundo; 3 = sem teste de mascara */
 extern unsigned char *GsGetWorkBase(void);
 void dw_hud_begin(int side)
 {
@@ -1100,11 +1100,13 @@ static void poly(Gpu *g, const uint32_t *w, int n)
     if (g->hv) {
         HCmd *c = h_push(g, HC_TRI);
         c->hud = (uint8_t)(g->wsb && dw_hud_cur);
+        if (dw_hud_cur == 3) c->st.check_mask = 0;   /* 3 = modelo no lugar de figura 2D: sem mascara */
         c->tex = (uint8_t)tex; c->semi = (uint8_t)semi; c->raw = (uint8_t)raw; c->clutx = clutx; c->cluty = cluty;
         c->v[0] = v[0]; c->v[1] = v[1]; c->v[2] = v[2];
         if (quad) {
             c = h_push(g, HC_TRI);
             c->hud = (uint8_t)(g->wsb && dw_hud_cur);
+            if (dw_hud_cur == 3) c->st.check_mask = 0;
             c->tex = (uint8_t)tex; c->semi = (uint8_t)semi; c->raw = (uint8_t)raw; c->clutx = clutx; c->cluty = cluty;
             c->v[0] = v[1]; c->v[1] = v[2]; c->v[2] = v[3];
         }

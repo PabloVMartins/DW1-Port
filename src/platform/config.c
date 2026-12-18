@@ -31,7 +31,8 @@ DwConfig dw_cfg = {
     0,   /* processador */
     0,   /* mod_bonus_super */
     1,   /* mod_run */
-    1    /* mod_battle_speed */
+    1,   /* mod_battle_speed */
+    1    /* mod_sprite_npcs */
 };
 
 const char *const dw_cfg_button_names[DW_NBUTTONS] = {
@@ -81,7 +82,9 @@ void dw_config_save(const char *path)
         "; segurar R1 no mapa corre (o andar devagar vai para o R2)\n"
         "correr_r1 = %d\n"
         "; R2 na batalha alterna a velocidade entre x1 e x2\n"
-        "velocidade_batalha_r2 = %d\n\n"
+        "velocidade_batalha_r2 = %d\n"
+        "; Digimon desenhados como figura 2D no cenario viram o modelo 3D\n"
+        "digimon_3d = %d\n\n"
         "[som]\n"
         "; 0 = sem som\n"
         "som = %d\n"
@@ -95,7 +98,7 @@ void dw_config_save(const char *path)
         "; nomes das teclas como no SDL (ex.: Up, Return, Space, Left Shift, Keypad 8);\n"
         "; mais de uma tecla por botao separadas por virgula\n",
         dw_cfg.configurador, dw_cfg.escala, dw_cfg.tela_cheia, dw_cfg.suavizar,
-        dw_cfg.resolucao, dw_cfg.suave, dw_cfg.widescreen, dw_cfg.processador, dw_cfg.mod_bonus_super, dw_cfg.mod_run, dw_cfg.mod_battle_speed, dw_cfg.som, dw_cfg.volume, dw_cfg.volume_videos, dw_cfg.videos);
+        dw_cfg.resolucao, dw_cfg.suave, dw_cfg.widescreen, dw_cfg.processador, dw_cfg.mod_bonus_super, dw_cfg.mod_run, dw_cfg.mod_battle_speed, dw_cfg.mod_sprite_npcs, dw_cfg.som, dw_cfg.volume, dw_cfg.volume_videos, dw_cfg.videos);
     for (i = 0; i < DW_NBUTTONS; i++) fprintf(f, "%s = %s\n", dw_cfg_button_names[i], dw_cfg.teclas[i]);
     fprintf(f, "\n[controle]\n"
                "; botoes do controle: sul, leste, oeste, norte (posicao, como no PlayStation),\n"
@@ -130,6 +133,7 @@ void dw_config_load(const char *path)
             if (!strcmp(k, "bonus_try_super_ajuda")) dw_cfg.mod_bonus_super = n != 0;
             else if (!strcmp(k, "correr_r1")) dw_cfg.mod_run = n != 0;
             else if (!strcmp(k, "velocidade_batalha_r2")) dw_cfg.mod_battle_speed = n != 0;
+            else if (!strcmp(k, "digimon_3d")) dw_cfg.mod_sprite_npcs = n != 0;
         } else if (!strcmp(sec, "janela")) {
             if (!strcmp(k, "escala") && n >= 1 && n <= 10) dw_cfg.escala = n;
             else if (!strcmp(k, "tela_cheia")) dw_cfg.tela_cheia = n != 0;

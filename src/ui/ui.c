@@ -578,6 +578,11 @@ static void page_mods(Ui *ui, float y)
     (void)ui;
     text(F_REG, 13.5f, MAIN_X, y + 20, C_MUTED, 0, "Mudanças opcionais no jogo. Desligadas, o jogo fica como o original (com as correções).");
     y += 58;
+    section(y, "VISUAL", NULL, 0, ui);
+    y += 12;
+    row(y, "Digimon 3D no cenário", "Digimon que o jogo desenha como figura plana viram o modelo 3D");
+    dw_cfg.mod_sprite_npcs = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_sprite_npcs);
+    y += 70;
     section(y, "GINÁSIO", NULL, 0, ui);
     y += 12;
     row(y, "Bonus Try com super ajuda", "Roletas procuram o símbolo certo na volta toda (do Vicen04)");

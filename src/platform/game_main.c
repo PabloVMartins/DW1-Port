@@ -341,6 +341,7 @@ int main(int argc, char **argv)
         dw_mod_bonus_super = dw_cfg.mod_bonus_super;
         dw_mod_run = dw_cfg.mod_run;
         dw_mod_battle_speed = dw_cfg.mod_battle_speed;
+        { extern int dw_mod_sprite_npcs; dw_mod_sprite_npcs = dw_cfg.mod_sprite_npcs; }
     }
     {   /* 60 fps do Horizon: o proprio jogo desenha 3 vezes por tick, interpolando camera,
            personagens e ossos */
@@ -426,4 +427,4 @@ void dw_gl_present_test(const char *path)
 #endif
 
 int dw_mod_bonus_super;   /* mod: Bonus Try com super ajuda (patch 0014) */
-int dw_mod_run = 1, dw_mod_battle_speed = 1;   /* mods: correr no R1, velocidade da batalha no R2 (patch 0015) */
+int dw_mod_run = 1, dw_mod_battle_speed = 1, dw_mod_sprite_npcs = 1;   /* mods: correr no R1, velocidade da batalha no R2 (patch 0015) */
