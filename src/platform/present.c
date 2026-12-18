@@ -17,6 +17,8 @@ static SDL_Texture *tex;
 static int tex_w, tex_h;
 static uint64_t next_ns;
 static uint32_t *px;   /* fora do .bss: so o host usa */
+static void SDLCALL sdl_log_to_stderr(void *u, int cat, SDL_LogPriority pri, const char *msg)
+{ (void)u; (void)cat; (void)pri; fprintf(stderr, "[sdl] %s\n", msg); }
 static SDL_GLContext glctx;   /* desenho na placa de video */
 static void *gl_proc(const char *name) { return (void *)SDL_GL_GetProcAddress(name); }
 void ggl_present(const Gpu *g, int ow, int oh, float dx, float dy, float dw, float dh, int linear,
@@ -39,6 +41,7 @@ static void audio_sink(const int16_t *pcm, int frames)
 int dw_present_init(const char *titulo, int escala)
 {
     SDL_strlcpy(win_title, titulo, sizeof win_title);
+    SDL_SetLogOutputFunction(sdl_log_to_stderr, NULL);
     SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON, "1");        /* icone do executavel (recurso 1) */
     SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON_SMALL, "1");
     if (!SDL_Init(SDL_INIT_VIDEO)) { SDL_Log("SDL_Init: %s", SDL_GetError()); return 1; }
@@ -67,14 +70,17 @@ int dw_present_init(const char *titulo, int escala)
         extern int ggl_load(void *(*getproc)(const char *));
         const char *cpu = SDL_getenv("DW_CPU");
         if (!(cpu && *cpu && *cpu != '0') && !dw_cfg.processador) {
+            fprintf(stderr, "[port] criando janela OpenGL\n");
             SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
             SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
             SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
             SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
             win = SDL_CreateWindow(titulo, (dw_cfg.widescreen ? 427 : 320) * escala, 240 * escala,
                                    SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | (dw_cfg.tela_cheia ? SDL_WINDOW_FULLSCREEN : 0));
-            if (win && (glctx = SDL_GL_CreateContext(win)) != NULL && SDL_GL_MakeCurrent(win, glctx)
-                && ggl_load(gl_proc) == 0) {
+            fprintf(stderr, "[port] janela %s\n", win ? "criada" : SDL_GetError());
+            if (win) glctx = SDL_GL_CreateContext(win);
+            fprintf(stderr, "[port] contexto OpenGL %s\n", glctx ? "criado" : SDL_GetError());
+            if (win && glctx && SDL_GL_MakeCurrent(win, glctx) && ggl_load(gl_proc) == 0) {
                 SDL_GL_SetSwapInterval(0);   /* o ritmo de 60 Hz e do proprio port */
                 fprintf(stderr, "[port] desenho na placa de video (OpenGL)\n");
             } else {

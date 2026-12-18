@@ -237,7 +237,8 @@ int main(int argc, char **argv)
 #endif
     setvbuf(stdout, NULL, _IONBF, 0);   /* o log sai mesmo se o programa cair */
     windowed = 1;
-    if (dw_psx_ram_init()) return 1;
+    fprintf(stderr, "[port] v" DW_VERSAO " iniciando\n");
+    if (dw_psx_ram_init()) { fprintf(stderr, "[port] falha ao reservar a memoria do PS1\n"); return 1; }
     { extern void dw_nullpage_install(void); dw_nullpage_install(); }
     for (i = 1; i < argc; i++) if (argv[i][0] == '-' && argv[i][1] == '-') has_opts = 1;
     for (i = 1; i < argc; i++) {
@@ -306,13 +307,15 @@ int main(int argc, char **argv)
     {   /* janela de configuracoes antes do jogo (so quando aberto sem opcoes) */
         extern int dw_launcher_run(const char *, int), dw_launcher_shift(void);
         if (windowed && !has_opts && (dw_cfg.configurador || dw_launcher_shift())) {
+            fprintf(stderr, "[port] menu inicial\n");
             if (!dw_launcher_run(ini, exe != NULL)) return 0;
+            fprintf(stderr, "[port] menu inicial fechado\n");
             { extern int dw_audio_off, dw_cd_enable_movies; dw_audio_off = !dw_cfg.som; dw_cd_enable_movies = dw_cfg.videos && dw_cd_enable_movies; }
         }
     }
     {
         extern DwConfig dw_cfg;
-        if (windowed && dw_present_init("Digimon World (port nativo) v" DW_VERSAO, dw_cfg.escala)) return 1;
+        if (windowed && dw_present_init("Digimon World (port nativo) v" DW_VERSAO, dw_cfg.escala)) { fprintf(stderr, "[port] falha ao abrir a janela\n"); return 1; }
     }
 #endif
     dw_vsync_hook = on_vsync;

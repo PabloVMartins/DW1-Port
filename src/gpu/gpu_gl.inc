@@ -69,7 +69,13 @@ typedef intptr_t GLsizeiptr;
 #define GL_DITHER 0x0BD0
 #endif
 
-#define GLF(ret, name, args) static ret (*p_##name) args;
+/* no Windows de 32 bits as funcoes do OpenGL usam a convencao __stdcall (APIENTRY) */
+#ifdef _WIN32
+#define GLAPI_CC __stdcall
+#else
+#define GLAPI_CC
+#endif
+#define GLF(ret, name, args) static ret (GLAPI_CC *p_##name) args;
 #define GL_FUNCS \
     GLF(void, glGenTextures, (GLsizei, GLuint *)) \
     GLF(void, glBindTexture, (GLenum, GLuint)) \
@@ -232,13 +238,15 @@ static GLuint ggl_program(const char *vs, const char *fs, int dual)
 /* carrega as funcoes do OpenGL (getproc: SDL_GL_GetProcAddress, OSMesaGetProcAddress...) */
 int ggl_load(void *(*getproc)(const char *))
 {
-#define GLF(ret, name, args) p_##name = (ret (*) args)getproc(#name); if (!p_##name) { fprintf(stderr, "[gl] sem %s\n", #name); return 1; }
+#define GLF(ret, name, args) p_##name = (ret (GLAPI_CC *) args)getproc(#name); if (!p_##name) { fprintf(stderr, "[gl] sem %s\n", #name); return 1; }
+    fprintf(stderr, "[gl] carregando funcoes\n");
     GL_FUNCS
 #undef GLF
     fprintf(stderr, "[gl] %s | %s | %s\n", (const char *)p_glGetString(0x1F00), (const char *)p_glGetString(0x1F01),
             (const char *)p_glGetString(0x1F02));
     ggl_prog = ggl_program(ggl_vs, ggl_fs, 1);
     ggl_pprog = ggl_program(ggl_pvs, ggl_pfs, 0);
+    fprintf(stderr, "[gl] shaders %s\n", ggl_prog && ggl_pprog ? "ok" : "com erro");
     if (!ggl_prog || !ggl_pprog) return 1;
     ggl_u_size = p_glGetUniformLocation(ggl_prog, "uSize");
     ggl_u_pass = p_glGetUniformLocation(ggl_prog, "uPass");
