@@ -103,7 +103,7 @@ void gpu_move_image(Gpu *g, int sx, int sy, int dx, int dy, int w, int h)
 }
 
 /* ---- widescreen: ladrilhos de mapa das margens (vindos do patch do map.c) ---- */
-typedef struct { const uint8_t *img; int black, monly, x, y; } WsTile;
+typedef struct { const uint8_t *img; int black, x, y; } WsTile;
 static WsTile ws_tiles[64];
 static int ws_ntiles;
 void dw_ws_dbg(int a, int b, int c) { if (dbg_env("DW_WS_STAT")) fprintf(stderr, "[ws] camera %d lim %d margem %d\n", a, b, c); }
@@ -132,7 +132,7 @@ void dw_ws_tile(void *img, int black, int x, int y)
         if (q >= ws_tfs_base && q + 128 * 128 <= ws_tfs_base + ws_tfs_len) img = ws_tfs + (q - ws_tfs_base);
     }
     if (dbg_env("DW_WS_STAT")) fprintf(stderr, "[ws] ladrilho %d,%d preto=%d\n", x, y, black);
-    if (ws_ntiles < 64) { ws_tiles[ws_ntiles].img = (const uint8_t *)img; ws_tiles[ws_ntiles].black = (black & 1) || !img; ws_tiles[ws_ntiles].monly = (black >> 1) & 1; ws_tiles[ws_ntiles].x = x; ws_tiles[ws_ntiles].y = y; ws_ntiles++; }
+    if (ws_ntiles < 64) { ws_tiles[ws_ntiles].img = (const uint8_t *)img; ws_tiles[ws_ntiles].black = black || !img; ws_tiles[ws_ntiles].x = x; ws_tiles[ws_ntiles].y = y; ws_ntiles++; }
 }
 static void ws_emit_tiles(Gpu *g);
 
@@ -615,9 +615,8 @@ static void h_line(const HCtx *cx, Vtx a, Vtx b, int semi)
 
 static const uint8_t ws_black[1];
 static void h_rect(const HCtx *cx, float fx, float fy, int rw, int rh, int u0, int v0, int tex, int semi, int raw,
-                   int clutx, int cluty, int r, int gr, int b, const uint8_t *ram, int monly)
+                   int clutx, int cluty, int r, int gr, int b, const uint8_t *ram)
 {
-    int cl0 = WS_X0 * cx->g->hs, cl1 = (WS_X0 + WS_W) * cx->g->hs;   /* centro (pulado com monly) */
     const HState *st = &cx->st;
     int S = cx->g->hs, X, Y, X0 = (int)lrintf(fx * S), Y0 = (int)lrintf(fy * S);
     int cx1 = st->clip_x1 * S, cx2 = st->clip_x2 * S + S - 1, cy1 = imax(st->clip_y1 * S, cx->y0), cy2 = imin(st->clip_y2 * S + S - 1, cx->y1 - 1);
@@ -636,7 +635,6 @@ static void h_rect(const HCtx *cx, float fx, float fy, int rw, int rh, int u0, i
             const uint8_t *rrow = ram ? &ram[(ry & 127) * 128] : NULL;
             for (X = xa; X < xb; X++, dst++) {
                 int texel = 0, pr, pg, pb, stp = 0, doblend = semi;
-                if (monly && X >= cl0 && X < cl1) goto nx;
                 if (ram) {
                     if (ram == ws_black) { *dst = 0x8000; goto nx; }
                     texel = clut[(clutx + rrow[du & 127]) & 1023];
@@ -679,7 +677,6 @@ static void h_rect(const HCtx *cx, float fx, float fy, int rw, int rh, int u0, i
         }
         for (X = xa; X < xb; X++) {
             int texel = 0;
-            if (monly && X >= cl0 && X < cl1) continue;
             if (ram) {   /* ladrilho da memoria (margem do widescreen) */
                 int idx;
                 if (ram == ws_black) { HV(cx->g, X, Y) = 0x8000; continue; }
@@ -704,7 +701,6 @@ typedef struct {
     int x, y, w, h, u0, v0, r, gr, b;
     float rfx, rfy;        /* origem do retangulo (pode ter fracao na interpolacao) */
     const uint8_t *ram;    /* ladrilho de mapa lido da memoria (widescreen), 128x128 8 bits */
-    uint8_t monly;         /* desenha so nas margens do widescreen */
     int ox, oy;            /* deslocamento de desenho quando foi gravado */
     HState st;
 } HCmd;
@@ -744,13 +740,9 @@ static HCmd *h_push(Gpu *g, int type)
 }
 
 /* widescreen: o que pode aparecer nas margens (mundo 3D, ladrilhos, camadas de tela cheia) */
-static int map_tile(const HCmd *c);
 static int ws_world(const HCmd *c)
 {
     int w, h;
-    /* ladrilhos do cenario vindos da VRAM: so no centro; nas margens entram os da copia
-       em memoria (ws_emit_tiles), porque a VRAM pode ainda ter o ladrilho antigo ali */
-    if (c->type != HC_FILL && !c->ram && map_tile(c)) return 0;
     if (c->type == HC_FILL) return 1;
     if (c->type == HC_RECT) {
         if (c->ram) return 1;
@@ -798,7 +790,7 @@ static void h_run_band(Gpu *g, int band)
                 int k, mn, mx;
                 if (e.type == HC_RECT) {
                     if (e.x <= bx1 && e.x + e.w > bx2) { e.x -= g->ws_m; e.rfx -= g->ws_m; e.w += 2 * g->ws_m; }
-                    if (e.x != c->x) { h_rect(&cx, e.rfx, e.rfy, e.w, e.h, e.u0, e.v0, 0, e.semi, e.raw, 0, 0, e.r, e.gr, e.b, NULL, 0); continue; }
+                    if (e.x != c->x) { h_rect(&cx, e.rfx, e.rfy, e.w, e.h, e.u0, e.v0, 0, e.semi, e.raw, 0, 0, e.r, e.gr, e.b, NULL); continue; }
                 } else {
                     mn = imin(e.v[0].x, imin(e.v[1].x, e.v[2].x)); mx = imax(e.v[0].x, imax(e.v[1].x, e.v[2].x));
                     if (mn <= bx1 && mx > bx2) {
@@ -814,7 +806,7 @@ static void h_run_band(Gpu *g, int band)
         }
         switch (c->type) {
         case HC_TRI: h_tri(&cx, c->v[0], c->v[1], c->v[2], c->tex, c->semi, c->raw, c->clutx, c->cluty); break;
-        case HC_RECT: h_rect(&cx, c->rfx, c->rfy, c->w, c->h, c->u0, c->v0, c->tex, c->semi, c->raw, c->clutx, c->cluty, c->r, c->gr, c->b, c->ram, c->monly); break;
+        case HC_RECT: h_rect(&cx, c->rfx, c->rfy, c->w, c->h, c->u0, c->v0, c->tex, c->semi, c->raw, c->clutx, c->cluty, c->r, c->gr, c->b, c->ram); break;
         case HC_LINE: h_line(&cx, c->v[0], c->v[1], c->semi); break;
         case HC_FILL: {
             int S = g->hs, X, Y, y0 = imax(c->y * S, cx.y0), y1 = imin((c->y + c->h) * S, cx.y1);
@@ -982,7 +974,6 @@ static void ws_emit_tiles(Gpu *g)
         c->w = 128; c->h = 128; c->tex = 1; c->raw = 1;
         c->clutx = 0; c->cluty = 480;      /* paleta dos ladrilhos do mapa (GetClut(0, 480)) */
         c->ram = ws_tiles[i].black ? ws_black : ws_tiles[i].img;
-        c->monly = (uint8_t)ws_tiles[i].monly;   /* ladrilho que o jogo desenha da VRAM: aqui so nas margens */
     }
     ws_ntiles = 0;
 }

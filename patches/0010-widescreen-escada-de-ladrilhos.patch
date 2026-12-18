@@ -1,0 +1,38 @@
+# port: widescreen -- escada de ladrilhos olhando a borda esquerda da tela larga
+--- a/src/main/map.c
++++ b/src/main/map.c
+@@ -4803,8 +4803,34 @@
+ 	}
+ }
+ 
++static void handleTileUpdateOriginal(int32_t input, int32_t force);
++
++/* port: widescreen -- a escada que escolhe as 4 colunas de ladrilhos na VRAM olha
++   para a borda esquerda da tela larga (camera deslocada pela margem durante a
++   escolha), entao a margem esquerda sempre vem da VRAM; a falta na direita (ate
++   ~50 px) o port desenha da copia do mapa. Mesma ideia do psx-recomp-port. */
+ void handleTileUpdate(int32_t input, int32_t force)
+ {
++	extern int dw_ws_margin_px(void);
++	int32_t m = dw_ws_margin_px();
++	int32_t s = 0;
++	if (m > 0 && m <= 64 && MAP_TILE_DATA.width * 128 >= 320 + 2 * m) {
++		int32_t lag = DRAWING_OFFSET_X_COPY - DRAWING_OFFSET_X;
++		if (lag < 0 || lag > 32)
++			lag = 0;
++		s = m + lag;
++		if (MAP_TILE_DATA.cameraX < s || CAMERA_X_PREVIOUS < s)
++			s = 0;
++	}
++	MAP_TILE_DATA.cameraX -= s;
++	CAMERA_X_PREVIOUS -= s;
++	handleTileUpdateOriginal(input, force);
++	MAP_TILE_DATA.cameraX += s;
++	CAMERA_X_PREVIOUS += s;
++}
++
++static void handleTileUpdateOriginal(int32_t input, int32_t force)
++{
+ 	if ((((input & 0x1000) != 0) ||
+ 	     ((input & 0x8000) != 0) ||
+ 	     ((input & 0x2000) != 0)) &&
