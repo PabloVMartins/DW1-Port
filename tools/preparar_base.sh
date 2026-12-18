@@ -38,7 +38,7 @@ P="$HZ/mods/patches"
         || { git am --abort; echo "falhou: $f" >&2; exit 1; }
 done
 # melhorias do dw1horizon trazidas para o port (musica continua, correr no R1, velocidade
-# da batalha no R2), ja ajustadas a esta base: ficam em base/ no repositorio do port
+# da batalha no R2, Bonus Try justo), ja ajustadas a esta base: ficam em base/ no repositorio do port
 for f in "$PORT"/base/*.patch; do
     git -c user.name=port -c user.email=port@localhost am -q --3way "$f" \
         || { git am --abort; echo "falhou: $f" >&2; exit 1; }
