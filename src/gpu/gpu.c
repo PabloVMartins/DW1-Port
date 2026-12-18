@@ -1604,7 +1604,7 @@ static void poly(Gpu *g, const uint32_t *w, int n)
         }
     }
     if (g->hv && g->wsb && dw_hud_cur) {   /* interface presa a borda: anda a margem */
-        int d = dw_hud_cur * g->ws_m;
+        int d = (dw_hud_cur == 1 || dw_hud_cur == -1) ? dw_hud_cur * g->ws_m : 0;   /* 2 = mundo: so libera as margens */
         for (k = 0; k < nv; k++) { v[k].x += d; if (v[k].hp) v[k].fx += (float)d; }
     }
     if (g->hv) {
@@ -1690,7 +1690,10 @@ static void rect(Gpu *g, const uint32_t *w, int n)
     if (g->hv) {
         HCmd *c = h_push(g, HC_RECT);
         c->x = x; c->y = y; c->rfx = (float)x; c->rfy = (float)y;
-        if (g->wsb && dw_hud_cur) { c->hud = 1; c->x += dw_hud_cur * g->ws_m; c->rfx += (float)(dw_hud_cur * g->ws_m); }
+        if (g->wsb && dw_hud_cur) {
+            int d = (dw_hud_cur == 1 || dw_hud_cur == -1) ? dw_hud_cur * g->ws_m : 0;
+            c->hud = 1; c->x += d; c->rfx += (float)d;
+        }
         c->w = rw; c->h = rh; c->u0 = u0; c->v0 = v0; c->tex = (uint8_t)tex; c->semi = (uint8_t)semi;
         c->raw = (uint8_t)raw; c->clutx = clutx; c->cluty = cluty; c->r = r; c->gr = gr; c->b = b;
         if ((dw_hz_frac[0] != 0 || dw_hz_frac[1] != 0) && tex

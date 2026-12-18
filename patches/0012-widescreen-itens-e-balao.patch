@@ -1,0 +1,84 @@
+# port: widescreen -- itens no chao e balao de condicao do parceiro nas margens
+--- a/src/main/item.c
++++ b/src/main/item.c
+@@ -2461,7 +2461,9 @@
+ 	}
+ }
+ 
+-void renderOverworldItem(WorldItem *item)
++extern void dw_hud_begin(int side); /* port: widescreen -- 2 = objeto do mundo, pode ir para as margens */
++extern void dw_hud_end(void);
++static void renderOverworldItemOriginal(WorldItem *item)
+ {
+ 	DVECTOR screen;
+ 	int32_t otz;
+@@ -2491,7 +2493,15 @@
+ 	}
+ }
+ 
+-void renderDroppedItemShadow(WorldItem *item)
++/* port: item no chao tambem aparece nas margens da tela larga */
++void renderOverworldItem(WorldItem *item)
++{
++	dw_hud_begin(2);
++	renderOverworldItemOriginal(item);
++	dw_hud_end();
++}
++
++static void renderDroppedItemShadowOriginal(WorldItem *item)
+ {
+ 	SVECTOR p0;
+ 	SVECTOR p1;
+@@ -2535,6 +2545,13 @@
+ 	GsSetWorkBase((PACKET *)prim);
+ }
+ 
++void renderDroppedItemShadow(WorldItem *item)
++{
++	dw_hud_begin(2);
++	renderDroppedItemShadowOriginal(item);
++	dw_hud_end();
++}
++
+ uint8_t getItemCount(ItemId type) /* MOD: was u8 */
+ {
+ 	int32_t i;
+--- a/src/main/bubble.c
++++ b/src/main/bubble.c
+@@ -454,8 +454,27 @@
+ 	return i;
+ }
+ 
++extern void dw_hud_begin(int side); /* port: widescreen -- 2 = objeto do mundo, pode ir para as margens */
++extern void dw_hud_end(void);
++/* port: widescreen -- a logica so ve os 320 pixels do original; para desenhar, vale a tela larga */
++static int32_t dwWideOnScreen(Entity *entity)
++{
++	extern int dw_ws_margin_px(void);
++	extern int32_t entityIsOffScreen(Entity *entity, int32_t width, int32_t height);
++	int32_t wm = dw_ws_margin_px();
++	return wm != 0 && entityIsOffScreen(entity, 320 + 2 * wm, 240) == 0;
++}
++
++static void renderConditionBubbleOriginal(int32_t instanceId);
++/* port: o balao de fome/banheiro tambem aparece nas margens */
+ void renderConditionBubble(int32_t instanceId)
+ {
++	dw_hud_begin(2);
++	renderConditionBubbleOriginal(instanceId);
++	dw_hud_end();
++}
++static void renderConditionBubbleOriginal(int32_t instanceId)
++{
+ 	ConditionBubble *bubble;
+ 	SVECTOR pos;
+ 	DVECTOR screen;
+@@ -477,7 +496,7 @@
+ 	depth = worldPosToScreenPos(&pos, &screen);
+ 	scale = bubble->scale;
+ 
+-	if (bubble->entity->isOnScreen != 0) {
++	if (bubble->entity->isOnScreen != 0 || dwWideOnScreen(bubble->entity)) {
+ 		if (bubble->frameCount >= 51) {
+ 			top = 8;
+ 		} else {
