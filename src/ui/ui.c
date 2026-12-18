@@ -414,7 +414,7 @@ static void page_play(Ui *ui, float y)
     y += 94;
     section(y, "IMAGEM E SOM", "Todas as configurações", UI_PAGE_IMAGE, ui);
     y += 12;
-    row(y, "Resolução interna", "Mais nítido e sem tremor nos modelos 3D; 4× pede mais do processador");
+    row(y, "Resolução interna", "Mais nítido e sem tremor nos modelos 3D");
     dw_cfg.resolucao = segmented(MAIN_X + MAIN_W, y + 10, resol, 4, dw_cfg.resolucao - 1) + 1;
     y += 54;
     row(y, "Tamanho da janela", "Tamanho inicial; a janela pode ser redimensionada");
@@ -443,7 +443,7 @@ static void page_image(Ui *ui, float y)
     y += 70;
     section(y, "IMAGEM", NULL, 0, ui);
     y += 12;
-    row(y, "Resolução interna", "Mais nítido e sem tremor nos modelos 3D; 4× pede mais do processador");
+    row(y, "Resolução interna", "Mais nítido e sem tremor nos modelos 3D");
     dw_cfg.resolucao = segmented(MAIN_X + MAIN_W, y + 10, resol, 4, dw_cfg.resolucao - 1) + 1;
     y += 50;
     row(y, "Proporção", "4:3 como no original · 16:9 mostra mais cenário dos lados");
@@ -455,6 +455,12 @@ static void page_image(Ui *ui, float y)
     y += 50;
     row(y, "60 fps suave", "Quadros intermediários; o jogo continua na mesma velocidade");
     dw_cfg.suave = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.suave);
+    y += 50;
+    {
+        static const char *const desenho[] = { "Placa de vídeo", "Processador" };
+        row(y, "Desenho", "Placa de vídeo é bem mais rápida; processador se der problema");
+        dw_cfg.processador = segmented(MAIN_X + MAIN_W, y + 10, desenho, 2, dw_cfg.processador);
+    }
 }
 
 static void page_sound(Ui *ui, float y)

@@ -13,6 +13,7 @@ typedef struct {
     int precisao;   /* geometria precisa (sem tremor) na resolucao interna maior */
     int suave;      /* 60 fps: quadros intermediarios interpolados */
     int widescreen; /* 1 = imagem 16:9 (mostra mais cenario dos lados) */
+    int processador; /* 1 = desenha no processador em vez da placa de video */
 } DwConfig;
 
 extern DwConfig dw_cfg;

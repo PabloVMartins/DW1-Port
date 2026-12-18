@@ -17,6 +17,11 @@ static SDL_Texture *tex;
 static int tex_w, tex_h;
 static uint64_t next_ns;
 static uint32_t *px;   /* fora do .bss: so o host usa */
+static SDL_GLContext glctx;   /* desenho na placa de video */
+static void *gl_proc(const char *name) { return (void *)SDL_GL_GetProcAddress(name); }
+void ggl_present(const Gpu *g, int ow, int oh, float dx, float dy, float dw, float dh, int linear,
+                 const uint32_t *rgba, int rw, int rh);
+int ggl_display_size(const Gpu *g, int *w, int *h);
 
 static SDL_AudioStream *audio;
 static void audio_sink(const int16_t *pcm, int frames)
@@ -57,10 +62,36 @@ int dw_present_init(const char *titulo, int escala)
             dw_audio_sink = audio_sink;
         }
     }
-    win = SDL_CreateWindow(titulo, (dw_cfg.widescreen ? 427 : 320) * escala, 240 * escala,
-                           SDL_WINDOW_RESIZABLE | (dw_cfg.tela_cheia ? SDL_WINDOW_FULLSCREEN : 0));
-    ren = win ? SDL_CreateRenderer(win, NULL) : NULL;
-    if (!ren) { SDL_Log("janela: %s", SDL_GetError()); return 1; }
+    {
+        /* desenho na placa de video (OpenGL 3.3); sem ela (ou DW_CPU=1), o processador desenha */
+        extern int ggl_load(void *(*getproc)(const char *));
+        const char *cpu = SDL_getenv("DW_CPU");
+        if (!(cpu && *cpu && *cpu != '0') && !dw_cfg.processador) {
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+            SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+            win = SDL_CreateWindow(titulo, (dw_cfg.widescreen ? 427 : 320) * escala, 240 * escala,
+                                   SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | (dw_cfg.tela_cheia ? SDL_WINDOW_FULLSCREEN : 0));
+            if (win && (glctx = SDL_GL_CreateContext(win)) != NULL && SDL_GL_MakeCurrent(win, glctx)
+                && ggl_load(gl_proc) == 0) {
+                SDL_GL_SetSwapInterval(0);   /* o ritmo de 60 Hz e do proprio port */
+                fprintf(stderr, "[port] desenho na placa de video (OpenGL)\n");
+            } else {
+                fprintf(stderr, "[port] OpenGL indisponivel (%s): desenhando no processador\n", SDL_GetError());
+                if (glctx) SDL_GL_DestroyContext(glctx);
+                glctx = NULL;
+                if (win) SDL_DestroyWindow(win);
+                win = NULL;
+            }
+        }
+    }
+    if (!win) {
+        win = SDL_CreateWindow(titulo, (dw_cfg.widescreen ? 427 : 320) * escala, 240 * escala,
+                               SDL_WINDOW_RESIZABLE | (dw_cfg.tela_cheia ? SDL_WINDOW_FULLSCREEN : 0));
+        ren = win ? SDL_CreateRenderer(win, NULL) : NULL;
+        if (!ren) { SDL_Log("janela: %s", SDL_GetError()); return 1; }
+    }
     if (dw_cfg.tela_cheia) SDL_HideCursor();
     next_ns = SDL_GetTicksNS();
     px = SDL_malloc((size_t)1024 * 4 * 512 * 4 * 4);   /* ate a resolucao interna 4x */
@@ -128,6 +159,23 @@ int dw_present_frame(void)
             dw_ot_dump = fopen(nm, "w");
         }
 
+    if (glctx) {
+        /* placa de video: a imagem de alta resolucao vai direto do framebuffer para a janela */
+        int ow = 0, oh = 0, hires = ggl_display_size(&dw_gpu, &w, &h);
+        float tw, th, k, dw, dh;
+        if (!hires) {
+            gpu_display_rgba(&dw_gpu, px, 4096, 2048, &w, &h);
+            if (w <= 0 || h <= 0) { w = 320; h = 240; SDL_memset(px, 0, 320 * 240 * 4); }
+        }
+        SDL_GetWindowSizeInPixels(win, &ow, &oh);
+        tw = 4.0f * gpu_display_aspect / (4.0f / 3.0f); th = 3.0f;
+        k = (float)ow / tw < (float)oh / th ? (float)ow / tw : (float)oh / th;
+        dw = tw * k; dh = th * k;
+        ggl_present(&dw_gpu, ow, oh, ((float)ow - dw) / 2, ((float)oh - dh) / 2, dw, dh,
+                    dw_cfg.suavizar || (float)w > dw + 0.5f, hires ? NULL : px, w, h);
+        SDL_GL_SwapWindow(win);
+        return running;
+    }
     gpu_display_rgba(&dw_gpu, px, 4096, 2048, &w, &h);
     if (w <= 0 || h <= 0) { w = 320; h = 240; SDL_memset(px, 0, 320 * 240 * 4); }
     if (!tex || w != tex_w || h != tex_h) {
@@ -191,6 +239,7 @@ void dw_present_quit(void)
 {
     if (tex) SDL_DestroyTexture(tex);
     if (ren) SDL_DestroyRenderer(ren);
+    if (glctx) SDL_GL_DestroyContext(glctx);
     if (win) SDL_DestroyWindow(win);
     SDL_Quit();
 }

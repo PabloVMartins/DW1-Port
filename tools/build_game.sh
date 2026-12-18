@@ -29,6 +29,8 @@ if [ "$TARGET" = win ]; then
 else
   CC="gcc -m32"
   LDX="-static -Wl,-Ttext-segment=0x400000"
+  # DW_DIN=1: ligacao dinamica (testes do desenho na placa com o Mesa do sistema)
+  [ -n "$DW_DIN" ] && LDX="-no-pie -Wl,-Ttext-segment=0x400000 -ldl"
   U=
 fi
 CF="$CFX -O1 -g -w -std=gnu99 -fno-strict-aliasing -fno-common -fno-toplevel-reorder -fno-pic -fno-stack-protector -U_FORTIFY_SOURCE -DLANGUAGE_C -DVERSION_US -finput-charset=UTF-8 -fexec-charset=CP932"

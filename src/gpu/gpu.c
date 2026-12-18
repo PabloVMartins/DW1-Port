@@ -42,6 +42,15 @@ static const char *dbg_env(const char *name)
     return getenv(name);
 }
 static int h_vram_copy;   /* ver hvp */
+/* desenho na placa de video (gpu_gl.inc) */
+extern int ggl_on;
+static void ggl_from_native(Gpu *g, int x, int y, int w, int h);
+static void ggl_move(Gpu *g, int sx, int sy, int dx, int dy, int w, int h);
+static void ggl_fill_margins(Gpu *g, int y, int h, uint16_t c);
+static void ggl_dirty(int x, int y, int w, int h);
+static int ggl_read_display(const Gpu *g, uint32_t *out, int max_w, int max_h, int *w, int *h);
+static void ggl_setup(int S, int M);
+int ggl_is_ready(void);
 static inline uint16_t *hvp(const Gpu *g, int X, int Y);
 #define HV(g, X, Y) (*hvp((g), (X), (Y)))
 #define WS_X0 0      /* area de tela do jogo na VRAM (dois buffers de 320x240 empilhados) */
@@ -87,6 +96,7 @@ void gpu_move_image(Gpu *g, int sx, int sy, int dx, int dy, int w, int h)
     if (g->hv) {
         int S = g->hs, HW = GPU_VRAM_W * S, HH = GPU_VRAM_H * S, i, j;
         gpu_hflush(g);
+        if (ggl_on) { ggl_move(g, sx, sy, dx, dy, w, h); return; }
         uint16_t *t2 = (uint16_t *)malloc((size_t)w * h * S * S * 2);
         if (!t2) { h_from_native(g, dx, dy, w, h); return; }
         h_vram_copy = 1;
@@ -149,6 +159,8 @@ void gpu_fill_rect(Gpu *g, int x, int y, int w, int h, uint8_t r, uint8_t gr, ui
         if (g->wsb && x <= WS_X0 && x + w >= WS_X0 + WS_W && y >= 0 && y + h <= WS_H) {
             /* limpeza da tela inteira: limpa tambem as margens do widescreen */
             int S = g->hs, M = g->ws_m, X, Y;
+            if (ggl_on) ggl_fill_margins(g, y, h, c);
+            else
             for (Y = y * S; Y < (y + h) * S; Y++) {
                 for (X = (WS_X0 - M) * S; X < WS_X0 * S; X++) HV(g, X, Y) = c;
                 for (X = (WS_X0 + WS_W) * S; X < (WS_X0 + WS_W + M) * S; X++) HV(g, X, Y) = c;
@@ -853,11 +865,14 @@ void gpu_set_threads(int n)
 static void interp_record(const HCmd *c, int n);
 static int interp_replaying;
 extern int gpu_interp_enabled;
+#include "gpu_gl.inc"
+
 void gpu_hflush(Gpu *g)
 {
     int i, S = g->hs;
     int64_t work = 0;
     if (!hq_n) return;
+    if (ggl_on) { ggl_exec(g); hq_n = 0; return; }
     if (!interp_replaying) interp_record(hq, hq_n);
     /* faixa de linhas usada pelo lote (recortes dos comandos) */
     h_by0 = 1 << 30; h_by1 = 0;
@@ -916,6 +931,7 @@ static void h_from_native(Gpu *g, int x, int y, int w, int h)
 {
     int S = g->hs, i, j, a, b;
     gpu_hflush(g);
+    if (ggl_on) { ggl_from_native(g, x, y, w, h); return; }
     h_vram_copy = 1;
     for (j = 0; j < h; j++) {
         uint16_t *r0 = hv_run(g, x * S, (y + j) * S, w * S);
@@ -956,6 +972,7 @@ void gpu_set_scale(Gpu *g, int s)
         g->wsb = (uint16_t *)calloc((size_t)(WS_W + 2 * gpu_ws_margin) * s * (size_t)WS_H * s, 2);
         if (g->wsb) g->ws_m = gpu_ws_margin;
     }
+    if (ggl_is_ready()) ggl_setup(s, g->ws_m);
     h_from_native(g, 0, 0, GPU_VRAM_W, GPU_VRAM_H);
 }
 
@@ -1686,6 +1703,10 @@ void gpu_gp0(Gpu *g, const uint32_t *w, int n)
 {
     while (n > 0) {
         int k = gp0_cmd_words(w, n);
+        if (ggl_on) {   /* desenho na VRAM original: a copia na placa precisa ser atualizada */
+            unsigned op = w[0] >> 24;
+            if (op >= 0x20 && op < 0x80) ggl_dirty(g->clip_x1, g->clip_y1, g->clip_x2 - g->clip_x1 + 1, g->clip_y2 - g->clip_y1 + 1);
+        }
         gp0_one(g, w, k);
         w += k; n -= k;
     }
@@ -1772,6 +1793,7 @@ void gpu_display_rgba(const Gpu *g, uint32_t *out, int max_w, int max_h, int *w,
     if (g->hv && !g->disp_rgb24 && g->disp_enabled) {      /* resolucao interna maior */
         int S;
         gpu_hflush((Gpu *)g);
+        if (ggl_on && ggl_read_display(g, out, max_w, max_h, w, h)) return;
         S = g->hs;
         {
         int ex = (g->wsb && g->disp_x == WS_X0 && g->disp_w == WS_W && g->disp_y >= 0 && g->disp_y + g->disp_h <= WS_H) ? g->ws_m : 0;

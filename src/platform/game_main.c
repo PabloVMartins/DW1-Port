@@ -175,6 +175,9 @@ static void on_vsync_body(void)
         printf("[port] tela: ligada=%d em (%d,%d) %dx%d, primitivas=%u desconhecidas=%u\n", dw_gpu.disp_enabled,
                dw_gpu.disp_x, dw_gpu.disp_y, dw_gpu.disp_w, dw_gpu.disp_h, dw_gpu.prims_drawn, dw_gpu.prims_unknown);
         printf("[port] %ld quadros executados\n", frames);
+#if !defined(_WIN32)
+        if (getenv("DW_GL_PRESENT")) { extern void dw_gl_present_test(const char *); dw_gl_present_test(getenv("DW_GL_PRESENT")); }
+#endif
         exit(0);
     }
     if (dw_debug && frames % 60 == 0) fprintf(stderr, "[port] quadro %ld\n", frames);
@@ -321,6 +324,12 @@ int main(int argc, char **argv)
 #else
     gpu_interp_enabled = dw_cfg.suave;
 #endif
+#if !defined(_WIN32)
+    if (getenv("DW_GL")) {   /* testes sem janela: OpenGL por software (OSMesa) */
+        extern int dw_gl_headless(void);
+        if (dw_gl_headless()) fprintf(stderr, "[port] DW_GL: sem OpenGL, desenhando no processador\n");
+    }
+#endif
     gpu_ws_margin = dw_cfg.widescreen ? 53 : 0;   /* 320 + 2*53 = 426 de largura = 16:9 */
     gpu_set_scale(&dw_gpu, dw_cfg.resolucao);
     {
@@ -330,3 +339,65 @@ int main(int argc, char **argv)
     }
     return dw_game_main();
 }
+
+#if !defined(_WIN32)
+#include <dlfcn.h>
+/* contexto OpenGL 3.3 sem janela (Mesa por software), para testar o desenho na placa */
+int dw_gl_headless(void)
+{
+    extern int ggl_load(void *(*getproc)(const char *));
+    void *h = dlopen("libOSMesa.so.8", RTLD_NOW);
+    void *(*create)(const int *, void *);
+    int (*make)(void *, void *, unsigned, int, int);
+    static void *(*gp)(const char *);
+    static unsigned char buf[16 * 16 * 4];
+    static const int at[] = { 0x22, 0x1908, 0x33, 0x34, 0x36, 3, 0x37, 3, 0 };
+    void *ctx;
+    if (!h) { fprintf(stderr, "[gl] %s\n", dlerror()); return 1; }
+    create = (void *(*)(const int *, void *))dlsym(h, "OSMesaCreateContextAttribs");
+    make = (int (*)(void *, void *, unsigned, int, int))dlsym(h, "OSMesaMakeCurrent");
+    gp = (void *(*)(const char *))dlsym(h, "OSMesaGetProcAddress");
+    if (!create || !make || !gp) return 1;
+    ctx = create(at, NULL);
+    if (!ctx || !make(ctx, buf, 0x1401, 16, 16)) { fprintf(stderr, "[gl] sem contexto 3.3\n"); return 1; }
+    return ggl_load(gp);
+}
+#endif
+
+#if !defined(_WIN32)
+/* teste: mostra a imagem como na janela (1000x500, com faixas) num buffer do OSMesa */
+void dw_gl_present_test(const char *path)
+{
+    extern void ggl_present(const Gpu *g, int ow, int oh, float dx, float dy, float dw, float dh, int linear,
+                            const uint32_t *rgba, int rw, int rh);
+    extern int ggl_display_size(const Gpu *g, int *w, int *h);
+    void *h = dlopen("libOSMesa.so.8", RTLD_NOW);
+    void *(*cur)(void) = (void *(*)(void))dlsym(h, "OSMesaGetCurrentContext");
+    int (*make)(void *, void *, unsigned, int, int) = (int (*)(void *, void *, unsigned, int, int))dlsym(h, "OSMesaMakeCurrent");
+    static unsigned char buf[1000 * 500 * 4];
+    int W = 1000, H = 500, w, hh, y;
+    float dw, dh;
+    FILE *f;
+    if (!make(cur(), buf, 0x1401, W, H)) return;
+    if (!ggl_display_size(&dw_gpu, &w, &hh)) {
+        static uint32_t px[1024 * 512];
+        gpu_display_rgba(&dw_gpu, px, 1024, 512, &w, &hh);
+        dh = (float)H; dw = dh * 4.0f / 3.0f * gpu_display_aspect / (4.0f / 3.0f);
+        ggl_present(&dw_gpu, W, H, (W - dw) / 2, 0, dw, dh, 0, px, w, hh);
+    } else {
+        dh = (float)H; dw = dh * 4.0f / 3.0f * gpu_display_aspect / (4.0f / 3.0f);
+        ggl_present(&dw_gpu, W, H, (W - dw) / 2, 0, dw, dh, 1, NULL, 0, 0);
+    }
+    {   /* glFinish */
+        void *(*gp)(const char *) = (void *(*)(const char *))dlsym(h, "OSMesaGetProcAddress");
+        ((void (*)(void))gp("glFinish"))();
+    }
+    f = fopen(path, "wb");
+    fprintf(f, "P6\n%d %d\n255\n", W, H);
+    for (y = H - 1; y >= 0; y--) {   /* OSMesa: linha 0 embaixo */
+        int x;
+        for (x = 0; x < W; x++) fwrite(&buf[(y * W + x) * 4], 1, 3, f);
+    }
+    fclose(f);
+}
+#endif

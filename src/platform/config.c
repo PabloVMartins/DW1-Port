@@ -27,7 +27,8 @@ DwConfig dw_cfg = {
     },
     1,   /* precisao */
     1,   /* suave (60 fps) */
-    0    /* widescreen */
+    0,   /* widescreen */
+    0    /* processador */
 };
 
 const char *const dw_cfg_button_names[DW_NBUTTONS] = {
@@ -68,7 +69,9 @@ void dw_config_save(const char *path)
         "; 1 = 60 quadros por segundo (quadros intermediarios; o jogo continua na mesma velocidade)\n"
         "suave = %d\n"
         "; 0 = 4:3 como no original, 1 = tela larga 16:9 (mostra mais cenario dos lados)\n"
-        "widescreen = %d\n\n"
+        "widescreen = %d\n"
+        "; 0 = desenha na placa de video (OpenGL), 1 = no processador\n"
+        "processador = %d\n\n"
         "[som]\n"
         "; 0 = sem som\n"
         "som = %d\n"
@@ -82,7 +85,7 @@ void dw_config_save(const char *path)
         "; nomes das teclas como no SDL (ex.: Up, Return, Space, Left Shift, Keypad 8);\n"
         "; mais de uma tecla por botao separadas por virgula\n",
         dw_cfg.configurador, dw_cfg.escala, dw_cfg.tela_cheia, dw_cfg.suavizar,
-        dw_cfg.resolucao, dw_cfg.suave, dw_cfg.widescreen, dw_cfg.som, dw_cfg.volume, dw_cfg.volume_videos, dw_cfg.videos);
+        dw_cfg.resolucao, dw_cfg.suave, dw_cfg.widescreen, dw_cfg.processador, dw_cfg.som, dw_cfg.volume, dw_cfg.volume_videos, dw_cfg.videos);
     for (i = 0; i < DW_NBUTTONS; i++) fprintf(f, "%s = %s\n", dw_cfg_button_names[i], dw_cfg.teclas[i]);
     fprintf(f, "\n[controle]\n"
                "; botoes do controle: sul, leste, oeste, norte (posicao, como no PlayStation),\n"
@@ -120,6 +123,7 @@ void dw_config_load(const char *path)
             else if (!strcmp(k, "resolucao") && n >= 1 && n <= 4) dw_cfg.resolucao = n;
             else if (!strcmp(k, "precisao")) ;   /* sempre ligada com resolucao 2x ou mais */
             else if (!strcmp(k, "suave")) dw_cfg.suave = n != 0;
+            else if (!strcmp(k, "processador")) dw_cfg.processador = n != 0;
             else if (!strcmp(k, "widescreen")) dw_cfg.widescreen = n != 0;
             else if (!strcmp(k, "proporcao")) ;   /* agora so 4:3 ou 16:9 (chave widescreen) */
         } else if (!strcmp(sec, "som")) {
