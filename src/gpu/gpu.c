@@ -112,9 +112,10 @@ void gpu_move_image(Gpu *g, int sx, int sy, int dx, int dy, int w, int h)
 /* ---- widescreen: interface presa as bordas (relogio, barras, HUD da batalha) ----
    O codigo do jogo marca (patch 0011) o trecho da area de pacotes em que monta essas
    primitivas; ao desenhar a lista, o que cai nesse trecho anda a margem para o lado. */
-static struct { const uint8_t *a, *b; int side; } hud_r[64];
+static struct { const uint8_t *a, *b; int side; int rx0, ry0, rx1, ry1; } hud_r[64];
 static int hud_n, hud_sp;
-static struct { const uint8_t *a; int side; } hud_st[8];
+static struct { const uint8_t *a; int side; int rx0, ry0, rx1, ry1; } hud_st[8];
+int dw_hud_rx0, dw_hud_ry0, dw_hud_rx1, dw_hud_ry1;   /* modo 3: retangulo sem mascara */
 int dw_hud_cur;   /* lado (-1/+1) da primitiva sendo desenhada, 0 = nenhum; 2 = mundo; 3 = sem teste de mascara */
 extern unsigned char *GsGetWorkBase(void);
 void dw_hud_begin(int side)
@@ -125,8 +126,16 @@ void dw_hud_begin(int side)
        velocidade x2 da batalha): os trechos antigos nao valem mais */
     for (i = 0; i < hud_n; i++)
         if (now < hud_r[i].b) { hud_n = 0; break; }
-    if (hud_sp < 8) { hud_st[hud_sp].a = GsGetWorkBase(); hud_st[hud_sp].side = side; }
+    if (hud_sp < 8) { hud_st[hud_sp].a = GsGetWorkBase(); hud_st[hud_sp].side = side; hud_st[hud_sp].rx0 = hud_st[hud_sp].ry0 = -4096; hud_st[hud_sp].rx1 = hud_st[hud_sp].ry1 = 4096; }
     hud_sp++;
+}
+/* modo 3 com retangulo (coordenadas das primitivas, antes do deslocamento de desenho): dentro
+   dele o modelo ignora a mascara do cenario (como a figura 2D que ele substitui); fora, a
+   mascara vale e o cenario da frente (braco do sofa) cobre o modelo */
+void dw_hud_begin_rect(int x, int y, int w, int h)
+{
+    dw_hud_begin(3);
+    if (hud_sp - 1 < 8) { hud_st[hud_sp - 1].rx0 = x; hud_st[hud_sp - 1].ry0 = y; hud_st[hud_sp - 1].rx1 = x + w - 1; hud_st[hud_sp - 1].ry1 = y + h - 1; }
 }
 void dw_hud_end(void)
 {
@@ -134,6 +143,8 @@ void dw_hud_end(void)
     hud_sp--;
     if (hud_sp < 8 && hud_n < 64) {
         hud_r[hud_n].a = hud_st[hud_sp].a; hud_r[hud_n].b = GsGetWorkBase(); hud_r[hud_n].side = hud_st[hud_sp].side;
+        hud_r[hud_n].rx0 = hud_st[hud_sp].rx0; hud_r[hud_n].ry0 = hud_st[hud_sp].ry0;
+        hud_r[hud_n].rx1 = hud_st[hud_sp].rx1; hud_r[hud_n].ry1 = hud_st[hud_sp].ry1;
         if (hud_r[hud_n].b > hud_r[hud_n].a) hud_n++;
     }
 }
@@ -143,7 +154,11 @@ void dw_hud_packet(const void *p)
     int i;
     dw_hud_cur = 0;
     for (i = 0; i < hud_n; i++)
-        if ((const uint8_t *)p >= hud_r[i].a && (const uint8_t *)p < hud_r[i].b) { dw_hud_cur = hud_r[i].side; return; }
+        if ((const uint8_t *)p >= hud_r[i].a && (const uint8_t *)p < hud_r[i].b) {
+            dw_hud_cur = hud_r[i].side;
+            dw_hud_rx0 = hud_r[i].rx0; dw_hud_ry0 = hud_r[i].ry0; dw_hud_rx1 = hud_r[i].rx1; dw_hud_ry1 = hud_r[i].ry1;
+            return;
+        }
 }
 void dw_hud_frame_end(void) { hud_n = 0; dw_hud_cur = 0; }
 
@@ -1098,17 +1113,29 @@ static void poly(Gpu *g, const uint32_t *w, int n)
         for (k = 0; k < nv; k++) { v[k].x += d; if (v[k].hp) v[k].fx += (float)d; }
     }
     if (g->hv) {
-        HCmd *c = h_push(g, HC_TRI);
-        c->hud = (uint8_t)(g->wsb && dw_hud_cur);
-        if (dw_hud_cur == 3) c->st.check_mask = 0;   /* 3 = modelo no lugar de figura 2D: sem mascara */
-        c->tex = (uint8_t)tex; c->semi = (uint8_t)semi; c->raw = (uint8_t)raw; c->clutx = clutx; c->cluty = cluty;
-        c->v[0] = v[0]; c->v[1] = v[1]; c->v[2] = v[2];
-        if (quad) {
-            c = h_push(g, HC_TRI);
+        int pass, npass = (dw_hud_cur == 3) ? 2 : 1;
+        for (pass = 0; pass < npass; pass++) {
+            HCmd *c = h_push(g, HC_TRI);
             c->hud = (uint8_t)(g->wsb && dw_hud_cur);
-            if (dw_hud_cur == 3) c->st.check_mask = 0;
+            if (dw_hud_cur == 3) {
+                if (pass == 0) {   /* 3 = modelo no lugar de figura 2D: sem mascara so no retangulo dela */
+                    c->st.check_mask = 0;
+                    int m = g->wsb ? g->ws_m : 0;   /* a figura pode estar na margem do widescreen */
+                    c->st.clip_x1 = imax(c->st.clip_x1 - m, dw_hud_rx0 + g->ofs_x);
+                    c->st.clip_x2 = imin(c->st.clip_x2 + m, dw_hud_rx1 + g->ofs_x);
+                    c->st.clip_y1 = imax(c->st.clip_y1, dw_hud_ry0 + g->ofs_y);
+                    c->st.clip_y2 = imin(c->st.clip_y2, dw_hud_ry1 + g->ofs_y);
+                } else {
+                    c->hud = 0;   /* resto: mascara normal, o cenario da frente cobre */
+                }
+            }
             c->tex = (uint8_t)tex; c->semi = (uint8_t)semi; c->raw = (uint8_t)raw; c->clutx = clutx; c->cluty = cluty;
-            c->v[0] = v[1]; c->v[1] = v[2]; c->v[2] = v[3];
+            c->v[0] = v[0]; c->v[1] = v[1]; c->v[2] = v[2];
+            if (quad) {
+                HCmd *c2 = h_push(g, HC_TRI);
+                *c2 = *c;
+                c2->v[0] = v[1]; c2->v[1] = v[2]; c2->v[2] = v[3];
+            }
         }
     }
 }

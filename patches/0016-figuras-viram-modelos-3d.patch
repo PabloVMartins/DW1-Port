@@ -1,7 +1,7 @@
 # port: Digimon em figura 2D no cenario viram o modelo 3D (aba Mods)
 --- a/src/main/overworld.c
 +++ b/src/main/overworld.c
-@@ -464,6 +464,212 @@
+@@ -464,6 +464,237 @@
  	}
  }
  
@@ -26,8 +26,8 @@
 +static const DwSpriteNpc DW_SPRITE_NPCS[] = {
 +	/* mapas         figura tipo  giro   altura pe-x pe-y escala */
 +	{ 218, 218, 7, 15, 0x380, -120, 22, 52, 4600 },  /* casa do Jijimon: Punimon no sofa */
-+	{ 168, 179, 68, 44, 0x200, 40, 16, 32, 5000 },    /* File City de baixo: Tanemon no canteiro */
-+	{ 204, 204, 68, 44, 0x200, 40, 16, 32, 5000 },
++	{ 168, 179, 68, 44, 0x180, 20, 16, 30, 5000 },    /* File City de baixo: Tanemon no canteiro */
++	{ 204, 204, 68, 44, 0x180, 20, 16, 30, 5000 },
 +};
 +#define DW_SPRITE_NPC_COUNT ((int32_t)(sizeof(DW_SPRITE_NPCS) / sizeof(DW_SPRITE_NPCS[0])))
 +static int8_t DW_SPRITE_NPC_ENTITY[188]; /* figura -> entidade (0 = nenhuma) */
@@ -172,6 +172,31 @@
 +	return 0;
 +}
 +
++/* o modelo ignora a mascara do cenario so dentro do retangulo onde a figura era desenhada */
++void dwSpriteNpcBeginDraw(int32_t instanceId)
++{
++	extern void dw_hud_begin_rect(int x, int y, int w, int h);
++	int32_t i;
++	LocalMapObjectInstance *inst;
++	LocalMapObject *obj;
++
++	for (i = 0; i < 188; i++) {
++		if (DW_SPRITE_NPC_ENTITY[i] == instanceId) {
++			break;
++		}
++	}
++	if (i == 188) {
++		dw_hud_begin_rect(0, 0, 0, 0);
++		return;
++	}
++	inst = &MAP_TILE_DATA.objects[i];
++	obj = &LOCAL_MAP_OBJECTS[inst->animSprites[0]];
++	/* mesma conta do buildMapOverlayPrim */
++	dw_hud_begin_rect(inst->x - (int16_t)MAP_TILE_DATA.cameraX - DRAWING_OFFSET_X - 2,
++	                  inst->y - (int16_t)MAP_TILE_DATA.cameraY - DRAWING_OFFSET_Y - 2,
++	                  obj->width + 4, obj->height + 4);
++}
++
 +/* a figura visivel decide se o modelo aparece */
 +static void dwSpriteNpcsTick(LocalMapObjectInstance *instances)
 +{
@@ -214,7 +239,7 @@
  void tickMapOverlays(LocalMapObjectInstance *instances, int16_t screenX,
                       int16_t screenY)
  {
-@@ -480,6 +686,8 @@
+@@ -480,6 +711,8 @@
  		tickMist();
  	}
  
@@ -223,7 +248,7 @@
  	for (i = 0; i < 188; i++) {
  		draw = &MOD_OVERLAY_DRAW[i];
  		draw->kind = 0;
-@@ -539,7 +747,7 @@
+@@ -539,7 +772,7 @@
  	org = ACTIVE_ORDERING_TABLE->org;
  	for (i = 0; i < 188; i++, instances++) {
  		draw = &MOD_OVERLAY_DRAW[i];
@@ -232,7 +257,7 @@
  			continue;
  		}
  		obj = &LOCAL_MAP_OBJECTS[instances->animSprites[draw->frame]];
-@@ -1233,6 +1441,7 @@
+@@ -1233,6 +1466,7 @@
  	Entity *entity;
  	int32_t i;
  	int32_t j;
@@ -240,7 +265,7 @@
  
  	for (j = 0; j < 8; j++) {
  		unloaded[j] = -1;
-@@ -1961,3 +2170,4 @@
+@@ -1961,3 +2195,4 @@
  }
  
  void renderPlayerMenu(void);
@@ -307,9 +332,9 @@
 +	   ficava (o teste de mascara do fundo esconderia o modelo atras do sofa, da barraca...) */
 +	{
 +		extern int dwSpriteNpcIsEntity(int32_t instanceId);
-+		extern void dw_hud_begin(int side);
++		extern void dwSpriteNpcBeginDraw(int32_t instanceId);
 +		if (dwSpriteNpcIsEntity(instanceId)) {
-+			dw_hud_begin(3);
++			dwSpriteNpcBeginDraw(instanceId);
 +		}
 +	}
  	for (i = 0; i < boneCount; pos++, i++) {
