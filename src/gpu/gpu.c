@@ -45,6 +45,7 @@ static inline uint16_t *hvp(const Gpu *g, int X, int Y);
 #define WS_X0 0      /* area de tela do jogo na VRAM (dois buffers de 320x240 empilhados) */
 #define WS_W 320
 #define WS_H 480
+static uint16_t *hv_run(const Gpu *g, int X, int Y, int n);
 void gpu_interp_note_fill(Gpu *g, int x, int y, int w, int h, uint16_t col);
 void gpu_interp_note_write(Gpu *g, int x, int y, int w, int h);
 
@@ -450,9 +451,14 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
                     uint16_t setm = (uint16_t)(st->set_mask ? 0x8000 : 0);
                     int depth = st->tp_depth, tpx = st->tp_x, tpy = st->tp_y;
                     int plain = raw || (!gour && cr == 0x80 && cg == 0x80 && cb == 0x80);
+                    /* u, v em ponto fixo 16.16 (o mesmo arredondamento da versao em double) */
+                    int32_t fu = (int32_t)floor(ru * 65536.0 + 0.0655), fv = (int32_t)floor(rv * 65536.0 + 0.0655);
+                    int32_t dfu = (int32_t)floor(dAx[3] * 65536.0 + 0.5), dfv = (int32_t)floor(dAx[4] * 65536.0 + 0.5);
+                    int32_t flo = (int32_t)ulo << 16, fhi = (int32_t)uhi << 16, glo = (int32_t)vlo << 16, ghi = (int32_t)vhi << 16;
+                    (void)rq;
                     for (x = xs; x <= xe; x++, dst++) {
-                        double pu = persp ? ru / rq : ru, pv = persp ? rv / rq : rv;
-                        int u = UCL(pu) & 0xFF, v = VCL(pv) & 0xFF, texel;
+                        int u = ((fu < flo ? flo : fu > fhi ? fhi : fu) >> 16) & 0xFF;
+                        int v = ((fv < glo ? glo : fv > ghi ? ghi : fv) >> 16) & 0xFF, texel;
                         const uint16_t *trow = g->vram[(tpy + v) & 511];
                         if (depth == 0) texel = clut[(clutx + ((trow[(tpx + (u >> 2)) & 1023] >> ((u & 3) * 4)) & 0xF)) & 1023];
                         else if (depth == 1) texel = clut[(clutx + ((trow[(tpx + (u >> 1)) & 1023] >> ((u & 1) * 8)) & 0xFF)) & 1023];
@@ -469,7 +475,7 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
                                 *dst = (uint16_t)(tr | (tg << 5) | (tb << 10) | (texel & 0x8000) | setm);
                             }
                         }
-                        ru += dAx[3]; rv += dAx[4]; rq += dAx[5];
+                        fu += dfu; fv += dfv;
                         if (gour) { rr += dAx[0]; rg += dAx[1]; rb += dAx[2]; }
                     }
                 } else {
@@ -613,6 +619,9 @@ static int ws_world(const HCmd *c)
     }
     if (c->type != HC_TRI) return 0;
     if (c->v[0].id || c->v[1].id || c->v[2].id) return 1;     /* projetado pelo GTE: mundo 3D */
+    /* camadas do cenario (cachoeira, telhados, placas): textura nas paginas de mapa
+       (x 384..1023, y 0) com paleta das linhas de mapa (468..500) */
+    if (c->tex && c->st.tp_y == 0 && c->st.tp_x >= 384 && c->cluty >= 468 && c->cluty <= 500) return 1;
     w = imax(c->v[0].x, imax(c->v[1].x, c->v[2].x)) - imin(c->v[0].x, imin(c->v[1].x, c->v[2].x));
     h = imax(c->v[0].y, imax(c->v[1].y, c->v[2].y)) - imin(c->v[0].y, imin(c->v[1].y, c->v[2].y));
     if (w >= 300) return 1;                                     /* camada de tela cheia */
@@ -672,7 +681,11 @@ static void h_run_band(Gpu *g, int band)
             int S = g->hs, X, Y, y0 = imax(c->y * S, cx.y0), y1 = imin((c->y + c->h) * S, cx.y1);
             int fx0 = c->x, fx1 = c->x + c->w;
             if (g->wsb && fx0 <= WS_X0 && fx1 >= WS_X0 + WS_W && c->y >= 0 && c->y + c->h <= WS_H) { fx0 = WS_X0 - g->ws_m; fx1 = WS_X0 + WS_W + g->ws_m; }
-            for (Y = y0; Y < y1; Y++) for (X = fx0 * S; X < fx1 * S; X++) HV(g, X, Y) = (uint16_t)c->r;
+            for (Y = y0; Y < y1; Y++) {
+                uint16_t *rp = hv_run(g, fx0 * S, Y, (fx1 - fx0) * S);
+                if (rp) { for (X = 0; X < (fx1 - fx0) * S; X++) rp[X] = (uint16_t)c->r; continue; }
+                for (X = fx0 * S; X < fx1 * S; X++) HV(g, X, Y) = (uint16_t)c->r;
+            }
             break; }
         }
     }
@@ -745,16 +758,44 @@ void gpu_hflush(Gpu *g)
     hq_n = 0;
 }
 
+/* ponteiro para n pixels seguidos da imagem grande a partir de (X, Y), se forem
+   contiguos na memoria (senao NULL: usar HV pixel a pixel) */
+static uint16_t *hv_run(const Gpu *g, int X, int Y, int n)
+{
+    int S = g->hs, W = GPU_VRAM_W * S, H = GPU_VRAM_H * S;
+    if (n <= 0 || Y < 0 || Y >= H) return NULL;
+    if (g->wsb && Y >= 0 && Y < WS_H * S) {
+        int M = g->ws_m, x0 = (WS_X0 - M) * S, x1 = (WS_X0 + WS_W + M) * S;
+        if (X >= x0 && X + n <= x1) return hvp(g, X, Y);
+        if (X < x1 && X + n > x0) return NULL;          /* atravessa a borda do buffer largo */
+    }
+    if (X < 0 || X + n > W) return NULL;
+    return hvp(g, X, Y);
+}
+
 static void h_from_native(Gpu *g, int x, int y, int w, int h)
 {
     int S = g->hs, i, j, a, b;
     gpu_hflush(g);
-    for (j = 0; j < h; j++)
+    for (j = 0; j < h; j++) {
+        uint16_t *r0 = hv_run(g, x * S, (y + j) * S, w * S);
+        if (r0 && x + w <= GPU_VRAM_W && y + j < GPU_VRAM_H) {
+            const uint16_t *src = &g->vram[y + j][x];
+            uint16_t *d = r0;
+            for (i = 0; i < w; i++) { uint16_t c = src[i]; for (a = 0; a < S; a++) *d++ = c; }
+            for (b = 1; b < S; b++) {
+                uint16_t *rb = hv_run(g, x * S, (y + j) * S + b, w * S);
+                if (rb) memcpy(rb, r0, (size_t)w * S * 2);
+                else for (i = 0; i < w * S; i++) HV(g, x * S + i, (y + j) * S + b) = r0[i];
+            }
+            continue;
+        }
         for (i = 0; i < w; i++) {
             uint16_t c = g->vram[(y + j) & (GPU_VRAM_H - 1)][(x + i) & (GPU_VRAM_W - 1)];
             for (b = 0; b < S; b++)
                 for (a = 0; a < S; a++) HV(g, (x + i) * S + a, (y + j) * S + b) = c;
         }
+    }
 }
 
 void gpu_set_scale(Gpu *g, int s)
@@ -1024,6 +1065,8 @@ int gpu_interp_render(Gpu *g, float t)
         if (need_b > il_backup_cap) { free(il_backup); il_backup = malloc(need_b * 2); il_backup_cap = il_backup ? need_b : 0; if (!il_backup) return 0; }
         for (y = 0; y < il_bh * S; y++) {
             int x;
+            const uint16_t *rp = hv_run(g, il_bx * S, il_by * S + y, il_bw * S);
+            if (rp) { memcpy(&il_backup[(size_t)y * il_bw * S], rp, (size_t)il_bw * S * 2); continue; }
             for (x = 0; x < il_bw * S; x++) il_backup[(size_t)y * il_bw * S + x] = HV(g, il_bx * S + x, il_by * S + y);
         }
     }
@@ -1271,8 +1314,11 @@ void gpu_interp_restore(Gpu *g)
 {
     int S = g->hs, y, x;
     if (!il_active) return;
-    for (y = 0; y < il_bh * S; y++)
+    for (y = 0; y < il_bh * S; y++) {
+        uint16_t *rp = hv_run(g, il_bx * S, il_by * S + y, il_bw * S);
+        if (rp) { memcpy(rp, &il_backup[(size_t)y * il_bw * S], (size_t)il_bw * S * 2); continue; }
         for (x = 0; x < il_bw * S; x++) HV(g, il_bx * S + x, il_by * S + y) = il_backup[(size_t)y * il_bw * S + x];
+    }
     g->disp_x = il_dx; g->disp_y = il_dy;
     il_active = 0;
 }

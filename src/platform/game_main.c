@@ -289,10 +289,10 @@ int main(int argc, char **argv)
 #endif
     dw_vsync_hook = on_vsync;
     printf("[port] iniciando o jogo\n");
-    {   /* threads da GPU de alta resolucao: uma por processador (ate 8) */
+    {   /* threads da GPU de alta resolucao: uma por processador (ate 16) */
         extern int dw_cpu_count(void);
         int n = gpu_threads_opt > 0 ? gpu_threads_opt : dw_cpu_count();
-        gpu_set_threads(n > 8 ? 8 : n);
+        gpu_set_threads(n > 16 ? 16 : n);
     }
     gpu_interp_enabled = dw_cfg.suave;
     gpu_ws_margin = dw_cfg.widescreen ? 53 : 0;   /* 320 + 2*53 = 426 de largura = 16:9 */
