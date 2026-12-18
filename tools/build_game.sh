@@ -129,6 +129,37 @@ if [ "$TARGET" = win ]; then
   : > "$OBJ/res/recursos.rc"
   if [ -n "$DW_ICON" ] && [ -f "$DW_ICON" ]; then printf '1 ICON "%s"\n' "$DW_ICON" >> "$OBJ/res/recursos.rc"; fi
   printf '1 24 "%s"\n' "$OBJ/res/app.manifest" >> "$OBJ/res/recursos.rc"
+  # informacoes de versao (Propriedades > Detalhes): executavel sem identificacao algum
+  # antivirus trata como suspeito
+  VER=$(sed -n 's/^#define DW_VERSAO "\(.*\)"/\1/p' "$ROOT/src/platform/version.h")
+  VN=$(echo "$VER" | awk -F. '{printf "%d,%d,%d,0", $1, $2, $3}')
+  cat >> "$OBJ/res/recursos.rc" <<RC
+1 VERSIONINFO
+FILEVERSION $VN
+PRODUCTVERSION $VN
+FILEOS 0x40004
+FILETYPE 0x1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "041604B0"
+    BEGIN
+      VALUE "CompanyName", "Projeto DW1-Port (fan project, sem fins comerciais)"
+      VALUE "FileDescription", "Digimon World - port nativo para Windows"
+      VALUE "FileVersion", "$VER"
+      VALUE "InternalName", "DigimonWorld"
+      VALUE "LegalCopyright", "Codigo do port: projeto aberto. Os dados do jogo vem do disco do usuario."
+      VALUE "OriginalFilename", "DigimonWorld.exe"
+      VALUE "ProductName", "Digimon World (port nativo)"
+      VALUE "ProductVersion", "$VER"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0416, 1200
+  END
+END
+RC
   i686-w64-mingw32-windres "$OBJ/res/recursos.rc" -O coff -o "$OBJ/res/recursos.res" && RES="$OBJ/res/recursos.res"
 fi
 # decomp com o 60 fps do Horizon (logica a 20 Hz, desenho interpolado pelo proprio jogo)

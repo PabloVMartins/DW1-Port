@@ -15,6 +15,19 @@ RequestExecutionLevel user
 SetCompressor /SOLID lzma
 BrandingText "${NOME} ${VERSAO}"
 
+; informacoes de versao do instalador (Propriedades > Detalhes)
+!ifndef VERSAO_NUM
+  !define VERSAO_NUM "0.0.0.0"
+!endif
+VIProductVersion "${VERSAO_NUM}"
+VIFileVersion "${VERSAO_NUM}"
+VIAddVersionKey /LANG=1046 "ProductName" "${NOME}"
+VIAddVersionKey /LANG=1046 "FileDescription" "Instalador do ${NOME}"
+VIAddVersionKey /LANG=1046 "CompanyName" "Projeto DW1-Port (fan project, sem fins comerciais)"
+VIAddVersionKey /LANG=1046 "LegalCopyright" "Projeto aberto. Os dados do jogo vem do disco do usuario."
+VIAddVersionKey /LANG=1046 "FileVersion" "${VERSAO}"
+VIAddVersionKey /LANG=1046 "ProductVersion" "${VERSAO}"
+
 Var Imagem
 Var CampoImagem
 Var Dialogo
