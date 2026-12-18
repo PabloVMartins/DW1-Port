@@ -1,7 +1,7 @@
 # port: Digimon em figura 2D no cenario viram o modelo 3D (aba Mods)
 --- a/src/main/overworld.c
 +++ b/src/main/overworld.c
-@@ -464,6 +464,283 @@
+@@ -464,6 +464,330 @@
  	}
  }
  
@@ -218,6 +218,53 @@
 +	return best;
 +}
 +
++/* conversa comecada com um modelo de figura: o script do jogo vira o jogador para onde a
++   figura ficava; enquanto o script roda, o jogador fica virado para o modelo */
++int32_t dw_sprite_talk_ent = -1;
++void dwSpriteNpcTalkStarted(int32_t entity)
++{
++	dw_sprite_talk_ent = entity;
++}
++/* gatilho de conversa pisado no chao: e o de algum modelo com conversa? */
++void dwSpriteNpcTileTalk(int32_t trigger)
++{
++	int32_t i, keep = dw_sprite_npc_hit;
++	for (i = 10; i < 12; i++) {
++		dw_sprite_npc_hit = i;
++		if (dwSpriteNpcTalkTrigger() == trigger) {
++			dw_sprite_talk_ent = i;
++			break;
++		}
++	}
++	dw_sprite_npc_hit = keep;
++}
++static void dwSpriteNpcTalkFace(void)
++{
++	static int32_t running;
++	int16_t angle, cc, cw;
++	Entity *e;
++
++	if (dw_sprite_talk_ent < 0) {
++		running = 0;
++		return;
++	}
++	if (IS_SCRIPT_PAUSED == 0) {
++		running = 1;
++	} else if (running) {
++		dw_sprite_talk_ent = -1; /* o script terminou */
++		running = 0;
++		return;
++	}
++	e = ENTITY_TABLE[dw_sprite_talk_ent];
++	if (e == NULL || ENTITY_TABLE[0] == NULL) {
++		dw_sprite_talk_ent = -1;
++		return;
++	}
++	getRotationDifference(ENTITY_TABLE[0]->posData, &e->posData->location, &angle, &cc, &cw);
++	ENTITY_TABLE[0]->posData->rotation.vy = angle;
++	setupEntityMatrix(0);
++}
++
 +/* o modelo ignora a mascara do cenario so dentro do retangulo onde a figura era desenhada */
 +void dwSpriteNpcBeginDraw(int32_t instanceId)
 +{
@@ -285,16 +332,17 @@
  void tickMapOverlays(LocalMapObjectInstance *instances, int16_t screenX,
                       int16_t screenY)
  {
-@@ -480,6 +757,8 @@
+@@ -480,6 +804,9 @@
  		tickMist();
  	}
  
 +	dwSpriteNpcsTick(instances); /* port */
++	dwSpriteNpcTalkFace();
 +
  	for (i = 0; i < 188; i++) {
  		draw = &MOD_OVERLAY_DRAW[i];
  		draw->kind = 0;
-@@ -539,7 +818,7 @@
+@@ -539,7 +866,7 @@
  	org = ACTIVE_ORDERING_TABLE->org;
  	for (i = 0; i < 188; i++, instances++) {
  		draw = &MOD_OVERLAY_DRAW[i];
@@ -303,7 +351,7 @@
  			continue;
  		}
  		obj = &LOCAL_MAP_OBJECTS[instances->animSprites[draw->frame]];
-@@ -1233,6 +1512,7 @@
+@@ -1233,6 +1560,7 @@
  	Entity *entity;
  	int32_t i;
  	int32_t j;
@@ -311,7 +359,7 @@
  
  	for (j = 0; j < 8; j++) {
  		unloaded[j] = -1;
-@@ -1961,3 +2241,4 @@
+@@ -1961,3 +2289,4 @@
  }
  
  void renderPlayerMenu(void);
@@ -593,7 +641,7 @@
  		concatStrings(path, MAIN_D_8011D46C, name);
 --- a/src/main/tamer.c
 +++ b/src/main/tamer.c
-@@ -647,6 +647,21 @@
+@@ -647,6 +647,24 @@
  		}
  	} else if (collision == 10) {
  		collisionGrace(NULL, ENTITY_TABLE[0], 0, 0);
@@ -602,6 +650,8 @@
 +			   botao: usa o gatilho de conversa do chao mais proximo dele, como se o jogador
 +			   estivesse no ladrilho da frente da figura */
 +			extern int32_t dwSpriteNpcTalkTrigger(void);
++			extern int32_t dw_sprite_npc_hit;
++			extern void dwSpriteNpcTalkStarted(int32_t entity);
 +			int32_t t;
 +			if (((CHANGED_INPUT & CONFIRM_BUTTON) != 0) && (IS_SCRIPT_PAUSED == 1) &&
 +			    ((t = dwSpriteNpcTalkTrigger()) >= 0)) {
@@ -609,9 +659,21 @@
 +				closeInventoryBoxes();
 +				removeUIBox1();
 +				callScriptSection(CURRENT_SCRIPT_ID, t, 0);
++				dwSpriteNpcTalkStarted(dw_sprite_npc_hit);
 +				return; /* nao chama o mesmo gatilho de novo pelo ladrilho embaixo do jogador */
 +			}
 +		}
  	}
  
  	if (TAMER_STATE != 0) {
+@@ -676,6 +694,10 @@
+ 		if (((CHANGED_INPUT & CONFIRM_BUTTON) != 0) &&
+ 		    (IS_SCRIPT_PAUSED == 1)) {
+ 			callScriptSection(CURRENT_SCRIPT_ID, trigger, 0);
++			{
++				extern void dwSpriteNpcTileTalk(int32_t trigger);
++				dwSpriteNpcTileTalk(trigger); /* port: vira o jogador para o modelo */
++			}
+ 		}
+ 	}
+ 
