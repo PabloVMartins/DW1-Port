@@ -385,13 +385,13 @@ void dw_gl_present_test(const char *path)
     void *h = dlopen("libOSMesa.so.8", RTLD_NOW);
     void *(*cur)(void) = (void *(*)(void))dlsym(h, "OSMesaGetCurrentContext");
     int (*make)(void *, void *, unsigned, int, int) = (int (*)(void *, void *, unsigned, int, int))dlsym(h, "OSMesaMakeCurrent");
-    static unsigned char buf[1000 * 500 * 4];
+    unsigned char *buf = malloc(1000 * 500 * 4);
     int W = 1000, H = 500, w, hh, y;
     float dw, dh;
     FILE *f;
     if (!make(cur(), buf, 0x1401, W, H)) return;
     if (!ggl_display_size(&dw_gpu, &w, &hh)) {
-        static uint32_t px[1024 * 512];
+        uint32_t *px = malloc(1024 * 512 * 4);
         gpu_display_rgba(&dw_gpu, px, 1024, 512, &w, &hh);
         dh = (float)H; dw = dh * 4.0f / 3.0f * gpu_display_aspect / (4.0f / 3.0f);
         ggl_present(&dw_gpu, W, H, (W - dw) / 2, 0, dw, dh, 0, px, w, hh);

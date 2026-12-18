@@ -112,6 +112,38 @@ void gpu_move_image(Gpu *g, int sx, int sy, int dx, int dy, int w, int h)
     }
 }
 
+/* ---- widescreen: interface presa as bordas (relogio, barras, HUD da batalha) ----
+   O codigo do jogo marca (patch 0011) o trecho da area de pacotes em que monta essas
+   primitivas; ao desenhar a lista, o que cai nesse trecho anda a margem para o lado. */
+static struct { const uint8_t *a, *b; int side; } hud_r[64];
+static int hud_n, hud_sp;
+static struct { const uint8_t *a; int side; } hud_st[8];
+int dw_hud_cur;   /* lado (-1/+1) da primitiva sendo desenhada, 0 = nenhum */
+extern unsigned char *GsGetWorkBase(void);
+void dw_hud_begin(int side)
+{
+    if (hud_sp < 8) { hud_st[hud_sp].a = GsGetWorkBase(); hud_st[hud_sp].side = side; }
+    hud_sp++;
+}
+void dw_hud_end(void)
+{
+    if (hud_sp <= 0) return;
+    hud_sp--;
+    if (hud_sp < 8 && hud_n < 64) {
+        hud_r[hud_n].a = hud_st[hud_sp].a; hud_r[hud_n].b = GsGetWorkBase(); hud_r[hud_n].side = hud_st[hud_sp].side;
+        if (hud_r[hud_n].b > hud_r[hud_n].a) hud_n++;
+    }
+}
+/* chamado pelo DrawOTag para cada pacote; os trechos internos foram gravados antes */
+void dw_hud_packet(const void *p)
+{
+    int i;
+    dw_hud_cur = 0;
+    for (i = 0; i < hud_n; i++)
+        if ((const uint8_t *)p >= hud_r[i].a && (const uint8_t *)p < hud_r[i].b) { dw_hud_cur = hud_r[i].side; return; }
+}
+void dw_hud_frame_end(void) { hud_n = 0; dw_hud_cur = 0; }
+
 /* ---- widescreen: ladrilhos de mapa das margens (vindos do patch do map.c) ---- */
 typedef struct { const uint8_t *img; int black, x, y; } WsTile;
 static WsTile ws_tiles[64];
@@ -713,6 +745,7 @@ typedef struct {
     int x, y, w, h, u0, v0, r, gr, b;
     float rfx, rfy;        /* origem do retangulo (pode ter fracao na interpolacao) */
     const uint8_t *ram;    /* ladrilho de mapa lido da memoria (widescreen), 128x128 8 bits */
+    uint8_t hud;           /* interface presa a uma borda da tela larga (pode ir para a margem) */
     int ox, oy;            /* deslocamento de desenho quando foi gravado */
     HState st;
 } HCmd;
@@ -755,6 +788,7 @@ static HCmd *h_push(Gpu *g, int type)
 static int ws_world(const HCmd *c)
 {
     int w, h;
+    if (c->hud) return 1;
     if (c->type == HC_FILL) return 1;
     if (c->type == HC_RECT) {
         if (c->ram) return 1;
@@ -1569,12 +1603,18 @@ static void poly(Gpu *g, const uint32_t *w, int n)
             }
         }
     }
+    if (g->hv && g->wsb && dw_hud_cur) {   /* interface presa a borda: anda a margem */
+        int d = dw_hud_cur * g->ws_m;
+        for (k = 0; k < nv; k++) { v[k].x += d; if (v[k].hp) v[k].fx += (float)d; }
+    }
     if (g->hv) {
         HCmd *c = h_push(g, HC_TRI);
+        c->hud = (uint8_t)(g->wsb && dw_hud_cur);
         c->tex = (uint8_t)tex; c->semi = (uint8_t)semi; c->raw = (uint8_t)raw; c->clutx = clutx; c->cluty = cluty;
         c->v[0] = v[0]; c->v[1] = v[1]; c->v[2] = v[2];
         if (quad) {
             c = h_push(g, HC_TRI);
+            c->hud = (uint8_t)(g->wsb && dw_hud_cur);
             c->tex = (uint8_t)tex; c->semi = (uint8_t)semi; c->raw = (uint8_t)raw; c->clutx = clutx; c->cluty = cluty;
             c->v[0] = v[1]; c->v[1] = v[2]; c->v[2] = v[3];
         }
@@ -1650,6 +1690,7 @@ static void rect(Gpu *g, const uint32_t *w, int n)
     if (g->hv) {
         HCmd *c = h_push(g, HC_RECT);
         c->x = x; c->y = y; c->rfx = (float)x; c->rfy = (float)y;
+        if (g->wsb && dw_hud_cur) { c->hud = 1; c->x += dw_hud_cur * g->ws_m; c->rfx += (float)(dw_hud_cur * g->ws_m); }
         c->w = rw; c->h = rh; c->u0 = u0; c->v0 = v0; c->tex = (uint8_t)tex; c->semi = (uint8_t)semi;
         c->raw = (uint8_t)raw; c->clutx = clutx; c->cluty = cluty; c->r = r; c->gr = gr; c->b = b;
         if ((dw_hz_frac[0] != 0 || dw_hz_frac[1] != 0) && tex

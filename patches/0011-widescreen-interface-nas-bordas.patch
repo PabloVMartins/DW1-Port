@@ -1,0 +1,113 @@
+# port: widescreen -- relogio, barras e HUD da batalha presos nas bordas da tela larga
+--- a/src/main/clock.c
++++ b/src/main/clock.c
+@@ -249,7 +249,9 @@
+ 	tickStatusBarsSlide(IS_GAMETIME_RUNNING);
+ }
+ 
+-void renderGameClock(int32_t instanceId)
++extern void dw_hud_begin(int side); /* port: interface presa nas bordas do widescreen */
++extern void dw_hud_end(void);
++static void renderGameClockOriginal(int32_t instanceId)
+ {
+ 	uint8_t isNight;
+ 	uint8_t frame;
+@@ -287,6 +289,14 @@
+ 	renderStatusBars(IS_GAMETIME_RUNNING);
+ }
+ 
++/* port: o relogio vai para a borda esquerda da tela larga */
++void renderGameClock(int32_t instanceId)
++{
++	dw_hud_begin(-1);
++	renderGameClockOriginal(instanceId);
++	dw_hud_end();
++}
++
+ void updateMinuteHand(hour, minute)
+ int32_t hour;
+ int16_t minute;
+--- a/src/main/partner_impl.c
++++ b/src/main/partner_impl.c
+@@ -2133,7 +2133,9 @@
+ }
+ 
+ // clang-format off
+-void renderStatusBars(state)
++extern void dw_hud_begin(int side); /* port: interface presa nas bordas do widescreen */
++extern void dw_hud_end(void);
++static void renderStatusBarsOriginal(state)
+ 	int8_t state;
+ // clang-format on
+ {
+@@ -2188,6 +2190,14 @@
+ 		renderRectPolyFT4(STATUS_UI_OFFSET_X + 18 + i * 2, 100, 4, 2, 232, disciplineTexY, 5, GetClut(96, 503), 13, 0);
+ }
+ 
++/* port: as barras de felicidade/disciplina vao para a borda direita da tela larga */
++void renderStatusBars(int32_t state)
++{
++	dw_hud_begin(1);
++	renderStatusBarsOriginal(state);
++	dw_hud_end();
++}
++
+ void setImmortalHour(void)
+ {
+ 	HAS_IMMORTAL_HOUR = 1;
+--- a/src/btl/command_menu.c
++++ b/src/btl/command_menu.c
+@@ -113,7 +113,9 @@
+ 	}
+ }
+ 
+-void BTL_renderCommandMenu(arg0)
++extern void dw_hud_begin(int side); /* port: interface presa nas bordas do widescreen */
++extern void dw_hud_end(void);
++static void BTL_renderCommandMenuOriginal(arg0)
+ int16_t arg0;
+ {
+ 	POLY_FT4 *prim;
+@@ -216,6 +218,14 @@
+ 	GsSetWorkBase((PACKET *)prim);
+ }
+ 
++/* port: comandos da batalha na borda esquerda da tela larga */
++void BTL_renderCommandMenu(int32_t arg0)
++{
++	dw_hud_begin(-1);
++	BTL_renderCommandMenuOriginal(arg0);
++	dw_hud_end();
++}
++
+ void BTL_removeCommandMenu(void)
+ {
+ 	if (BTL_COMMAND_MENU_ACTIVE != -1) {
+--- a/src/btl/battle_hud.c
++++ b/src/btl/battle_hud.c
+@@ -1255,7 +1255,9 @@
+ 	}
+ }
+ 
+-void BTL_renderPartnerStatusBars(int16_t idx)
++extern void dw_hud_begin(int side); /* port: interface presa nas bordas do widescreen */
++extern void dw_hud_end(void);
++static void BTL_renderPartnerStatusBarsOriginal(int16_t idx)
+ {
+ 	POLY_FT4 *prim;
+ 	const BarSprite *p;
+@@ -1318,6 +1320,14 @@
+ 	BTL_renderFinisherGauge(idx);
+ }
+ 
++/* port: vida/MP e golpe especial na borda direita da tela larga */
++void BTL_renderPartnerStatusBars(int16_t idx)
++{
++	dw_hud_begin(1);
++	BTL_renderPartnerStatusBarsOriginal(idx);
++	dw_hud_end();
++}
++
+ void BTL_removePartnerStatusBars(void)
+ {
+ 	removeObject(0x19c, 0);

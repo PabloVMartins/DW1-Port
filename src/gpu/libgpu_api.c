@@ -343,6 +343,9 @@ u_long *ClearOTagR(u_long *ot, int n)
 /* percorre a lista ordenada e executa cada primitiva na GPU */
 /* depuracao: dw_ot_dump != NULL grava as primitivas do proximo DrawOTag nesse arquivo */
 FILE *dw_ot_dump;
+void dw_hud_packet(const void *p);
+void dw_hud_frame_end(void);
+extern int dw_hud_cur;
 void DrawOTag(u_long *p)
 {
     unsigned guard = 0;
@@ -358,7 +361,7 @@ void DrawOTag(u_long *p)
             for (k = 1; k <= len; k++) fprintf(dump, "%08X ", (unsigned)p[k]);
             fputc('\n', dump);
         }
-        if (len) gpu_gp0(&dw_gpu, (const uint32_t *)(const void *)(p + 1), (int)len);
+        if (len) { dw_hud_packet(p); gpu_gp0(&dw_gpu, (const uint32_t *)(const void *)(p + 1), (int)len); }
         if (next == 0xFFFFFFu) break;
         p = (u_long *)dw_addr24_ptr(next);
         if (++guard > 8000000u) {
@@ -367,6 +370,8 @@ void DrawOTag(u_long *p)
             abort();
         }
     }
+    dw_hud_cur = 0;
+    dw_hud_frame_end();
     if (dump) { fclose(dump); fprintf(stderr, "[port] lista de primitivas gravada\n"); }
     gpu_interp_snapshot(&dw_gpu);   /* texturas como estavam ao desenhar este quadro */
 }
