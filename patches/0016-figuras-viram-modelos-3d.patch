@@ -1,7 +1,7 @@
 # port: Digimon em figura 2D no cenario viram o modelo 3D (aba Mods)
 --- a/src/main/overworld.c
 +++ b/src/main/overworld.c
-@@ -464,6 +464,237 @@
+@@ -464,6 +464,243 @@
  	}
  }
  
@@ -21,13 +21,16 @@
 +	int8_t footX;     /* ponto do pe dentro da figura, em pixels (a partir do canto) */
 +	int8_t footY;
 +	int16_t scale;    /* 4096 = tamanho normal do modelo */
++	uint8_t sprW;     /* tamanho da figura (0 = qualquer): confere que e a figura certa */
++	uint8_t sprH;
 +} DwSpriteNpc;
 +#define DW_ANCORA 0x7fff
 +static const DwSpriteNpc DW_SPRITE_NPCS[] = {
-+	/* mapas         figura tipo  giro   altura pe-x pe-y escala */
-+	{ 218, 218, 7, 15, 0x380, -120, 22, 52, 4600 },  /* casa do Jijimon: Punimon no sofa */
-+	{ 168, 179, 68, 44, 0x180, 20, 16, 30, 5000 },    /* File City de baixo: Tanemon no canteiro */
-+	{ 204, 204, 68, 44, 0x180, 20, 16, 30, 5000 },
++	/* mapas         figura tipo  giro   altura pe-x pe-y escala  figura LxA */
++	{ 218, 218, 7, 15, 0x380, -120, 18, 46, 4600, 48, 64 },  /* casa do Jijimon: Punimon no sofa */
++	{ 168, 179, 68, 44, 0x180, 20, 16, 30, 5000, 32, 40 },   /* File City de baixo: Tanemon no canteiro */
++	{ 204, 204, 68, 44, 0x180, 20, 16, 30, 5000, 32, 40 },
++	{ 180, 203, 108, 49, 0x600, 0, 24, 46, 3400, 48, 48 },   /* File City de cima: Coelamon na barraca */
 +};
 +#define DW_SPRITE_NPC_COUNT ((int32_t)(sizeof(DW_SPRITE_NPCS) / sizeof(DW_SPRITE_NPCS[0])))
 +static int8_t DW_SPRITE_NPC_ENTITY[188]; /* figura -> entidade (0 = nenhuma) */
@@ -87,6 +90,9 @@
 +			continue;
 +		}
 +		obj = &LOCAL_MAP_OBJECTS[inst->animSprites[0]];
++		if ((d->sprW != 0 && obj->width != d->sprW) || (d->sprH != 0 && obj->height != d->sprH)) {
++			continue; /* outra versao do mapa, outra figura nesse indice */
++		}
 +		for (s = 0; s < 2 && ENTITY_TABLE[10 + s] != NULL; s++) {
 +		}
 +		if (s == 2) {
@@ -239,7 +245,7 @@
  void tickMapOverlays(LocalMapObjectInstance *instances, int16_t screenX,
                       int16_t screenY)
  {
-@@ -480,6 +711,8 @@
+@@ -480,6 +717,8 @@
  		tickMist();
  	}
  
@@ -248,7 +254,7 @@
  	for (i = 0; i < 188; i++) {
  		draw = &MOD_OVERLAY_DRAW[i];
  		draw->kind = 0;
-@@ -539,7 +772,7 @@
+@@ -539,7 +778,7 @@
  	org = ACTIVE_ORDERING_TABLE->org;
  	for (i = 0; i < 188; i++, instances++) {
  		draw = &MOD_OVERLAY_DRAW[i];
@@ -257,7 +263,7 @@
  			continue;
  		}
  		obj = &LOCAL_MAP_OBJECTS[instances->animSprites[draw->frame]];
-@@ -1233,6 +1466,7 @@
+@@ -1233,6 +1472,7 @@
  	Entity *entity;
  	int32_t i;
  	int32_t j;
@@ -265,7 +271,7 @@
  
  	for (j = 0; j < 8; j++) {
  		unloaded[j] = -1;
-@@ -1961,3 +2195,4 @@
+@@ -1961,3 +2201,4 @@
  }
  
  void renderPlayerMenu(void);
