@@ -130,9 +130,9 @@ static void on_vsync_body(void)
     if (getenv("DW_TRACE_LAST") && frame_limit >= 0 && frames == frame_limit - 1) { extern int dw_gpu_trace; dw_gpu_trace = 1; }
     { extern uint32_t dw_pgxp_frame; dw_pgxp_frame += 2; }   /* idade do cache de geometria precisa */
     {   /* depuracao: DW_SNAP=N grava snap_<quadro>.ppm a cada N quadros */
-        static long every = -1;
-        if (every < 0) { const char *e = getenv("DW_SNAP"); every = e ? atol(e) : 0; }
-        if (every > 0 && frames % every == 0) { char nm[64]; snprintf(nm, sizeof nm, "snap_%05ld.ppm", frames); save_ppm(nm); }
+        static long every = -1, from = 0;   /* DW_SNAP_DE=quadro: so a partir dele */
+        if (every < 0) { const char *e = getenv("DW_SNAP"); every = e ? atol(e) : 0; e = getenv("DW_SNAP_DE"); from = e ? atol(e) : 0; }
+        if (every > 0 && frames >= from && frames % every == 0) { char nm[64]; snprintf(nm, sizeof nm, "snap_%05ld.ppm", frames); save_ppm(nm); }
     }
     if (getenv("DW_OTDUMP") && frame_limit >= 0 && frames == frame_limit - 2) { extern FILE *dw_ot_dump; dw_ot_dump = fopen(getenv("DW_OTDUMP"), "w"); }
     if (frame_limit >= 0 && frames >= frame_limit) {

@@ -1132,8 +1132,10 @@ static void poly(Gpu *g, const uint32_t *w, int n)
             c->tex = (uint8_t)tex; c->semi = (uint8_t)semi; c->raw = (uint8_t)raw; c->clutx = clutx; c->cluty = cluty;
             c->v[0] = v[0]; c->v[1] = v[1]; c->v[2] = v[2];
             if (quad) {
+                /* copia antes de pedir a vaga: h_push pode realocar a fila e deixar c invalido */
+                HCmd tmp = *c;
                 HCmd *c2 = h_push(g, HC_TRI);
-                *c2 = *c;
+                *c2 = tmp;
                 c2->v[0] = v[1]; c2->v[1] = v[2]; c2->v[2] = v[3];
             }
         }
