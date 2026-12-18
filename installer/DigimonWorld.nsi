@@ -4,7 +4,7 @@
 !include "LogicLib.nsh"
 
 !define NOME "Digimon World (port nativo)"
-!define VERSAO "0.9.5 experimental"
+!define VERSAO "0.9.6 experimental"
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\DigimonWorldPortNativo"
 
 Name "${NOME}"
@@ -137,6 +137,10 @@ Section "Uninstall"
   IfFileExists "$INSTDIR\cartao1.mcd" 0 +3
     MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Apagar também os seus saves (cartao1.mcd)?$\r$\nSe escolher Não, eles ficam em:$\r$\n$INSTDIR" IDNO +2
     Delete "$INSTDIR\cartao1.mcd"
+  IfFileExists "$INSTDIR\Saves\*.*" 0 +4
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Apagar também os seus saves (pasta Saves)?$\r$\nSe escolher Não, eles ficam em:$\r$\n$INSTDIR\Saves" IDNO +3
+    Delete "$INSTDIR\Saves\*.mcd"
+    RMDir "$INSTDIR\Saves"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\Digimon World\*.lnk"
   RMDir "$SMPROGRAMS\Digimon World"

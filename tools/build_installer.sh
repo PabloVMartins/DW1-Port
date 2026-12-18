@@ -1,9 +1,9 @@
 #!/bin/sh
 # Gera o instalador do Windows (NSIS) a partir do repositorio.
 # uso: tools/build_installer.sh <pasta_do_decomp> <sdl3_prefix_i686> <saida.exe> [icone.ico]
-# O icone e opcional (nao fica no repositorio).
+# Sem icone, usa o icone proprio do port (installer/DigimonWorld.ico, feito por tools/icone.py).
 set -e
-DECOMP=$1; SDL=$2; OUT=$3; ICON=$4
+DECOMP=$1; SDL=$2; OUT=$3; ICON=${4:-$(cd "$(dirname "$0")/.." && pwd)/installer/DigimonWorld.ico}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
 DW_ICON="$ICON" "$ROOT/tools/build_game.sh" "$DECOMP" auto "$WORK/DigimonWorld_full.exe" win "$SDL"

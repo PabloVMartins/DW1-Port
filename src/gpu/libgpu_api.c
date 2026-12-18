@@ -11,7 +11,6 @@
 #include "gfx_platform.h"
 
 void (*dw_vsync_hook)(void);
-int dw_vsync_phase, dw_vsync_n = 1;   /* vblank atual dentro de VSync(n) */
 
 static int frame_count;
 static int hblank_total;
@@ -100,16 +99,13 @@ int VSync(int mode)
     if (mode < 0) { dw_busy_poll(); return frame_count; }
     if (mode == 1) return dw_hblank_counter() - hblank_total;   /* linhas desde o ultimo vblank */
     n = mode == 0 ? 1 : mode;
-    gpu_interp_frame_end(&dw_gpu);
     for (i = 0; i < n; i++) {
-        dw_vsync_phase = i; dw_vsync_n = n;
         frame_count++;
         hblank_total += 263;
         if (dw_vsync_hook) dw_vsync_hook();
         if (vsync_cb) vsync_cb();
         last_vblank_ns = dw_now_ns();
     }
-    dw_vsync_phase = 0; dw_vsync_n = 1;
     ret = hblank_total - hblank_last;
     hblank_last = hblank_total;
     return ret;
@@ -373,7 +369,6 @@ void DrawOTag(u_long *p)
     dw_hud_cur = 0;
     dw_hud_frame_end();
     if (dump) { fclose(dump); fprintf(stderr, "[port] lista de primitivas gravada\n"); }
-    gpu_interp_snapshot(&dw_gpu);   /* texturas como estavam ao desenhar este quadro */
 }
 
 void DrawPrim(void *p)

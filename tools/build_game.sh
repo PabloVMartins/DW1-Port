@@ -90,7 +90,8 @@ PY
     if [ ! -f "$h" ] || [ "$DECOMP/$y" -nt "$h" ]; then (cd "$DECOMP" && python3 tools/gen_text.py us "$y" "$h"); fi
   done
 else
-LIST=$(cd "$DECOMP" && ls src/*/*.c | grep -v "_psstart\|_bss_jp\|_bss_eu\|file_table_eu\|file_table_jp\|vs_demo" )
+  echo "base antiga do decomp: monte a base com tools/preparar_base.sh" >&2
+  exit 1
 fi
 for f in $LIST; do
   case $f in *_bss_*) case $f in *_bss_us.c) ;; *) continue;; esac;; esac
@@ -117,7 +118,8 @@ PSRC="src/gs/*.c src/gte/gte.c src/gte/libgte_math.c src/gpu/libgpu_api.c src/gp
       src/platform/game_main.c src/platform/psx_ram.c src/platform/nullpage.c src/psx/psx_mem.c src/psx/mips.c src/disc/disc.c"
 [ -n "$SDL" ] && PSRC="$PSRC src/platform/present.c src/ui/ui.c $OBJ/fonts_data.c"
 cd "$ROOT"
-# icone opcional do executavel (Windows): DW_ICON=arquivo.ico
+# icone do executavel (Windows): DW_ICON=arquivo.ico; sem ele, o icone proprio do port
+[ -z "$DW_ICON" ] && DW_ICON="$ROOT/installer/DigimonWorld.ico"
 RES=""
 if [ "$TARGET" = win ]; then
   # manifesto (visual moderno dos controles da janela de configuracoes) + icone opcional
@@ -130,8 +132,7 @@ if [ "$TARGET" = win ]; then
   i686-w64-mingw32-windres "$OBJ/res/recursos.rc" -O coff -o "$OBJ/res/recursos.res" && RES="$OBJ/res/recursos.res"
 fi
 # decomp com o 60 fps do Horizon (logica a 20 Hz, desenho interpolado pelo proprio jogo)
-HZF=""; grep -q "MOD_FPS_MODE" "$DECOMP/src/main/main.c" 2>/dev/null && HZF="-DDW_HZ_FPS"
-$CC $CF $HZF -O2 -fexec-charset=UTF-8 $SDLF -Isrc/compat -I"$PSYQ" -Isrc/gte -Isrc/gpu $PSRC "$OBJ"/*.o $RES $LDX $SDLL -lm -lpthread -o "$OUT"
+$CC $CF -O2 -fexec-charset=UTF-8 $SDLF -Isrc/compat -I"$PSYQ" -Isrc/gte -Isrc/gpu $PSRC "$OBJ"/*.o $RES $LDX $SDLL -lm -lpthread -o "$OUT"
 # todos os dados precisam ficar abaixo de 16 MB (enderecos de 24 bits nas primitivas)
 NM=nm; [ "$TARGET" = win ] && NM=i686-w64-mingw32-nm
 MAXA=$($NM "$OUT" | awk '$2 ~ /^[bBdD]$/ {print $1}' | sort | tail -1)

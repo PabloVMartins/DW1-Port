@@ -1,0 +1,27 @@
+# port: widescreen -- placa de velocidade da batalha na borda direita
+--- a/src/btl/battle_hud.c
++++ b/src/btl/battle_hud.c
+@@ -1388,7 +1388,7 @@
+ 
+ /* the plate is 23 x 9 pixels; a later prim at the same depth is drawn under an earlier one, so edge, inside and
+  * letters go 6, 5, 4 */
+-void BTL_renderSpeedPlate(void)
++static void BTL_renderSpeedPlateOriginal(void)
+ {
+ 	int32_t x = 0x80;
+ 	int32_t y = 0x60;
+@@ -1413,6 +1413,14 @@
+ 	BTL_addSpeedGlyph(x + 17, y + 2, MOD_BATTLE_FAST ? 1 : 3, r, g, b);
+ }
+ 
++/* port: a placa de velocidade (R2) na borda direita da tela larga */
++void BTL_renderSpeedPlate(void)
++{
++	dw_hud_begin(1);
++	BTL_renderSpeedPlateOriginal();
++	dw_hud_end();
++}
++
+ /* before each tick of the battle's loops: whether it may run fast */
+ void BTL_modSpeedBeforeTick(void)
+ {

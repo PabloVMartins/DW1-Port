@@ -9,7 +9,7 @@
 Gpu dw_gpu;
 long dw_pgxp_cnt[2];   /* depuracao: vertices de poligono / com posicao precisa */
 
-typedef struct { int x, y, r, g, b, u, v; int hp; float fx, fy, fz; uint32_t id; } Vtx;  /* id: identidade do vertice (interpolacao) */
+typedef struct { int x, y, r, g, b, u, v; int hp; float fx, fy, fz; uint32_t id; } Vtx;  /* id: vertice vindo do GTE (mundo 3D) */
 
 static int s11(int v) { return (int)((uint32_t)v << 21) >> 21; }
 static int imin(int a, int b) { return a < b ? a : b; }
@@ -57,8 +57,6 @@ static inline uint16_t *hvp(const Gpu *g, int X, int Y);
 #define WS_W 320
 #define WS_H 480
 static uint16_t *hv_run(const Gpu *g, int X, int Y, int n);
-void gpu_interp_note_fill(Gpu *g, int x, int y, int w, int h, uint16_t col);
-void gpu_interp_note_write(Gpu *g, int x, int y, int w, int h);
 
 void gpu_load_image(Gpu *g, int x, int y, int w, int h, const uint16_t *src)
 {
@@ -66,7 +64,7 @@ void gpu_load_image(Gpu *g, int x, int y, int w, int h, const uint16_t *src)
     for (j = 0; j < h; j++)
         for (i = 0; i < w; i++)
             g->vram[(y + j) & (GPU_VRAM_H - 1)][(x + i) & (GPU_VRAM_W - 1)] = src[j * w + i];
-    if (g->hv) { h_from_native(g, x, y, w, h); gpu_interp_note_write(g, x, y, w, h); }
+    if (g->hv) h_from_native(g, x, y, w, h);
 }
 
 void gpu_store_image(Gpu *g, int x, int y, int w, int h, uint16_t *dst)
@@ -108,7 +106,6 @@ void gpu_move_image(Gpu *g, int sx, int sy, int dx, int dy, int w, int h)
                 HV(g, dx * S + i, dy * S + j) = t2[j * w * S + i];
         h_vram_copy = 0;
         free(t2);
-        gpu_interp_note_write(g, dx, dy, w, h);
     }
 }
 
@@ -198,7 +195,6 @@ void gpu_fill_rect(Gpu *g, int x, int y, int w, int h, uint8_t r, uint8_t gr, ui
                 for (X = (WS_X0 + WS_W) * S; X < (WS_X0 + WS_W + M) * S; X++) HV(g, X, Y) = c;
             }
         }
-        gpu_interp_note_fill(g, x, y, w, h, c);
         /* a limpeza e o primeiro comando do quadro (fica na tabela de ordenacao, depois do
            renderMap): os ladrilhos das margens entram logo depois dela */
         if (g->wsb && ws_ntiles && x <= WS_X0 && x + w >= WS_X0 + WS_W && y >= 0 && y + h <= WS_H) ws_emit_tiles(g);
@@ -896,9 +892,6 @@ void gpu_set_threads(int n)
 }
 
 /* executa a fila de alta resolucao */
-static void interp_record(const HCmd *c, int n);
-static int interp_replaying;
-extern int gpu_interp_enabled;
 #include "gpu_gl.inc"
 
 void gpu_hflush(Gpu *g)
@@ -907,7 +900,6 @@ void gpu_hflush(Gpu *g)
     int64_t work = 0;
     if (!hq_n) return;
     if (ggl_on) { ggl_exec(g); hq_n = 0; return; }
-    if (!interp_replaying) interp_record(hq, hq_n);
     /* faixa de linhas usada pelo lote (recortes dos comandos) */
     h_by0 = 1 << 30; h_by1 = 0;
     for (i = 0; i < hq_n; i++) {
@@ -998,7 +990,7 @@ void gpu_set_scale(Gpu *g, int s)
     g->hv = NULL;
     g->hs = 1;
     free(g->wsb); g->wsb = NULL; g->ws_m = 0;
-    if (s == 1 && !gpu_interp_enabled && !gpu_ws_margin) return;
+    if (s == 1 && !gpu_ws_margin) return;
     g->hv = (uint16_t *)malloc((size_t)GPU_VRAM_W * s * GPU_VRAM_H * s * 2);
     if (!g->hv) return;
     g->hs = s;
@@ -1027,514 +1019,6 @@ static void ws_emit_tiles(Gpu *g)
         c->ram = ws_tiles[i].black ? ws_black : ws_tiles[i].img;
     }
     ws_ntiles = 0;
-}
-
-/* ================= quadros intermediarios (60 fps suave) =================
-   O jogo desenha um quadro a cada 3 vblanks (20 fps). Cada quadro tem sua lista de
-   comandos de alta resolucao gravada. Durante a espera do VSync, os vblanks do meio
-   mostram a lista do quadro novo com os vertices interpolados entre o quadro anterior
-   e o novo (casados pela identidade do vertice vinda do GTE, ou pela assinatura da
-   primitiva). A logica do jogo nao muda; so ha imagens a mais entre dois quadros. */
-int gpu_interp_enabled;
-typedef struct { HCmd *c; int n, cap; } HList;
-static HList il_cur, il_new, il_old;     /* gravando / quadro N / quadro N-1 */
-static int il_fresh;                     /* il_new acabou de chegar */
-static unsigned il_gen;                  /* muda a cada par novo de quadros */
-static uint16_t *il_backup;
-static size_t il_backup_cap;
-static int il_bx, il_by, il_bw, il_bh, il_dx, il_dy, il_active;
-static uint16_t *il_vram_saved;
-static int il_sx, il_sy;   /* origem da tela do quadro novo (sem margens) */
-
-static void interp_record(const HCmd *c, int n)
-{
-    if (!gpu_interp_enabled || interp_replaying) return;
-    if (il_cur.n + n > il_cur.cap) {
-        int cap = il_cur.cap ? il_cur.cap : 4096;
-        while (cap < il_cur.n + n) cap *= 2;
-        if (cap > (1 << 20)) return;
-        il_cur.c = (HCmd *)realloc(il_cur.c, sizeof *il_cur.c * (size_t)cap);
-        il_cur.cap = cap;
-    }
-    memcpy(il_cur.c + il_cur.n, c, sizeof *c * (size_t)n);
-    il_cur.n += n;
-}
-
-/* grava a limpeza de tela na lista do quadro (para os quadros intermediarios) */
-void gpu_interp_note_fill(Gpu *g, int x, int y, int w, int h, uint16_t col)
-{
-    HCmd f;
-    if (!gpu_interp_enabled) return;
-    memset(&f, 0, sizeof f);
-    f.type = HC_FILL; f.x = x; f.y = y; f.w = w; f.h = h; f.r = col;
-    f.st = h_state(g); f.ox = g->ofs_x; f.oy = g->ofs_y;
-    interp_record(&f, 1);
-}
-
-/* LoadImage/MoveImage durante o quadro: se cair na tela, o quadro nao pode ser
-   redesenhado so com os comandos (fica sem interpolar) */
-void gpu_interp_note_write(Gpu *g, int x, int y, int w, int h)
-{
-    HCmd f;
-    if (!gpu_interp_enabled || interp_replaying) return;
-    memset(&f, 0, sizeof f);
-    f.type = HC_LOAD; f.x = x; f.y = y; f.w = w; f.h = h;
-    f.st = h_state(g);
-    interp_record(&f, 1);
-}
-
-/* copia da VRAM original no fim de cada DrawOTag: os quadros intermediarios leem as
-   texturas como estavam quando o quadro foi desenhado (a logica do quadro seguinte
-   pode mudar texturas -- textos, icones -- antes do VSync) */
-static uint16_t *snap_cur, *snap_new;
-static int snap_cur_ok, snap_new_ok;
-void gpu_interp_snapshot(Gpu *g)
-{
-    if (!gpu_interp_enabled) return;
-    if (!snap_cur) { snap_cur = malloc(sizeof g->vram); if (!snap_cur) return; }
-    memcpy(snap_cur, g->vram, sizeof g->vram);
-    snap_cur_ok = 1;
-}
-
-/* fim de um quadro do jogo (inicio do VSync) */
-void gpu_interp_frame_end(Gpu *g)
-{
-    HList t;
-    gpu_hflush(g);
-    il_fresh = 0;
-    if (!gpu_interp_enabled || il_cur.n == 0) return;
-    t = il_old; il_old = il_new; il_new = il_cur; il_cur = t; il_cur.n = 0;
-    { uint16_t *sw = snap_new; snap_new = snap_cur; snap_cur = sw; snap_new_ok = snap_cur_ok; snap_cur_ok = 0; }
-    il_fresh = il_old.n > 0 && snap_new_ok;
-    il_gen++;
-}
-
-/* identidade dos vertices sem id do GTE: assinatura da primitiva + ocorrencia */
-static uint32_t mix32(uint32_t h) { h ^= h >> 16; h *= 0x7FEB352Du; h ^= h >> 15; h *= 0x846CA68Bu; h ^= h >> 16; return h; }
-static uint32_t cmd_sig(const HCmd *c)
-{
-    uint32_t h = mix32(c->type * 0x9E3779B1u ^ ((uint32_t)c->tex << 8) ^ ((uint32_t)c->semi << 9) ^ ((uint32_t)c->raw << 10));
-    if (c->type == HC_RECT) {
-        h = mix32(h ^ (uint32_t)c->u0 ^ ((uint32_t)c->v0 << 8) ^ ((uint32_t)c->w << 16));
-        h = mix32(h ^ (uint32_t)c->h ^ ((uint32_t)c->clutx << 10) ^ ((uint32_t)c->cluty << 17) ^ (uint32_t)(uintptr_t)c->ram);
-        if (!c->tex) h = mix32(h ^ (uint32_t)c->r ^ ((uint32_t)c->gr << 8) ^ ((uint32_t)c->b << 16));
-    } else {
-        int k, nv = c->type == HC_TRI ? 3 : 2;
-        for (k = 0; k < nv; k++) h = mix32(h ^ (uint32_t)c->v[k].u ^ ((uint32_t)c->v[k].v << 8) ^ ((uint32_t)k << 16));
-        h = mix32(h ^ ((uint32_t)c->clutx << 10) ^ ((uint32_t)c->cluty << 17) ^ ((uint32_t)c->st.tp_x << 3) ^ ((uint32_t)c->st.tp_y << 13));
-    }
-    return h;
-}
-
-typedef struct { uint32_t key; float x, y, z; } IEnt;
-static IEnt *im_tab;
-static uint32_t im_mask;
-static void im_put(uint32_t key, float x, float y)
-{
-    uint32_t i = mix32(key) & im_mask;
-    while (im_tab[i].key && im_tab[i].key != key) i = (i + 1) & im_mask;
-    if (!im_tab[i].key) { im_tab[i].key = key; im_tab[i].x = x; im_tab[i].y = y; }
-}
-static int im_get(uint32_t key, float *x, float *y)
-{
-    uint32_t i = mix32(key) & im_mask;
-    while (im_tab[i].key) {
-        if (im_tab[i].key == key) { *x = im_tab[i].x; *y = im_tab[i].y; return 1; }
-        i = (i + 1) & im_mask;
-    }
-    return 0;
-}
-
-/* chaves de cada vertice de uma lista; occ: contagem de assinaturas (tabela temporaria) */
-static void list_keys(const HList *L, uint32_t (*keys)[3], IEnt *occ, uint32_t omask)
-{
-    int i, k;
-    for (i = 0; i < L->n; i++) {
-        const HCmd *c = &L->c[i];
-        uint32_t sig, n = 0, j;
-        int nv = c->type == HC_TRI ? 3 : c->type == HC_LINE ? 2 : c->type == HC_RECT ? 1 : 0;
-        keys[i][0] = keys[i][1] = keys[i][2] = 0;
-        if (!nv) continue;
-        sig = cmd_sig(c) | 1u;
-        j = mix32(sig) & omask;
-        while (occ[j].key && occ[j].key != sig) j = (j + 1) & omask;
-        if (!occ[j].key) { occ[j].key = sig; occ[j].x = 0; }
-        n = (uint32_t)occ[j].x; occ[j].x += 1.0f;
-        for (k = 0; k < nv; k++) {
-            uint32_t id = c->type == HC_RECT ? 0 : c->v[k].id;
-            keys[i][k] = id ? id : (mix32(sig ^ (n + 1) * 0x9E3779B1u ^ (uint32_t)k * 0x85EBCA77u) | 1u);
-        }
-    }
-}
-
-static void vpos(const HCmd *c, int k, float *x, float *y)
-{
-    /* relativo a origem da area de desenho (buffer); o deslocamento de desenho do jogo
-       (rolagem da camera) entra na interpolacao */
-    int bx = c->st.clip_x1, by = c->st.clip_y1;
-    if (c->type == HC_RECT) { *x = c->rfx - bx; *y = c->rfy - by; return; }
-    if (c->v[k].hp) { *x = c->v[k].fx - bx; *y = c->v[k].fy - by; }
-    else { *x = (float)(c->v[k].x - bx); *y = (float)(c->v[k].y - by); }
-}
-
-/* peca 2D grande (ladrilho de cenario): so essas acompanham a camera */
-static int big2d(const HCmd *c)
-{
-    if (c->type == HC_RECT) return c->w >= 32 && c->h >= 32;
-    if (c->type == HC_TRI) {
-        int w = imax(c->v[0].x, imax(c->v[1].x, c->v[2].x)) - imin(c->v[0].x, imin(c->v[1].x, c->v[2].x));
-        int h = imax(c->v[0].y, imax(c->v[1].y, c->v[2].y)) - imin(c->v[0].y, imin(c->v[1].y, c->v[2].y));
-        return w >= 32 && h >= 32;
-    }
-    return 0;
-}
-
-/* ladrilho do fundo do mapa: 128x128, pagina de textura da area de mapa (x >= 768, ver
-   setupMap) e paleta da linha 480 (a interface, como o relogio, nunca usa essas) */
-static int map_tile(const HCmd *c)
-{
-    if (!c->tex || c->st.tp_x < 768 || c->cluty != 480) return 0;
-    if (c->type == HC_RECT) return c->w >= 120 && c->h >= 120;
-    if (c->type == HC_TRI) {
-        int w = imax(c->v[0].x, imax(c->v[1].x, c->v[2].x)) - imin(c->v[0].x, imin(c->v[1].x, c->v[2].x));
-        int h = imax(c->v[0].y, imax(c->v[1].y, c->v[2].y)) - imin(c->v[0].y, imin(c->v[1].y, c->v[2].y));
-        return w >= 120 && h >= 120;
-    }
-    return 0;
-}
-
-static int list_origin(const HList *L, int *ox, int *oy)
-{
-    int i, j, best = 0, nc = 0;
-    int cx[16], cy[16], cn[16];
-    for (i = 0; i < L->n; i++) {
-        const HCmd *c = &L->c[i];
-        if (c->type >= HC_FILL) continue;
-        for (j = 0; j < nc; j++) if (cx[j] == c->st.clip_x1 && cy[j] == c->st.clip_y1) { cn[j]++; break; }
-        if (j == nc && nc < 16) { cx[nc] = c->st.clip_x1; cy[nc] = c->st.clip_y1; cn[nc] = 1; nc++; }
-    }
-    for (j = 0; j < nc; j++) if (cn[j] > best) { best = cn[j]; *ox = cx[j]; *oy = cy[j]; }
-    return best > 0;
-}
-
-/* desenha o quadro intermediario t (0..1) entre il_old e il_new na area do quadro novo
-   e aponta a tela para ela; gpu_interp_restore() desfaz depois de mostrar */
-int gpu_interp_render(Gpu *g, float t)
-{
-    static uint32_t (*kold)[3], (*knew)[3];
-    static int kcap;
-    static IEnt *occ;
-    static uint32_t ocap;
-    int i, k, S = g->hs, nmax, odx = 0, ody = 0, ndx = 0, ndy = 0, found = 0;
-    uint32_t need;
-    if (!gpu_interp_enabled || !il_fresh || !g->hv || g->disp_rgb24 || !g->disp_enabled) return 0;
-    if (dbg_env("DW_INTERP_T1")) t = 1.0f;
-    if (il_old.n == 0 || il_new.n == 0) return 0;
-    /* deslocamentos de desenho dos dois quadros (buffer da frente x buffer de tras) */
-    /* origem do buffer de cada quadro = a area de desenho mais usada pelos comandos */
-    found = list_origin(&il_old, &odx, &ody) && list_origin(&il_new, &ndx, &ndy);
-    if (!found) return 0;
-    nmax = il_old.n > il_new.n ? il_old.n : il_new.n;
-    if (nmax > kcap) {
-        kcap = nmax;
-        kold = realloc(kold, sizeof *kold * (size_t)kcap);
-        knew = realloc(knew, sizeof *knew * (size_t)kcap);
-        if (!kold || !knew) { kcap = 0; return 0; }
-    }
-    for (need = 1024; need < (uint32_t)nmax * 2; need *= 2) ;
-    if (need > ocap) { free(occ); occ = calloc(need, sizeof *occ); ocap = need; if (!occ) { ocap = 0; return 0; } }
-    memset(occ, 0, sizeof *occ * ocap); list_keys(&il_old, kold, occ, ocap - 1);
-    memset(occ, 0, sizeof *occ * ocap); list_keys(&il_new, knew, occ, ocap - 1);
-    /* mapa dos vertices do quadro anterior */
-    for (need = 4096; need < (uint32_t)il_old.n * 8; need *= 2) ;
-    if (need - 1 != im_mask || !im_tab) { free(im_tab); im_tab = calloc(need, sizeof *im_tab); im_mask = need - 1; if (!im_tab) return 0; }
-    else memset(im_tab, 0, sizeof *im_tab * need);
-    for (i = 0; i < il_old.n; i++) {
-        const HCmd *c = &il_old.c[i];
-        int nv = c->type == HC_TRI ? 3 : c->type == HC_LINE ? 2 : c->type == HC_RECT ? 1 : 0;
-        for (k = 0; k < nv; k++) { float x, y; vpos(c, k, &x, &y); im_put(kold[i][k], x, y); }
-    }
-    /* guarda a area de tela do quadro novo (sera redesenhada) */
-    il_dx = g->disp_x; il_dy = g->disp_y;
-    il_bx = (g->disp_x + (ndx - odx)) & (GPU_VRAM_W - 1); il_by = (g->disp_y + (ndy - ody)) & (GPU_VRAM_H - 1);
-    il_bw = g->disp_w; il_bh = g->disp_h;
-    il_sx = il_bx; il_sy = il_by;
-    if (g->wsb && il_bx == WS_X0 && il_bw == WS_W) { il_bx -= g->ws_m; il_bw += 2 * g->ws_m; }
-    for (i = 0; i < il_new.n; i++) {
-        const HCmd *c = &il_new.c[i];
-        if (c->type == HC_LOAD && !(c->x >= il_bx + il_bw || c->x + c->w <= il_bx || c->y >= il_by + il_bh || c->y + c->h <= il_by))
-            return 0;
-    }
-    gpu_hflush(g);
-    {
-        size_t need_b = (size_t)il_bw * S * (size_t)il_bh * S;
-        int y;
-        if (need_b > il_backup_cap) { free(il_backup); il_backup = malloc(need_b * 2); il_backup_cap = il_backup ? need_b : 0; if (!il_backup) return 0; }
-        for (y = 0; y < il_bh * S; y++) {
-            int x;
-            const uint16_t *rp = hv_run(g, il_bx * S, il_by * S + y, il_bw * S);
-            if (rp) { memcpy(&il_backup[(size_t)y * il_bw * S], rp, (size_t)il_bw * S * 2); continue; }
-            for (x = 0; x < il_bw * S; x++) il_backup[(size_t)y * il_bw * S + x] = HV(g, il_bx * S + x, il_by * S + y);
-        }
-    }
-    /* 1a passada: decide, primitiva a primitiva, se da para interpolar; depois por
-       modelo (mesma paleta/pagina de textura): se muitas pecas nao casam (troca de
-       animacao), o modelo inteiro vai direto para a pose nova, sem rasgar */
-    {
-        static uint8_t *okv;
-        static int okcap;
-        static IEnt *grp;
-        static float gdx[1024], gdy[1024], gdn[1024];   /* deslocamento medio do modelo */
-        static float d2x[4096], d2y[4096];               /* deslocamentos do cenario 2D */
-        int n2d = 0;
-        float cam_dx = 0, cam_dy = 0, sm_x = 0, sm_y = 0;
-        static uint32_t gmask;
-        if (il_new.n > okcap) { okcap = il_new.n; okv = realloc(okv, (size_t)okcap); if (!okv) { okcap = 0; return 0; } }
-        if (!grp) { gmask = 1023; grp = calloc(gmask + 1, sizeof *grp); if (!grp) return 0; }
-        memset(grp, 0, sizeof *grp * (gmask + 1));
-        memset(gdx, 0, sizeof gdx); memset(gdy, 0, sizeof gdy); memset(gdn, 0, sizeof gdn);
-        for (i = 0; i < il_new.n; i++) {
-            const HCmd *c = &il_new.c[i];
-            int nv = c->type == HC_TRI ? 3 : c->type == HC_LINE ? 2 : c->type == HC_RECT ? 1 : 0;
-            float px[3], py[3], nx[3], ny[3];
-            int ok = nv > 0, matched = 0, mk[3] = { 0, 0, 0 };
-            for (k = 0; k < nv; k++) {
-                vpos(c, k, &nx[k], &ny[k]);
-                if (!im_get(knew[i][k], &px[k], &py[k])) { px[k] = nx[k]; py[k] = ny[k]; continue; }
-                matched++; mk[k] = 1;
-                /* corte de camera / teletransporte: nao interpola */
-                if (fabsf(px[k] - nx[k]) > 32 || fabsf(py[k] - ny[k]) > 32) ok = 0;
-            }
-            if (ok && c->type == HC_TRI && matched == 3) {
-                /* forma muito diferente entre os quadros: interpolar esticaria o triangulo */
-                int e;
-                float ap = (px[1] - px[0]) * (py[2] - py[0]) - (py[1] - py[0]) * (px[2] - px[0]);
-                float an = (nx[1] - nx[0]) * (ny[2] - ny[0]) - (ny[1] - ny[0]) * (nx[2] - nx[0]);
-                if ((ap > 0.5f && an < -0.5f) || (ap < -0.5f && an > 0.5f)) ok = 0;
-                for (e = 0; e < 3 && ok; e++) {
-                    int a2 = e, b2 = (e + 1) % 3;
-                    float lp = hypotf(px[b2] - px[a2], py[b2] - py[a2]), ln = hypotf(nx[b2] - nx[a2], ny[b2] - ny[a2]);
-                    float mx = lp > ln ? lp : ln, mn = lp > ln ? ln : lp;
-                    if (mx > 3.0f && mx > mn * 1.6f + 2.0f) ok = 0;
-                }
-            }
-            if (ok && c->tex && matched == nv && big2d(c) && (c->type == HC_RECT || !(c->v[0].id || c->v[1].id || c->v[2].id))) {
-                /* cenario 2D: guarda o deslocamento (se for o mesmo em todos os vertices) */
-                int same = 1;
-                for (k = 1; k < nv; k++) if (fabsf((px[k] - nx[k]) - (px[0] - nx[0])) > 0.5f || fabsf((py[k] - ny[k]) - (py[0] - ny[0])) > 0.5f) same = 0;
-                if (same && n2d < 4096) { d2x[n2d] = px[0] - nx[0]; d2y[n2d] = py[0] - ny[0]; n2d++; }
-            }
-            okv[i] = (uint8_t)ok;
-            if (c->type == HC_TRI && matched < 3) { okv[i] = 2; ok = 1; }   /* peca nova: nao conta contra o modelo */
-            if (c->type == HC_TRI && c->tex) {
-                uint32_t key = (mix32((uint32_t)c->clutx ^ ((uint32_t)c->cluty << 10) ^ ((uint32_t)c->st.tp_x << 20) ^ ((uint32_t)c->st.tp_y << 5)) | 1u);
-                uint32_t j = mix32(key) & gmask;
-                while (grp[j].key && grp[j].key != key) j = (j + 1) & gmask;
-                if (!grp[j].key) { grp[j].key = key; grp[j].x = 0; grp[j].y = 0; grp[j].z = 0; }
-                grp[j].x += 1.0f;
-                if (!ok) grp[j].y += 1.0f;
-                if (okv[i] == 2) grp[j].z += 1.0f;
-                for (k = 0; k < 3; k++)
-                    if (mk[k] && c->v[k].id && fabsf(px[k] - nx[k]) <= 32 && fabsf(py[k] - ny[k]) <= 32) {
-                        gdx[j] += px[k] - nx[k]; gdy[j] += py[k] - ny[k]; gdn[j] += 1.0f;
-                    }
-            }
-        }
-        {   /* deslocamento da camera = o mais comum entre as pecas 2D (os ladrilhos do mapa);
-               pecas 2D que nao andam junto (interface, textos) ficam como no quadro novo */
-            int a2, best = 0;
-            for (a2 = 0; a2 < n2d; a2 += (n2d > 256 ? n2d / 256 : 1)) {
-                int b2, cnt = 0;
-                for (b2 = 0; b2 < n2d; b2++) if (fabsf(d2x[b2] - d2x[a2]) < 0.5f && fabsf(d2y[b2] - d2y[a2]) < 0.5f) cnt++;
-                if (cnt > best) { best = cnt; cam_dx = d2x[a2]; cam_dy = d2y[a2]; }
-            }
-        }
-        {   /* suaviza a velocidade da camera: o jogo anda em pixels inteiros (5, 4, 5, 4...),
-               o que a 60 fps vira uma vibracao; mostramos o cenario meio quadro atras, na
-               media dos dois ultimos passos (desvio maximo de meio passo) */
-            static unsigned last_gen;
-            static float cur_dx, cur_dy, prev_dx, prev_dy;
-            if (last_gen != il_gen) {
-                prev_dx = cur_dx; prev_dy = cur_dy; cur_dx = cam_dx; cur_dy = cam_dy;
-                if (fabsf(prev_dx - cur_dx) > 8 || fabsf(prev_dy - cur_dy) > 8) { prev_dx = cur_dx; prev_dy = cur_dy; }
-                last_gen = il_gen;
-            }
-            sm_x = -((1.0f - t) * prev_dx + t * cur_dx) * 0.5f;
-            sm_y = -((1.0f - t) * prev_dy + t * cur_dy) * 0.5f;
-            /* sinal: d = antigo - novo; o caminho suave fica entre os dois */
-            sm_x = -sm_x; sm_y = -sm_y;
-            if (dbg_env("DW_NOSMOOTH")) sm_x = sm_y = 0;
-        }
-        if (dbg_env("DW_CAMDUMP")) fprintf(stderr, "[cam] t=%.2f cam %.2f,%.2f n2d=%d\n", t, cam_dx, cam_dy, n2d);
-        if (dbg_env("DW_LINEDUMP")) {
-            for (i = 0; i < il_new.n; i++) if (il_new.c[i].type == HC_LINE)
-                fprintf(stderr, "[lin t=%.2f] #%d (%d,%d)-(%d,%d) ok=%d clip=%d,%d\n", t, i, il_new.c[i].v[0].x, il_new.c[i].v[0].y, il_new.c[i].v[1].x, il_new.c[i].v[1].y, okv[i], il_new.c[i].st.clip_x1, il_new.c[i].st.clip_y1);
-        }
-        if (dbg_env("DW_INTERP_STAT")) {
-            int nt = 0, ntid = 0, nr = 0, nl = 0, nf = 0, nok = 0;
-            for (i = 0; i < il_new.n; i++) {
-                const HCmd *c = &il_new.c[i];
-                if (c->type == HC_TRI) { nt++; if (c->v[0].id || c->v[1].id || c->v[2].id) ntid++; }
-                else if (c->type == HC_RECT) nr++; else if (c->type == HC_LINE) nl++; else nf++;
-                nok += okv[i] == 1;
-            }
-            fprintf(stderr, "[interp] tri %d (com id %d) ret %d lin %d outros %d, interpolaveis %d\n", nt, ntid, nr, nl, nf, nok);
-        }
-        if (dbg_env("DW_INTERP_STAT")) {
-            uint32_t j; int ng = 0, nr = 0;
-            for (j = 0; j <= gmask; j++) if (grp[j].key) { ng++; { fprintf(stderr, "  grupo %d/%d novos %d\n", (int)grp[j].y, (int)grp[j].x, (int)grp[j].z); if ((grp[j].y > grp[j].x * 0.08f || grp[j].z > grp[j].x * 0.25f)) nr++; } }
-            fprintf(stderr, "[interp] t=%.2f modelos %d, sem interpolar %d\n", t, ng, nr);
-        }
-        if (dbg_env("DW_PROBE")) {
-            int qx = 0, qy = 0;
-            sscanf(dbg_env("DW_PROBE"), "%d,%d", &qx, &qy);
-            for (i = 0; i < il_new.n; i++) {
-                const HCmd *c = &il_new.c[i];
-                int mnx, mxx, mny, mxy;
-                if (c->type != HC_TRI) continue;
-                mnx = imin(c->v[0].x, imin(c->v[1].x, c->v[2].x)) - c->st.clip_x1; mxx = imax(c->v[0].x, imax(c->v[1].x, c->v[2].x)) - c->st.clip_x1;
-                mny = imin(c->v[0].y, imin(c->v[1].y, c->v[2].y)) - c->st.clip_y1; mxy = imax(c->v[0].y, imax(c->v[1].y, c->v[2].y)) - c->st.clip_y1;
-                if (qx < mnx - 1 || qx > mxx + 1 || qy < mny || qy > mxy) continue;
-                { int kk; for (kk = 0; kk < 3; kk++) { float ppx = -999, ppy = -999, nnx, nny; vpos(c, kk, &nnx, &nny); im_get(knew[i][kk], &ppx, &ppy);
-                  fprintf(stderr, "   v%d novo %.2f,%.2f antigo %.2f,%.2f\n", kk, nnx, nny, ppx, ppy); } }
-                fprintf(stderr, "[probe t=%.2f] #%d ok=%d tex=%d clut=%d,%d tp=%d,%d ids=%08x,%08x,%08x xs=%d,%d,%d ys=%d,%d,%d\n", t, i, okv[i], c->tex, c->clutx, c->cluty, c->st.tp_x, c->st.tp_y,
-                        c->v[0].id, c->v[1].id, c->v[2].id, c->v[0].x - c->st.clip_x1, c->v[1].x - c->st.clip_x1, c->v[2].x - c->st.clip_x1, c->v[0].y - c->st.clip_y1, c->v[1].y - c->st.clip_y1, c->v[2].y - c->st.clip_y1);
-            }
-        }
-        /* 2a passada: desenha (com as texturas do momento do quadro) */
-        interp_replaying = 1;
-        {
-            static uint16_t *tmpv;
-            if (!tmpv) tmpv = malloc(sizeof g->vram);
-            if (!tmpv) { interp_replaying = 0; return 0; }
-            memcpy(tmpv, g->vram, sizeof g->vram);
-            memcpy(g->vram, snap_new, sizeof g->vram);
-            il_vram_saved = tmpv;
-        }
-        for (i = 0; i < il_new.n; i++) {
-            HCmd c = il_new.c[i];
-            int nv = c.type == HC_TRI ? 3 : c.type == HC_LINE ? 2 : c.type == HC_RECT ? 1 : 0;
-            int ok = okv[i] == 1, novo = okv[i] == 2, world = 0;
-            /* so o que cai na area da tela (efeitos desenhados em outras areas da VRAM ficam) */
-            if (c.type == HC_LOAD) continue;
-            if (c.type == HC_FILL) {
-                if (c.x >= il_bx + il_bw || c.x + c.w <= il_bx || c.y >= il_by + il_bh || c.y + c.h <= il_by) continue;
-            } else if (c.st.clip_x1 >= il_bx + il_bw || c.st.clip_x2 < il_bx || c.st.clip_y1 >= il_by + il_bh || c.st.clip_y2 < il_by)
-                continue;
-            if (c.type == HC_TRI && c.tex && (c.v[0].id || c.v[1].id || c.v[2].id)) {
-                /* peca de modelo 3D: decide pelo modelo inteiro (mesma paleta/pagina) */
-                uint32_t key = (mix32((uint32_t)c.clutx ^ ((uint32_t)c.cluty << 10) ^ ((uint32_t)c.st.tp_x << 20) ^ ((uint32_t)c.st.tp_y << 5)) | 1u);
-                uint32_t j = mix32(key) & gmask;
-                while (grp[j].key && grp[j].key != key) j = (j + 1) & gmask;
-                if (grp[j].key && !(grp[j].y > grp[j].x * 0.08f || grp[j].z > grp[j].x * 0.25f)) {
-                    /* modelo interpolado: todas as pecas acompanham (as que mudaram de forma ou
-                       sao novas usam o deslocamento medio do modelo nos vertices sem par),
-                       assim nao abre buraco nem sai espeto */
-                    float ax = gdn[j] > 0 ? gdx[j] / gdn[j] : 0, ay = gdn[j] > 0 ? gdy[j] / gdn[j] : 0;
-                    for (k = 0; k < 3; k++) {
-                        float px, py, nx, ny, x, y;
-                        vpos(&c, k, &nx, &ny);
-                        if (!im_get(knew[i][k], &px, &py) || fabsf(px - nx) > 32 || fabsf(py - ny) > 32) { px = nx + ax; py = ny + ay; }
-                        x = px + (nx - px) * t + c.st.clip_x1; y = py + (ny - py) * t + c.st.clip_y1;
-                        c.v[k].fx = x; c.v[k].fy = y; c.v[k].x = (int)floorf(x); c.v[k].y = (int)floorf(y); c.v[k].hp = 1;
-                    }
-                }
-                else if (grp[j].key) {
-                    /* troca de pose: a forma vai direto para a nova, mas o modelo continua
-                       acompanhando o deslocamento medio (nao fica para tras das outras pecas) */
-                    float ax = gdn[j] > 0 ? gdx[j] / gdn[j] : 0, ay = gdn[j] > 0 ? gdy[j] / gdn[j] : 0;
-                    for (k = 0; k < 3; k++) {
-                        float nx, ny, x, y;
-                        vpos(&c, k, &nx, &ny);
-                        x = nx + ax * (1.0f - t) + c.st.clip_x1; y = ny + ay * (1.0f - t) + c.st.clip_y1;
-                        c.v[k].fx = x; c.v[k].fy = y; c.v[k].x = (int)floorf(x); c.v[k].y = (int)floorf(y); c.v[k].hp = 1;
-                    }
-                }
-                ok = 0;   /* ja resolvido */
-                world = 1;
-            }
-            if (c.type == HC_TRI && !c.tex && (c.v[0].id || c.v[1].id || c.v[2].id)) world = 1;
-            (void)novo;
-            /* sem identidade do GTE e sem textura (molduras, linhas, retangulos da
-               interface): fica como no quadro novo -- casar por ordem trocaria pecas */
-            if (ok && !c.tex && !(c.type == HC_TRI && (c.v[0].id || c.v[1].id || c.v[2].id))) ok = 0;
-            if (ok && (c.type == HC_RECT || (c.type == HC_TRI && !(c.v[0].id || c.v[1].id || c.v[2].id)))) {
-                /* 2D: so interpola o que andou junto com a camera (ladrilhos e enfeites do
-                   cenario); a interface fica parada */
-                if (cam_dx == 0 && cam_dy == 0) ok = 0;
-                for (k = 0; k < nv && ok; k++) {
-                    float px, py, nx, ny;
-                    vpos(&c, k, &nx, &ny);
-                    if (!im_get(knew[i][k], &px, &py) || fabsf((px - nx) - cam_dx) > 0.5f || fabsf((py - ny) - cam_dy) > 0.5f) ok = 0;
-                }
-                if (ok) world = 1;
-            }
-            /* cenario 2D sem par no quadro anterior (ladrilho que entrou na tela ou que
-               passou da margem para a area original e virou outro comando): acompanha a
-               camera, senao fica um passo de camera adiantado (fresta, emenda torta) */
-            if (!ok && c.tex && (c.type == HC_RECT || (c.type == HC_TRI && !(c.v[0].id || c.v[1].id || c.v[2].id)))
-                && (map_tile(&c) || c.ram || (c.st.tp_y == 0 && c.st.tp_x >= 384 && c.cluty >= 468 && c.cluty <= 500))
-                && (cam_dx != 0 || cam_dy != 0)) {
-                float ddx = cam_dx * (1.0f - t), ddy = cam_dy * (1.0f - t);
-                if (c.type == HC_RECT) { c.rfx += ddx; c.rfy += ddy; }
-                else for (k = 0; k < nv; k++) {
-                    c.v[k].fx = (float)c.v[k].x + ddx; c.v[k].fy = (float)c.v[k].y + ddy;
-                    c.v[k].x = (int)floorf(c.v[k].fx); c.v[k].y = (int)floorf(c.v[k].fy); c.v[k].hp = 2;
-                }
-                world = 1;
-            }
-            if (ok) {
-                for (k = 0; k < nv; k++) {
-                    float px, py, nx, ny, x, y;
-                    vpos(&c, k, &nx, &ny);
-                    if (!im_get(knew[i][k], &px, &py)) continue;
-                    if (px == nx && py == ny) continue;
-                    x = px + (nx - px) * t + c.st.clip_x1; y = py + (ny - py) * t + c.st.clip_y1;
-                    if (c.type == HC_RECT) { c.rfx = x; c.rfy = y; }
-                    else if (!c.v[k].id) {
-                        /* cenario 2D: posicao com fracao, mas sem crescer as bordas (hp=2), para
-                           os ladrilhos continuarem encaixados sem frestas */
-                        c.v[k].fx = x; c.v[k].fy = y; c.v[k].x = (int)floorf(x); c.v[k].y = (int)floorf(y); c.v[k].hp = 2;
-                    }
-                    else { c.v[k].fx = x; c.v[k].fy = y; c.v[k].x = (int)floorf(x); c.v[k].y = (int)floorf(y); c.v[k].hp = 1; }
-                }
-            }
-            if (world && (sm_x != 0 || sm_y != 0)) {
-                if (c.type == HC_RECT) { c.rfx += sm_x; c.rfy += sm_y; }
-                else if (c.type == HC_TRI || c.type == HC_LINE) {
-                    for (k = 0; k < nv; k++) {
-                        if (!c.v[k].hp) { c.v[k].fx = (float)c.v[k].x; c.v[k].fy = (float)c.v[k].y; c.v[k].hp = c.v[k].id ? 1 : 2; }
-                        c.v[k].fx += sm_x; c.v[k].fy += sm_y;
-                        c.v[k].x = (int)floorf(c.v[k].fx); c.v[k].y = (int)floorf(c.v[k].fy);
-                    }
-                }
-            }
-            if (hq_n == hq_cap) {
-                if (hq_cap >= 16384) gpu_hflush(g);
-                else { hq_cap = hq_cap ? hq_cap * 2 : 1024; hq = (HCmd *)realloc(hq, sizeof *hq * (size_t)hq_cap); }
-            }
-            hq[hq_n++] = c;
-        }
-    }
-    gpu_hflush(g);
-    memcpy(g->vram, il_vram_saved, sizeof g->vram);
-    interp_replaying = 0;
-    g->disp_x = il_sx; g->disp_y = il_sy;
-    il_active = 1;
-    return 1;
-}
-
-void gpu_interp_restore(Gpu *g)
-{
-    int S = g->hs, y, x;
-    if (!il_active) return;
-    for (y = 0; y < il_bh * S; y++) {
-        uint16_t *rp = hv_run(g, il_bx * S, il_by * S + y, il_bw * S);
-        if (rp) { memcpy(rp, &il_backup[(size_t)y * il_bw * S], (size_t)il_bw * S * 2); continue; }
-        for (x = 0; x < il_bw * S; x++) HV(g, il_bx * S + x, il_by * S + y) = il_backup[(size_t)y * il_bw * S + x];
-    }
-    g->disp_x = il_dx; g->disp_y = il_dy;
-    il_active = 0;
 }
 
 /* ---------- decodificacao de pacotes ---------- */

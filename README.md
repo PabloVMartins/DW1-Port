@@ -59,7 +59,7 @@ tools/build_game.sh <base> auto DigimonWorld.exe win <sdl-i686>
 # jogo (Linux, sem janela: roda N quadros e salva a tela; usado nos testes)
 tools/build_game.sh <base> auto game32 linux
 ./game32 imagem.bin --frames 3600 --png tela.ppm
-# instalador (o ícone .ico é opcional e não fica no repositório)
+# instalador (usa o ícone próprio do port, installer/DigimonWorld.ico, se nenhum for dado)
 tools/build_installer.sh <base> <sdl-i686> "Instalar Digimon World.exe" [icone.ico]
 ```
 

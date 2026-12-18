@@ -3,12 +3,13 @@
 # e, por cima, os patches do dw1horizon (felixcarmona/dw1horizon, licenca MIT) que o
 # port usa: correcoes do gcc, 60 fps (tick de 20 Hz + quadros interpolados), o menu
 # Lab de que o 60 fps depende (escondido pelo patch 0008 do port) e correcoes de bugs
-# do jogo original.
+# do jogo original; depois, as melhorias em base/.
 #
 # uso: tools/preparar_base.sh <pasta-destino>
 # depois: tools/build_game.sh <pasta-destino> auto <saida> [linux|win] [sdl]
 set -e
 DEST=${1:?uso: preparar_base.sh <pasta-destino>}
+PORT=$(cd "$(dirname "$0")/.." && pwd)
 DECOMP_URL=https://github.com/jype0/dw_decomp.git
 DECOMP_PIN=83f99c5cf11447e40be173d0e6b0922dd0f7ef7f
 HZ_URL=https://github.com/felixcarmona/dw1horizon.git
@@ -34,6 +35,12 @@ P="$HZ/mods/patches"
 { head -n 49 "$P/series"; echo "$EXTRA"; } | while read -r f; do
     [ -n "$f" ] || continue
     git -c user.name=port -c user.email=port@localhost am -q --3way "$P/$f" \
+        || { git am --abort; echo "falhou: $f" >&2; exit 1; }
+done
+# melhorias do dw1horizon trazidas para o port (musica continua, correr no R1, velocidade
+# da batalha no R2), ja ajustadas a esta base: ficam em base/ no repositorio do port
+for f in "$PORT"/base/*.patch; do
+    git -c user.name=port -c user.email=port@localhost am -q --3way "$f" \
         || { git am --abort; echo "falhou: $f" >&2; exit 1; }
 done
 echo "base pronta em $DEST ($(git log --oneline | head -1))"

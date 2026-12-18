@@ -7,6 +7,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#ifdef _WIN32
+#include <direct.h>
+#else
+#include <sys/stat.h>
+#endif
 #include "psx_platform.h"
 #include "config.h"
 #include "version.h"
@@ -52,9 +57,6 @@ static uint32_t rep_cur;
 static void on_vsync_body(void);
 static void on_vsync(void)
 {
-    /* 60 fps suave: nos vblanks do meio de VSync(n) mostra um quadro interpolado */
-    extern int dw_vsync_phase, dw_vsync_n;
-    int interp = 0;
     {   /* depuracao: DW_FRAMELOG mostra intervalos longos entre vblanks */
         static int on = -1; static struct timespec last;
         struct timespec now;
@@ -68,10 +70,7 @@ static void on_vsync(void)
             last = now;
         }
     }
-    if (gpu_interp_enabled && dw_vsync_n >= 2)
-        interp = gpu_interp_render(&dw_gpu, (float)dw_vsync_phase / (float)dw_vsync_n);
     on_vsync_body();
-    if (interp) gpu_interp_restore(&dw_gpu);
 }
 
 static void on_vsync_body(void)
@@ -150,9 +149,7 @@ static void on_vsync_body(void)
                 fclose(vf);
             }
         }
-#ifdef DW_HZ_FPS
         if (getenv("DW_HZ_STAT")) { extern int32_t MOD_FPS_TICKS, MOD_FPS_RENDERS; fprintf(stderr, "horizon: %d ticks, %d desenhos em %ld vblanks\n", MOD_FPS_TICKS, MOD_FPS_RENDERS, (long)frames); }
-#endif
         if (getenv("DW_PGXP_STAT")) { extern long dw_pgxp_cnt[2]; fprintf(stderr, "pgxp: %ld de %ld vertices\n", dw_pgxp_cnt[1], dw_pgxp_cnt[0]); }
         if (getenv("DW_TRACE_LAST")) { extern int dw_gpu_trace; dw_gpu_trace = 0; }
         if (getenv("DW_VRAM_RAW")) {   /* depuracao: VRAM crua (16 bits por pixel) */
@@ -210,13 +207,27 @@ int main(int argc, char **argv)
 
     if (argc >= 3 && !strcmp(argv[1], "--verificar")) { extern int dw_verify_image(const char *); return dw_verify_image(argv[2]); }
     if (argc >= 4 && !strcmp(argv[1], "--instalar")) { extern int dw_install_image(const char *, const char *); return dw_install_image(argv[2], argv[3]); }
-    {   /* memory card padrao: cartao1.mcd na pasta do executavel */
+    {   /* memory card padrao: Saves/cartao1.mcd na pasta do executavel (formato .mcd, que os
+           emuladores tambem abrem); o cartao antigo, solto na pasta, e movido para la */
         extern void dw_card_set_path(const char *);
-        char p[1024];
+        char p[1024], dir[1024], old[1024];
         const char *a0 = argv[0], *s1 = strrchr(a0, '/'), *s2 = strrchr(a0, '\\');
         const char *sl = s1 > s2 ? s1 : s2;
-        if (sl) snprintf(p, sizeof p, "%.*scartao1.mcd", (int)(sl - a0 + 1), a0);
-        else snprintf(p, sizeof p, "cartao1.mcd");
+        int base = sl ? (int)(sl - a0 + 1) : 0;
+        snprintf(dir, sizeof dir, "%.*sSaves", base, a0);
+        snprintf(p, sizeof p, "%s%ccartao1.mcd", dir, sl ? *sl : '/');
+        snprintf(old, sizeof old, "%.*scartao1.mcd", base, a0);
+#ifdef _WIN32
+        _mkdir(dir);
+#else
+        mkdir(dir, 0755);
+#endif
+        {
+            FILE *fo = fopen(old, "rb"), *fn = fopen(p, "rb");
+            if (fo && !fn) { fclose(fo); fo = NULL; rename(old, p); }
+            if (fo) fclose(fo);
+            if (fn) fclose(fn);
+        }
         dw_card_set_path(p);
         if (sl) snprintf(installed, sizeof installed, "%.*sDigimonWorld.dat", (int)(sl - a0 + 1), a0);
         else snprintf(installed, sizeof installed, "DigimonWorld.dat");
@@ -325,16 +336,11 @@ int main(int argc, char **argv)
         int n = gpu_threads_opt > 0 ? gpu_threads_opt : dw_cpu_count();
         gpu_set_threads(n > 16 ? 16 : n);
     }
-#ifdef DW_HZ_FPS
     {   /* 60 fps do Horizon: o proprio jogo desenha 3 vezes por tick, interpolando camera,
-           personagens e ossos; a interpolacao por comandos de GPU fica desligada */
+           personagens e ossos */
         extern int32_t MOD_FPS_MODE;
         MOD_FPS_MODE = dw_cfg.suave ? 2 : 0;
-        gpu_interp_enabled = 0;
     }
-#else
-    gpu_interp_enabled = dw_cfg.suave;
-#endif
 #if !defined(_WIN32)
     if (getenv("DW_GL")) {   /* testes sem janela: OpenGL por software (OSMesa) */
         extern int dw_gl_headless(void);
@@ -346,7 +352,7 @@ int main(int argc, char **argv)
     {
         extern int dw_pgxp_enabled, dw_pgxp_draw;
         dw_pgxp_draw = dw_cfg.precisao && dw_cfg.resolucao > 1;
-        dw_pgxp_enabled = dw_pgxp_draw || gpu_interp_enabled;
+        dw_pgxp_enabled = dw_pgxp_draw;
     }
     return dw_game_main();
 }
