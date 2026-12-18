@@ -59,7 +59,7 @@ tools/build_game.sh <base> auto DigimonWorld.exe win <sdl-i686>
 # jogo (Linux, sem janela: roda N quadros e salva a tela; usado nos testes)
 tools/build_game.sh <base> auto game32 linux
 ./game32 imagem.bin --frames 3600 --png tela.ppm
-# instalador (usa o ícone próprio do port, installer/DigimonWorld.ico, se nenhum for dado)
+# instalador (usa o ícone do port, installer/DigimonWorld.ico, se nenhum for dado)
 tools/build_installer.sh <base> <sdl-i686> "Instalar Digimon World.exe" [icone.ico]
 ```
 
@@ -84,6 +84,8 @@ do `inline_n.h` do decomp. Correções de bugs do jogo original que só aparecem
 | `tests/` | testes da GPU, GTE, libgpu e do interpretador |
 
 ## Licença e direitos
+
+O ícone é um recorte da fan art de **Robbie Does Stuff** (installer/arte/), usada com crédito.
 
 O 60 fps (lógica a 20 Hz com quadros interpolados), as correções do gcc e várias correções de bugs
 do jogo original vêm do **dw1horizon** de Felix Carmona (licença MIT, © 2026 felixcarmona),

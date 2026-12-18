@@ -118,7 +118,7 @@ PSRC="src/gs/*.c src/gte/gte.c src/gte/libgte_math.c src/gpu/libgpu_api.c src/gp
       src/platform/game_main.c src/platform/psx_ram.c src/platform/nullpage.c src/psx/psx_mem.c src/psx/mips.c src/disc/disc.c"
 [ -n "$SDL" ] && PSRC="$PSRC src/platform/present.c src/ui/ui.c $OBJ/fonts_data.c"
 cd "$ROOT"
-# icone do executavel (Windows): DW_ICON=arquivo.ico; sem ele, o icone proprio do port
+# icone do executavel (Windows): DW_ICON=arquivo.ico; sem ele, o icone do port (installer/DigimonWorld.ico)
 [ -z "$DW_ICON" ] && DW_ICON="$ROOT/installer/DigimonWorld.ico"
 RES=""
 if [ "$TARGET" = win ]; then
