@@ -125,79 +125,119 @@ static void put_text(FILE *f, const uint8_t *s, int n)
     fputc('\n', f);
 }
 
-int dw_export_texts(const char *image, const char *outdir)
+static int tr_has(uint32_t id);
+int dw_text_load(const char *dir);
+
+/* writes the translation file; only_missing lists just the pages without a translation */
+static int write_pages(const char *path, Page *pages, int npages, int total, int only_missing)
 {
-    Disc d;
-    DiscFile df;
-    FILE *tmp, *out;
-    uint8_t *buf;
-    long size;
-    uint32_t *tab;
-    Page *pages = NULL;
-    int npages = 0, cap = 0, m, i, total = 0;
-    char path[1024];
-
-    if (disc_open(&d, image)) { fprintf(stderr, "cannot open %s\n", image); return 1; }
-    if (disc_find(&d, "/SCN/DG.SCN", &df)) { fprintf(stderr, "DG.SCN not found\n"); disc_close(&d); return 1; }
-    tmp = tmpfile();
-    if (!tmp || disc_extract(&d, &df, tmp, 0) < 0) { fprintf(stderr, "read error\n"); disc_close(&d); return 1; }
-    disc_close(&d);
-    size = ftell(tmp);
-    buf = malloc(size);
-    rewind(tmp);
-    if (fread(buf, 1, size, tmp) != (size_t)size) { fclose(tmp); free(buf); return 1; }
-    fclose(tmp);
-    tab = (uint32_t *)buf;
-
-    for (m = 1; m < MAX_MAPS; m++) {
-        uint32_t a = tab[m], b = tab[m + 1];
-        const uint8_t *s;
-        int n;
-        if (b <= a || b > (uint32_t)size) continue;
-        s = buf + a; n = (int)(b - a);
-        for (i = 0; i + 2 < n; i++) {
-            int e, j;
-            uint32_t id;
-            if (s[i] != 0x1a) continue;
-            e = parse_page(s, n, i + 2);
-            if (e < 0) continue;
-            total++;
-            id = fnv(s + i + 2, e - (i + 2));
-            for (j = 0; j < npages; j++) if (pages[j].id == id) break;
-            if (j == npages) {
-                if (npages == cap) { cap = cap ? cap * 2 : 4096; pages = realloc(pages, cap * sizeof *pages); }
-                pages[j].id = id; pages[j].len = e - (i + 2); pages[j].nmaps = 0;
-                pages[j].raw = malloc(pages[j].len);
-                memcpy(pages[j].raw, s + i + 2, pages[j].len);
-                npages++;
-            }
-            if (pages[j].nmaps < 16 && (pages[j].nmaps == 0 || pages[j].maps[pages[j].nmaps - 1] != m))
-                pages[j].maps[pages[j].nmaps++] = m;
-        }
-    }
-
-    snprintf(path, sizeof path, "%s/dialogues.txt", outdir);
-    out = fopen(path, "wb");
-    if (!out) { fprintf(stderr, "cannot create %s\n", path); free(buf); return 1; }
+    FILE *out = fopen(path, "wb");
+    int i, k;
+    if (!out) { fprintf(stderr, "cannot create %s\n", path); return -1; }
     fprintf(out,
         "# Digimon World - dialogue translation file (generated from your own disc)\n"
         "# Write the translation below each '=' line. Leave it empty to keep the original.\n"
         "# Keep tags like {NAME_A:00} {NUM:01} {MONEY:00}: the game replaces them with names/numbers.\n"
         "# Line breaks are the lines of the text box; keep about the same line length as the original.\n"
         "# Do not edit the '#id' lines. Names of items, Digimon and places are not translated.\n"
-        "# %d distinct pages (%d in total)\n\n", npages, total);
+        "# %d distinct pages (%d in total)%s\n\n", npages, total, only_missing ? " - this file lists only the pages without a translation" : "");
     for (i = 0; i < npages; i++) {
-        int k;
+        if (only_missing && tr_has(pages[i].id)) continue;
         fprintf(out, "#%08X maps=", pages[i].id);
         for (k = 0; k < pages[i].nmaps; k++) fprintf(out, k ? ",%d" : "%d", pages[i].maps[k]);
         fputc('\n', out);
         put_text(out, pages[i].raw, pages[i].len);
         fprintf(out, "=\n\n");
-        free(pages[i].raw);
     }
     fclose(out);
-    free(pages); free(buf);
+    return 0;
+}
+
+static Page *g_pages; static int g_np, g_cap, g_total;
+
+/* collects the text pages of one script (map id 0 = common scripts) */
+static void scan_script(const uint8_t *s, int n, int m)
+{
+    int i;
+    for (i = 0; i + 2 < n; i++) {
+        int e, j;
+        uint32_t id;
+        if (s[i] != 0x1a) continue;
+        e = parse_page(s, n, i + 2);
+        if (e < 0) continue;
+        g_total++;
+        id = fnv(s + i + 2, e - (i + 2));
+        for (j = 0; j < g_np; j++) if (g_pages[j].id == id) break;
+        if (j == g_np) {
+            if (g_np == g_cap) { g_cap = g_cap ? g_cap * 2 : 4096; g_pages = realloc(g_pages, g_cap * sizeof *g_pages); }
+            g_pages[j].id = id; g_pages[j].len = e - (i + 2); g_pages[j].nmaps = 0;
+            g_pages[j].raw = malloc(g_pages[j].len);
+            memcpy(g_pages[j].raw, s + i + 2, g_pages[j].len);
+            g_np++;
+        }
+        if (g_pages[j].nmaps < 16 && (g_pages[j].nmaps == 0 || g_pages[j].maps[g_pages[j].nmaps - 1] != m))
+            g_pages[j].maps[g_pages[j].nmaps++] = m;
+    }
+}
+
+/* reads a whole file of the disc into memory; NULL on error */
+static uint8_t *read_disc_file(Disc *d, const char *name, long *size)
+{
+    DiscFile df;
+    FILE *tmp;
+    uint8_t *buf;
+    if (disc_find(d, name, &df)) return NULL;
+    tmp = tmpfile();
+    if (!tmp || disc_extract(d, &df, tmp, 0) < 0) { if (tmp) fclose(tmp); return NULL; }
+    *size = ftell(tmp);
+    buf = malloc(*size);
+    rewind(tmp);
+    if (fread(buf, 1, *size, tmp) != (size_t)*size) { free(buf); buf = NULL; }
+    fclose(tmp);
+    return buf;
+}
+
+int dw_export_texts(const char *image, const char *outdir)
+{
+    Disc d;
+    uint8_t *buf, *head;
+    long size, hsize;
+    uint32_t *tab;
+    Page *pages;
+    int npages, m, i, total;
+    char path[1024];
+
+    if (disc_open(&d, image)) { fprintf(stderr, "cannot open %s\n", image); return 1; }
+    buf = read_disc_file(&d, "/SCN/DG.SCN", &size);
+    head = read_disc_file(&d, "/SCN/MAPHEAD.SCN", &hsize);
+    disc_close(&d);
+    if (!buf) { fprintf(stderr, "DG.SCN not found or unreadable\n"); return 1; }
+    tab = (uint32_t *)buf;
+
+    for (m = 0; m < MAX_MAPS; m++) {
+        uint32_t a = tab[m], b = tab[m + 1];
+        if (b <= a || b > (uint32_t)size) continue;
+        scan_script(buf + a, (int)(b - a), m);
+    }
+    if (head) scan_script(head, (int)hsize, 0);   /* scripts shared by many maps (Item Keeper, ...) */
+    pages = g_pages; npages = g_np; total = g_total;
+    free(head);
+
+    snprintf(path, sizeof path, "%s/dialogues.txt", outdir);
+    if (write_pages(path, pages, npages, total, 0) < 0) { free(buf); return 1; }
     printf("%d distinct pages written to %s\n", npages, path);
+    /* translations already in the folder: also list only the pages they do not cover */
+    if (dw_text_load(outdir) > 0) {
+        int missing = 0;
+        for (i = 0; i < npages; i++) if (!tr_has(pages[i].id)) missing++;
+        if (missing) {
+            snprintf(path, sizeof path, "%s/dialogues_new.txt", outdir);
+            write_pages(path, pages, npages, total, 1);
+            printf("%d pages have no translation yet: written to %s\n", missing, path);
+        }
+    }
+    for (i = 0; i < npages; i++) free(pages[i].raw);
+    free(pages); free(buf);
     return 0;
 }
 
@@ -314,6 +354,13 @@ static void tr_add(uint32_t id, uint8_t *body, int len)
     for (i = 0; i < tr_n; i++) if (tr_tab[i].id == id) { free(tr_tab[i].body); tr_tab[i].body = body; tr_tab[i].len = len; return; }
     if (tr_n == tr_cap) { tr_cap = tr_cap ? tr_cap * 2 : 1024; tr_tab = realloc(tr_tab, tr_cap * sizeof *tr_tab); }
     tr_tab[tr_n].id = id; tr_tab[tr_n].body = body; tr_tab[tr_n].len = len; tr_n++;
+}
+
+static int tr_has(uint32_t id)
+{
+    int i;
+    for (i = 0; i < tr_n; i++) if (tr_tab[i].id == id) return 1;
+    return 0;
 }
 
 static void tr_load_file(const char *path)
