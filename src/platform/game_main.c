@@ -203,7 +203,7 @@ int main(int argc, char **argv)
     PsxExeInfo info;
     int i, have_disc = 0, cartao_dado = 0;
     static char installed[1024], ini[1024];
-    int has_opts = 0, gpu_threads_opt = 0, depuracao = 0;
+    int has_opts = 0, gpu_threads_opt = 0, depuracao = 0, filho = 0;
 
     if (argc >= 3 && !strcmp(argv[1], "--verificar")) { extern int dw_verify_image(const char *); return dw_verify_image(argv[2]); }
     if (argc >= 2 && !strcmp(argv[1], "--exportar-textos")) {
@@ -268,13 +268,13 @@ int main(int argc, char **argv)
         }
         { extern int dw_audio_off, dw_cd_enable_movies; dw_audio_off = !dw_cfg.som; dw_cd_enable_movies = dw_cfg.videos; }
     }
-    for (i = 1; i < argc; i++) if (!strcmp(argv[i], "--depuracao")) depuracao = 1;
+    for (i = 1; i < argc; i++) { if (!strcmp(argv[i], "--depuracao")) depuracao = 1; if (!strcmp(argv[i], "--filho")) filho = 1; }
 #ifdef _WIN32
     {   /* janela sem console: stdout/stderr vao para DigimonWorld.log, ao lado do executavel
            (log.txt no modo de depuracao) */
         char lp[1100];
         snprintf(lp, sizeof lp, "%.*sDigimonWorld.log", (int)(strlen(installed) - strlen("DigimonWorld.dat")), installed);
-        if (!getenv("DW_SEM_LOG")) { freopen(lp, "w", stdout); freopen(lp, "a", stderr); }
+        if (!getenv("DW_SEM_LOG")) { freopen(lp, filho ? "a" : "w", stdout); freopen(lp, "a", stderr); }
         setvbuf(stderr, NULL, _IONBF, 0);
     }
 #endif
@@ -289,6 +289,8 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--png") && i + 1 < argc) ppm_out = argv[++i];
         else if (!strcmp(argv[i], "--debug")) dw_debug = 1;
         else if (!strcmp(argv[i], "--depuracao")) { }
+        else if (!strcmp(argv[i], "--filho")) { }   /* aberto pelo menu inicial, que continua minimizado */
+        else if (!strcmp(argv[i], "--idioma") && i + 1 < argc) { extern int dw_tx_off; dw_tx_off = !strcmp(argv[++i], "en"); }
         else if (!strcmp(argv[i], "--janela")) windowed = 1;
         else if (!strcmp(argv[i], "--threads") && i + 1 < argc) gpu_threads_opt = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--widescreen") && i + 1 < argc) dw_cfg.widescreen = atoi(argv[++i]) != 0;

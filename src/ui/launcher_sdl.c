@@ -1,5 +1,7 @@
 /* Janela do menu inicial (SDL3): mostra o que ui.c desenha e traduz mouse, teclado e
-   controle. "Jogar" grava o DigimonWorld.ini e o jogo segue no mesmo processo. */
+   controle. "Jogar" grava o DigimonWorld.ini, abre o jogo como um segundo processo e minimiza
+   o menu; quando o jogo fecha, o menu volta para a tela. (Se nao der para abrir o segundo
+   processo, o jogo segue neste mesmo, como antes.) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,6 +12,59 @@
 
 #ifdef DW_HAVE_SDL3
 #include <SDL3/SDL.h>
+#ifdef _WIN32
+#include <windows.h>
+typedef HANDLE Child;
+#else
+#include <unistd.h>
+#include <signal.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+typedef pid_t Child;
+#endif
+
+/* abre o jogo como outro processo (mesmo executavel, sem menu); 0 se falhar */
+static int child_spawn(int debug, int en, Child *out)
+{
+#ifdef _WIN32
+    char exe[1100], cmd[1300];
+    STARTUPINFOA si;
+    PROCESS_INFORMATION pi;
+    DWORD n = GetModuleFileNameA(NULL, exe, sizeof exe);
+    if (!n || n >= sizeof exe) return 0;
+    snprintf(cmd, sizeof cmd, "\"%s\" --janela --filho --idioma %s%s", exe, en ? "en" : "pt", debug ? " --depuracao" : "");
+    memset(&si, 0, sizeof si); si.cb = sizeof si;
+    if (!CreateProcessA(exe, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) return 0;
+    CloseHandle(pi.hThread);
+    *out = pi.hProcess;
+    return 1;
+#else
+    char exe[1100];
+    ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    pid_t pid;
+    if (n <= 0) return 0;
+    exe[n] = 0;
+    pid = fork();
+    if (pid < 0) return 0;
+    if (pid == 0) {
+        execl(exe, exe, "--janela", "--filho", "--idioma", en ? "en" : "pt", debug ? "--depuracao" : (char *)NULL, (char *)NULL);
+        _exit(127);
+    }
+    *out = pid;
+    return 1;
+#endif
+}
+
+static int child_running(Child *c)
+{
+#ifdef _WIN32
+    if (WaitForSingleObject(*c, 0) == WAIT_TIMEOUT) return 1;
+    CloseHandle(*c);
+    return 0;
+#else
+    return waitpid(*c, NULL, WNOHANG) == 0;
+#endif
+}
 
 #define REPO_URL "https://github.com/PabloVMartins/DW1-Port"
 const char *dw_card_get_path(void);
@@ -85,7 +140,8 @@ int dw_launcher_run(const char *ini_path, int data_ok)
     SDL_Texture *tex = NULL;
     SDL_Gamepad *pad = NULL;
     uint32_t *fb = NULL;
-    int tw = 0, th = 0, result = -1, mdown = 0, trig[2] = { 0, 0 };
+    int tw = 0, th = 0, result = -1, mdown = 0, trig[2] = { 0, 0 }, child_on = 0;
+    Child child;
     char folder[1024];
     Ui ui;
 
@@ -155,6 +211,15 @@ int dw_launcher_run(const char *ini_path, int data_ok)
                 break;
             }
         }
+        if (child_on) {   /* o jogo esta aberto: o menu fica minimizado e sem reagir a nada */
+            if (result == 0) result = -1;
+            if (child_running(&child)) { SDL_Delay(150); continue; }
+            child_on = 0; mdown = 0;
+            card_info(&ui);
+            SDL_RestoreWindow(win);
+            SDL_RaiseWindow(win);
+            continue;
+        }
         if (result >= 0) break;
         if (!pad) {
             int n = 0;
@@ -180,8 +245,13 @@ int dw_launcher_run(const char *ini_path, int data_ok)
         }
         ui_frame(&ui, fb, pw, ph, scale, &in);
         switch (ui.action) {
-        case UI_PLAY: result = 1; break;
-        case UI_PLAY_DEBUG: result = 2; break;   /* jogar gravando para depuracao */
+        case UI_PLAY:
+        case UI_PLAY_DEBUG: {   /* o segundo e "jogar gravando para depuracao" */
+            int dbg = ui.action == UI_PLAY_DEBUG;
+            dw_config_save(ini_path);
+            if (child_spawn(dbg, dw_ui_en, &child)) { child_on = 1; SDL_MinimizeWindow(win); }
+            else result = dbg ? 2 : 1;
+            break; }
         case UI_QUIT: result = 0; break;
         case UI_OPEN_FOLDER: SDL_OpenURL(folder); break;
         case UI_OPEN_SHOTS: {
