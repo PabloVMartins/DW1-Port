@@ -264,6 +264,7 @@ int main(int argc, char **argv)
             extern int dw_menu_load(const char *);
             dw_text_load(td);
             dw_menu_load(td);
+            { extern int dw_tx_off; dw_tx_off = (dw_cfg.idioma == 1); }
         }
         { extern int dw_audio_off, dw_cd_enable_movies; dw_audio_off = !dw_cfg.som; dw_cd_enable_movies = dw_cfg.videos; }
     }

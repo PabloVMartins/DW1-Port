@@ -204,6 +204,7 @@ int dw_launcher_run(const char *ini_path, int data_ok)
     free(fb);
     SDL_DestroyRenderer(ren);
     SDL_DestroyWindow(win);
+    { extern int dw_tx_off; dw_tx_off = dw_ui_en; }   /* English launcher = original English game text */
     return result;
 }
 #else

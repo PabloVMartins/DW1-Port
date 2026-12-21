@@ -167,6 +167,15 @@ static const char *orig_by_id(uint32_t id)
     return NULL;
 }
 
+/* width in px of the first n bytes of an encoded string */
+static int dwStringWidth_n(const uint8_t *b, int n)
+{
+    char tmp[512];
+    if (n > 500) n = 500;
+    memcpy(tmp, b, n); tmp[n] = 0;
+    return dwStringWidth(tmp);
+}
+
 /* encodes a translation for the string with this id; returns NULL (and logs why) when it cannot be used */
 static uint8_t *build_translation(uint32_t id, const char *idtxt, const char *txt, const CompInfo **comp_out)
 {
@@ -211,13 +220,22 @@ static uint8_t *build_translation(uint32_t id, const char *idtxt, const char *tx
     {
         int wo = dwStringWidth(orig), wt = dwStringWidth((const char *)b);
         size_t lo = strlen(orig);
-        if (lo && orig[lo - 1] >= '0' && orig[lo - 1] <= '9' && len > 1 && b[len - 1] == (uint8_t)orig[lo - 1] && wt < wo) {
-            /* a number that the game draws over the end of the text: keep it where the original had it */
-            int pad = (wo - wt) / 4;
-            b = realloc(b, len + pad + 1);
-            memmove(b + len - 1 + pad, b + len - 1, 2);
-            memset(b + len - 1, ' ', pad);
-            wt = dwStringWidth((const char *)b);
+        if (lo && orig[lo - 1] >= '0' && orig[lo - 1] <= '9' && len > 1 && b[len - 1] == (uint8_t)orig[lo - 1]) {
+            /* a number that the game draws over the end of the text: pin it to the pixel where the original had it */
+            char *pre = malloc(lo);
+            memcpy(pre, orig, lo - 1); pre[lo - 1] = 0;
+            int pos = dwStringWidth(pre);
+            free(pre);
+            if (pos > 0 && pos < 256 && dwStringWidth_n(b, len - 1) <= pos) {
+                b = realloc(b, len + 3);
+                b[len] = b[len - 1]; b[len + 1] = 0;
+                b[len - 1] = 1;
+                memmove(b + len, b + len - 1, 0);
+                /* layout: text, 0x01, 0x80|pos, digit */
+                b[len - 1] = 1; b[len] = (uint8_t)(0x80 | (pos / 2)); b[len + 1] = orig[lo - 1]; b[len + 2] = 0;
+                wt = wo;
+                if (m_log) fprintf(m_log, "#%s: trailing number pinned at x=%d px\n", idtxt, pos);
+            }
         }
         if (wt > wo + 8 && m_log) fprintf(m_log, "#%s: the translation is %d px wide and the original %d px; it may be cut off or run over its neighbours\n", idtxt, wt, wo);
     }
@@ -296,11 +314,13 @@ int dw_menu_load(const char *dir)
 static const CompInfo *cur_comp;
 
 /* Called by drawString() with the text to draw. Returns the translation or the same pointer. */
+extern int dw_tx_off;
+
 const char *dwMenuLookup(const char *s)
 {
     uint32_t id;
     int i, n;
-    if (!m_n) return s;
+    if (!m_n || dw_tx_off) return s;
     n = (int)strlen(s);
     if (n == 0 || n > 200) return s;
     id = fnv((const uint8_t *)s, n);
@@ -311,6 +331,7 @@ const char *dwMenuLookup(const char *s)
 /* pixel position where label k of the string being drawn starts */
 int dwMenuSegX(int k)
 {
+    if (k >= 0x80) return (k - 0x80) * 2;   /* absolute pixel position, 2 px units (end-of-string numbers) */
     return cur_comp && k >= 0 && k < cur_comp->n ? cur_comp->start[k] : 0;
 }
 

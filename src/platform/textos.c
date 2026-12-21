@@ -487,12 +487,14 @@ static void tr_report(uint32_t id, const uint8_t *page, int e)
 /* Called by showTextbox() with the start of a page. Returns the translated page (same
    layout, ending with the original terminator and the byte that follows the page) and the
    length of the original page, or NULL to keep the original. */
+int dw_tx_off;   /* 1 = launcher language is English: translations are not applied */
+
 uint8_t *dwTextLookup(const uint8_t *page, int *origLen)
 {
     static uint8_t out[4096];
     int e, i, rows_o = 0, rows_t = 0;
     uint32_t id;
-    if (!tr_n) return NULL;
+    if (!tr_n || dw_tx_off) return NULL;
     e = parse_page(page, 2048, 0);
     if (e < 4) { tr_report(0, page, 0); return NULL; }
     id = fnv(page, e);
