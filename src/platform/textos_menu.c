@@ -237,7 +237,7 @@ static uint8_t *build_translation(uint32_t id, const char *idtxt, const char *tx
                 if (m_log) fprintf(m_log, "#%s: trailing number pinned at x=%d px\n", idtxt, pos);
             }
         }
-        if (wt > wo + 8 && m_log) fprintf(m_log, "#%s: the translation is %d px wide and the original %d px; it may be cut off or run over its neighbours\n", idtxt, wt, wo);
+        if (wt > wo + (getenv("DW_TXSTRICT") ? 0 : 8) && m_log) fprintf(m_log, "#%s: the translation is %d px wide and the original %d px; it may be cut off or run over its neighbours\n", idtxt, wt, wo);
     }
     return b;
 }
