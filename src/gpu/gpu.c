@@ -179,8 +179,8 @@ void dw_ws_tfs_copy(const void *buf)
     extern uint8_t *dw_psx_ram;
     const uint8_t *p = (const uint8_t *)buf, *end = dw_psx_ram + 0x200000;
     size_t n = (p >= dw_psx_ram && p < end) ? (size_t)(end - p) : 0;
-    if (n > 0x100000) n = 0x100000;
-    if (!ws_tfs) ws_tfs = (uint8_t *)malloc(0x100000);
+    if (n > 0x200000) n = 0x200000;   /* mapas grandes passam de 1 MB de ladrilhos */
+    if (!ws_tfs) ws_tfs = (uint8_t *)malloc(0x200000);
     if (!ws_tfs || !n) { ws_tfs_len = 0; return; }
     memcpy(ws_tfs, p, n);
     ws_tfs_base = p; ws_tfs_len = n;
@@ -190,11 +190,36 @@ void dw_ws_tile(void *img, int black, int x, int y)
     if (img && ws_tfs_len) {   /* le da copia (a memoria do jogo pode ter outra coisa agora) */
         const uint8_t *q = (const uint8_t *)img;
         if (q >= ws_tfs_base && q + 128 * 128 <= ws_tfs_base + ws_tfs_len) img = ws_tfs + (q - ws_tfs_base);
+        else { static int warned; if (warned++ < 8) fprintf(stderr, "[ws] ladrilho fora da copia do mapa (%p, copia %p +%zu)\n", (const void *)q, (const void *)ws_tfs_base, ws_tfs_len); }
     }
     if (dbg_env("DW_WS_STAT")) fprintf(stderr, "[ws] ladrilho %d,%d preto=%d\n", x, y, black);
     if (ws_ntiles < 64) { ws_tiles[ws_ntiles].img = (const uint8_t *)img; ws_tiles[ws_ntiles].black = black || !img; ws_tiles[ws_ntiles].x = x; ws_tiles[ws_ntiles].y = y; ws_ntiles++; }
 }
 static void ws_emit_tiles(Gpu *g);
+/* port: widescreen -- confere se a janela de ladrilhos na VRAM (4x3, mantida pelo jogo para 320 px)
+   realmente tem as imagens que deveria; senao recarrega o ladrilho. A escada de ladrilhos do jogo
+   so recarrega uma coluna por vez e, com a camera mais larga, pode deixar uma coluna velha na tela. */
+static int ws_chk_n;
+void dw_ws_vram_fix(int x, int y, const void *img, int cleared)
+{
+    Gpu *g = &dw_gpu;
+    static uint16_t zeros[64 * 128];
+    const uint8_t *src = NULL;
+    int j, bad = 0;
+    if (!g->wsb || x < 0 || x + 64 > GPU_VRAM_W || y < 0 || y + 128 > GPU_VRAM_H) return;
+    if (cleared) src = (const uint8_t *)zeros;
+    else if (img && ws_tfs_len) {
+        const uint8_t *q = (const uint8_t *)img;
+        if (q >= ws_tfs_base && q + 128 * 128 <= ws_tfs_base + ws_tfs_len) src = ws_tfs + (q - ws_tfs_base);
+    }
+    if (!src) return;
+    { static int calls; if (dbg_env("DW_WS_CHK") && (++calls % 20000) == 1) fprintf(stderr, "[ws] conferidos %d ladrilhos\n", calls); }
+    for (j = 0; j < 128 && !bad; j++)
+        if (memcmp(&g->vram[y + j][x], src + (cleared ? 0 : j * 128), 128)) bad = 1;
+    if (!bad) return;
+    if (ws_chk_n < 20) fprintf(stderr, "[ws] ladrilho da VRAM em %d,%d estava velho (%d)\n", x, y, ++ws_chk_n);
+    gpu_load_image(g, x, y, 64, 128, cleared ? zeros : (const uint16_t *)(const void *)src);
+}
 
 void gpu_fill_rect(Gpu *g, int x, int y, int w, int h, uint8_t r, uint8_t gr, uint8_t b)
 {

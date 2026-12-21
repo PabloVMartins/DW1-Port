@@ -1,0 +1,22 @@
+# port: widescreen -- confere/recarrega os ladrilhos da janela 4x3 na VRAM (coluna velha na borda direita)
+--- a/src/main/map.c
++++ b/src/main/map.c
+@@ -4215,6 +4215,18 @@
+ 	}
+ 
+ 	{
++		/* port: widescreen -- confere os ladrilhos da janela 4x3 na VRAM (ver dw_ws_vram_fix) */
++		extern void dw_ws_vram_fix(int x, int y, const void *img, int cleared);
++		int16_t vr, vc;
++		for (vr = 0; vr < 3 && vr < MAP_TILE_DATA.height - MAP_TILE_Y; vr++) {
++			for (vc = 0; vc < columns; vc++) {
++				MapTileData *vt = &MAP_TILE_DATA.tiles[vc + startTile + stride * vr];
++				dw_ws_vram_fix(vt->texU, vt->texV, vt->imagePtr, vt->tileId == -1);
++			}
++		}
++	}
++
++	{
+ 		/* port: widescreen -- o jogo so desenha 4x3 ladrilhos (o que cabe nos 320 pixels
+ 		   e na VRAM); os que caem nas margens largas sao desenhados pelo port direto da
+ 		   imagem na memoria */
