@@ -255,6 +255,14 @@ int main(int argc, char **argv)
         snprintf(ini, sizeof ini, "%.*sDigimonWorld.ini", (int)(strlen(installed) - strlen("DigimonWorld.dat")), installed);
         dw_config_load(ini);
         { snprintf(dw_capture_dir, sizeof dw_capture_dir, "%.*sCapturas", (int)(strlen(installed) - strlen("DigimonWorld.dat")), installed); }
+        {   /* dialogue translations: <game folder>/Traducao/dialogues*.txt (DW_TRADUCAO overrides the folder) */
+            extern int dw_text_load(const char *);
+            char td[1100];
+            const char *ov = getenv("DW_TRADUCAO");
+            if (ov) snprintf(td, sizeof td, "%s", ov);
+            else snprintf(td, sizeof td, "%.*sTraducao", (int)(strlen(installed) - strlen("DigimonWorld.dat")), installed);
+            dw_text_load(td);
+        }
         { extern int dw_audio_off, dw_cd_enable_movies; dw_audio_off = !dw_cfg.som; dw_cd_enable_movies = dw_cfg.videos; }
     }
     for (i = 1; i < argc; i++) if (!strcmp(argv[i], "--depuracao")) depuracao = 1;

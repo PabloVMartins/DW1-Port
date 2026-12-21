@@ -200,3 +200,224 @@ int dw_export_texts(const char *image, const char *outdir)
     printf("%d distinct pages written to %s\n", npages, path);
     return 0;
 }
+
+/* ------------------------------------------------------------------------------------
+ * Import: loads <folder>/dialogues*.txt and serves translations to the dialogue code.
+ * ---------------------------------------------------------------------------------- */
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <dirent.h>
+#endif
+
+typedef struct { uint32_t id; int len; uint8_t *body; } Tr;
+static Tr *tr_tab; static int tr_n, tr_cap;
+static FILE *tr_log;
+int dw_tr_hits, dw_tr_loaded;
+
+/* accented letters and extra punctuation: Shift-JIS user area F040+N (see font_extra.h) */
+static const char *EXTRA_CHARS[] = {
+    "\xC3\xA1", "\xC3\xA9", "\xC3\xB3", "\xC3\xBA", "\xC3\xA0", "\xC3\xA8", "\xC3\xB2", "\xC3\xAD", /* á é ó ú à è ò í */
+    "\xC3\xAF", "\xC3\xBC", "\xC3\xB1", "\xC3\xA7", "\xC3\x81", "\xC3\x89", "\xC3\x93", "\xC3\x9A", /* ï ü ñ ç Á É Ó Ú */
+    "\xC3\x80", "\xC3\x88", "\xC3\x92", "\xC3\x8D", "\xC3\x8F", "\xC3\x9C", "\xC3\x91", "\xC3\x87", /* À È Ò Í Ï Ü Ñ Ç */
+    "\xC2\xBF", "\xC2\xA1", "\xC2\xB7", "\xC2\xAB", "\xC2\xBB", "(", ")", "&", "%", "/",              /* ¿ ¡ · « » ( ) & % / */
+    "\xE2\x80\xA6", "[", "]", "#", "*", "~", "@", "\xE2\x80\x93", "\xE2\x80\x94", "\xE2\x99\xAA",     /* … [ ] # * ~ @ – — ♪ */
+    "\xC3\xA3", "\xC3\xB5", "\xC3\xA2", "\xC3\xAA", "\xC3\xB4",                                       /* ã õ â ê ô */
+    "\xC3\x83", "\xC3\x95", "\xC3\x82", "\xC3\x8A", "\xC3\x94",                                       /* Ã Õ Â Ê Ô */
+};
+#define N_EXTRA ((int)(sizeof EXTRA_CHARS / sizeof EXTRA_CHARS[0]))
+
+static void tr_warn(const char *fmt, const char *a, const char *b)
+{
+    if (!tr_log) return;
+    fprintf(tr_log, fmt, a, b);
+    fputc('\n', tr_log);
+}
+
+/* encodes one translation (lines joined by '\n') into script bytes; NULL on error */
+static uint8_t *tr_encode(const char *txt, const char *id, int *outlen)
+{
+    uint8_t *o = malloc(strlen(txt) * 3 + 16);
+    int n = 0, linestart = 0;
+    const unsigned char *p = (const unsigned char *)txt;
+    while (*p) {
+        int c = *p;
+        if (c == '\n') {
+            if (n - linestart > 64) { tr_warn("#%s: line too long (limit 32 characters), keeping the original text", id, ""); free(o); return NULL; }
+            o[n++] = 13; o[n++] = 0; linestart = n; p++;
+        } else if (c == '{') {
+            char name[24]; unsigned v; int k = 0, code = -1, i;
+            const unsigned char *q = p + 1;
+            while (*q && *q != ':' && *q != '}' && k < 20) name[k++] = *q++;
+            name[k] = 0;
+            if (*q == ':') q++;
+            {   /* tag operands: hex bytes, 1 byte for most codes, 3 for code 3 */
+                static const struct { const char *n; int c; } T[] = { {"COLOR",1},{"NUM",4},{"NAME_A",5},{"NAME_B",6},{"DIGIMON",7},{"MOVE",8},{"ITEM",9},{"MONEY",10},{"MERIT",11},{"SHOP",16},{"BGM",17},{"TOURNAMENT",18},{"WON",19},{"WINS",20},{"LOST",21} };
+                for (i = 0; i < (int)(sizeof T / sizeof T[0]); i++) if (!strcmp(T[i].n, name)) code = T[i].c;
+                if (code < 0 && name[0] == 'C' && name[1]) code = atoi(name + 1);
+                if (!strcmp(name, "BR")) {   /* {BR:xx}: line break with an explicit argument */
+                    sscanf((const char *)q, "%2x", &v);
+                    o[n++] = 13; o[n++] = v; linestart = n;
+                    while (*q && *q != '}') q++;
+                    p = *q ? q + 1 : q; continue;
+                }
+            }
+            if (code < 1 || code > 21) { tr_warn("#%s: unknown tag {%s}, keeping the original text", id, name); free(o); return NULL; }
+            o[n++] = code;
+            for (i = 0; i < (code == 3 ? 3 : 1); i++) { if (sscanf((const char *)q, "%2x", &v) != 1) { tr_warn("#%s: bad tag {%s}", id, name); free(o); return NULL; } o[n++] = v; q += 2; }
+            if (*q != '}') { tr_warn("#%s: bad tag {%s}", id, name); free(o); return NULL; }
+            p = q + 1;
+        } else if (c == '<' && p[1] && p[5] == '>') {
+            unsigned v;
+            if (sscanf((const char *)p + 1, "%4x", &v) == 1) { o[n++] = v >> 8; o[n++] = v & 255; p += 6; } else { p++; }
+        } else {
+            int sj = 0, i;
+            if (c >= '0' && c <= '9') sj = 0x824f + c - '0';
+            else if (c >= 'A' && c <= 'Z') sj = 0x8260 + c - 'A';
+            else if (c >= 'a' && c <= 'z') sj = 0x8281 + c - 'a';
+            else if (c == '\'') sj = 0x8175;
+            else {
+                for (i = 0; i < (int)(sizeof SPECIAL / sizeof SPECIAL[0]); i++)
+                    if (SPECIAL[i].ascii == c) { sj = SPECIAL[i].sjis; break; }
+                if (!sj) {
+                    for (i = 0; i < N_EXTRA; i++) {
+                        int l = (int)strlen(EXTRA_CHARS[i]);
+                        if (!strncmp((const char *)p, EXTRA_CHARS[i], l)) {
+                            int code = 0x40 + i;
+                            if (code >= 0x7f) code++;
+                            sj = 0xf000 | code; p += l - 1; break;
+                        }
+                    }
+                }
+                if (!sj) {
+                    char ch[8]; int l = 1;
+                    while (p[l] && (p[l] & 0xc0) == 0x80 && l < 4) l++;
+                    memcpy(ch, p, l); ch[l] = 0;
+                    tr_warn("#%s: character '%s' is not available in the game font; replaced by '?'", id, ch);
+                    sj = 0x8148; p += l - 1;
+                }
+            }
+            if (c == ' ') sj = 0x8140;
+            o[n++] = sj >> 8; o[n++] = sj & 255; p++;
+        }
+    }
+    if (n - linestart > 64) { tr_warn("#%s: line too long (limit 32 characters), keeping the original text", id, ""); free(o); return NULL; }
+    *outlen = n;
+    return o;
+}
+
+static void tr_add(uint32_t id, uint8_t *body, int len)
+{
+    int i;
+    for (i = 0; i < tr_n; i++) if (tr_tab[i].id == id) { free(tr_tab[i].body); tr_tab[i].body = body; tr_tab[i].len = len; return; }
+    if (tr_n == tr_cap) { tr_cap = tr_cap ? tr_cap * 2 : 1024; tr_tab = realloc(tr_tab, tr_cap * sizeof *tr_tab); }
+    tr_tab[tr_n].id = id; tr_tab[tr_n].body = body; tr_tab[tr_n].len = len; tr_n++;
+}
+
+static void tr_load_file(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    char line[1024], id[16] = "", buf[8192];
+    int state = 0, any = 0;   /* 0 = outside, 1 = original text, 2 = translation */
+    if (!f) return;
+    buf[0] = 0;
+    for (;;) {
+        char *r = fgets(line, sizeof line, f);
+        int l;
+        if (r) {
+            l = (int)strlen(line);
+            while (l && (line[l - 1] == '\n' || line[l - 1] == '\r')) line[--l] = 0;
+            if (!strncmp(line, "\xEF\xBB\xBF", 3)) memmove(line, line + 3, l - 2);
+        }
+        if (!r || (state == 2 && (line[0] == '#' || line[0] == 0)) || (state != 2 && line[0] == '#')) {
+            if (state == 2) {
+                int bl = (int)strlen(buf);
+                while (bl && buf[bl - 1] == '\n') buf[--bl] = 0;
+                if (bl) {
+                    int len; uint8_t *b = tr_encode(buf, id, &len);
+                    if (b) { tr_add((uint32_t)strtoul(id, NULL, 16), b, len); any++; }
+                }
+                state = 0;
+            }
+            if (!r) break;
+        }
+        if (state == 0 && line[0] == '#' && strlen(line) >= 9 && strncmp(line, "# ", 2)) {
+            memcpy(id, line + 1, 8); id[8] = 0; state = 1; buf[0] = 0;
+        } else if (state == 1 && line[0] == '=' && line[1] == 0) {
+            state = 2; buf[0] = 0;
+        } else if (state == 2) {
+            if (strlen(buf) + strlen(line) + 2 < sizeof buf) { if (buf[0]) strcat(buf, "\n"); strcat(buf, line); }
+        }
+    }
+    fclose(f);
+    if (tr_log) fprintf(tr_log, "%s: %d translations loaded\n", path, any);
+}
+
+int dw_text_load(const char *dir)
+{
+    char path[1100];
+#ifdef _WIN32
+    WIN32_FIND_DATAA fd;
+    HANDLE h;
+#else
+    DIR *d; struct dirent *e;
+#endif
+    snprintf(path, sizeof path, "%s/translation_log.txt", dir);
+    tr_log = fopen(path, "w");
+#ifdef _WIN32
+    snprintf(path, sizeof path, "%s\\dialogues*.txt", dir);
+    h = FindFirstFileA(path, &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+        do { snprintf(path, sizeof path, "%s\\%s", dir, fd.cFileName); tr_load_file(path); } while (FindNextFileA(h, &fd));
+        FindClose(h);
+    }
+#else
+    d = opendir(dir);
+    if (d) {
+        while ((e = readdir(d))) {
+            int l = (int)strlen(e->d_name);
+            if (!strncmp(e->d_name, "dialogues", 9) && l > 4 && !strcmp(e->d_name + l - 4, ".txt")) {
+                snprintf(path, sizeof path, "%s/%s", dir, e->d_name); tr_load_file(path);
+            }
+        }
+        closedir(d);
+    }
+#endif
+    if (tr_log) { fprintf(tr_log, "total: %d translated pages\n", tr_n); fclose(tr_log); tr_log = NULL; }
+    dw_tr_loaded = tr_n;
+    return tr_n;
+}
+
+/* Called by showTextbox() with the start of a page. Returns the translated page (same
+   layout, ending with the original terminator and the byte that follows the page) and the
+   length of the original page, or NULL to keep the original. */
+uint8_t *dwTextLookup(const uint8_t *page, int *origLen)
+{
+    static uint8_t out[4096];
+    int e, i, rows_o = 0, rows_t = 0;
+    uint32_t id;
+    if (!tr_n) return NULL;
+    e = parse_page(page, 2048, 0);
+    if (e < 4) return NULL;
+    id = fnv(page, e);
+    for (i = 0; i < tr_n; i++) if (tr_tab[i].id == id) break;
+    if (getenv("DW_TXLOG")) fprintf(stderr, "page %08X %s\n", id, i == tr_n ? "original" : "translated");
+    if (i == tr_n) return NULL;
+    {
+        int k;
+        for (k = 0; k < e - 4; k++) {
+            int c = page[k];
+            if (c == 13) { rows_o++; k++; }
+            else if (c == 3) k += 3;
+            else k++;
+        }
+        for (k = 0; k < tr_tab[i].len; k++) if (tr_tab[i].body[k] == 13) rows_t++;
+        if (rows_t > rows_o || tr_tab[i].len + 8 > (int)sizeof out) return NULL;
+    }
+    memcpy(out, tr_tab[i].body, tr_tab[i].len);
+    memcpy(out + tr_tab[i].len, page + e - 4, 4);   /* original terminator: 13, x, 0, y */
+    out[tr_tab[i].len + 4] = page[e];                /* the byte that follows the page */
+    *origLen = e;
+    dw_tr_hits++;
+    return out;
+}

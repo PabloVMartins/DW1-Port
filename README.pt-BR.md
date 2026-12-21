@@ -121,3 +121,13 @@ aplicados como patches sobre o decomp por `tools/preparar_base.sh`. Os patches `
 
 Digimon World é © Bandai. Os headers e bibliotecas da Sony não fazem parte deste repositório.
 Use apenas com uma cópia do jogo que você possua.
+
+## Traduzindo os diálogos
+
+O port mostra a sua tradução dos diálogos. Nada do jogo fica neste repositório: o arquivo de texto é gerado a partir do seu disco.
+
+1. Rode `DigimonWorld.exe --exportar-textos` na pasta do jogo. Ele cria `Traducao\dialogues.txt`.
+2. Escreva cada tradução embaixo da linha `=` do bloco. Mantenha as `{TAGS}`, linhas de até 32 caracteres, e não crie linhas a mais. Tradução vazia mantém o texto original.
+3. Salve o(s) arquivo(s) como `Traducao\dialogues*.txt` (pode ser mais de um) e abra o jogo. Os problemas ficam em `Traducao\translation_log.txt`.
+
+As letras acentuadas (á é í ó ú à â ê ô ã õ ç e maiúsculas) são desenhadas pelo port. Confira um arquivo com `tools/validate_translation.py`.
