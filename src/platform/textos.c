@@ -238,7 +238,7 @@ int dw_export_texts(const char *image, const char *outdir)
     }
     for (i = 0; i < npages; i++) free(pages[i].raw);
     free(pages); free(buf);
-    return 0;
+    { extern int dw_export_menu_texts(const char *); return dw_export_menu_texts(outdir); }
 }
 
 /* ------------------------------------------------------------------------------------
@@ -268,6 +268,22 @@ static const char *EXTRA_CHARS[] = {
     "\xC2\xBA",                                                                                       /* º */
 };
 #define N_EXTRA ((int)(sizeof EXTRA_CHARS / sizeof EXTRA_CHARS[0]))
+
+/* UTF-8 character at p -> Shift-JIS user-area code (F0xx), or 0 when the font has no glyph */
+int dw_utf8_to_extra(const unsigned char *p, int *consumed)
+{
+    int i;
+    for (i = 0; i < N_EXTRA; i++) {
+        int l = (int)strlen(EXTRA_CHARS[i]);
+        if (l > 1 && !strncmp((const char *)p, EXTRA_CHARS[i], l)) {
+            int code = 0x40 + i;
+            if (code >= 0x7f) code++;
+            *consumed = l;
+            return 0xf000 | code;
+        }
+    }
+    return 0;
+}
 
 static void tr_warn(const char *fmt, const char *a, const char *b)
 {
@@ -363,6 +379,15 @@ static int tr_has(uint32_t id)
     return 0;
 }
 
+/* "#" + 8 hex digits starts a block; other lines starting with '#' are text (game color codes) */
+static int is_header(const char *l)
+{
+    int i;
+    if (l[0] != '#') return 0;
+    for (i = 1; i <= 8; i++) if (!((l[i] >= '0' && l[i] <= '9') || (l[i] >= 'A' && l[i] <= 'F'))) return 0;
+    return l[9] == ' ' || l[9] == 0;
+}
+
 static void tr_load_file(const char *path)
 {
     FILE *f = fopen(path, "rb");
@@ -378,7 +403,7 @@ static void tr_load_file(const char *path)
             while (l && (line[l - 1] == '\n' || line[l - 1] == '\r')) line[--l] = 0;
             if (!strncmp(line, "\xEF\xBB\xBF", 3)) memmove(line, line + 3, l - 2);
         }
-        if (!r || (state == 2 && (line[0] == '#' || line[0] == 0)) || (state != 2 && line[0] == '#')) {
+        if (!r || (state == 2 && (is_header(line) || line[0] == 0)) || (state == 1 && is_header(line))) {
             if (state == 2) {
                 int bl = (int)strlen(buf);
                 while (bl && buf[bl - 1] == '\n') buf[--bl] = 0;
@@ -390,7 +415,7 @@ static void tr_load_file(const char *path)
             }
             if (!r) break;
         }
-        if (state == 0 && line[0] == '#' && strlen(line) >= 9 && strncmp(line, "# ", 2)) {
+        if (state == 0 && is_header(line)) {
             memcpy(id, line + 1, 8); id[8] = 0; state = 1; buf[0] = 0;
         } else if (state == 1 && line[0] == '=' && line[1] == 0) {
             state = 2; buf[0] = 0;

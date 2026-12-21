@@ -131,3 +131,5 @@ O port mostra a sua tradução dos diálogos. Nada do jogo fica neste repositór
 3. Salve o(s) arquivo(s) como `Traducao\dialogues*.txt` (pode ser mais de um) e abra o jogo. Os problemas ficam em `Traducao\translation_log.txt`.
 
 As letras acentuadas (á é í ó ú à â ê ô ã õ ç e maiúsculas) são desenhadas pelo port. Confira um arquivo com `tools/validate_translation.py`.
+
+Menus e descrições (descrições de itens e golpes, mensagens de batalha, telas de save e status, ...) são exportados para `Traducao\menus.txt` pelo mesmo comando e lidos de `Traducao\menus*.txt`. Nomes de itens, golpes, Digimon e lugares não entram. Textos marcados `fixed` ficam em colunas e precisam manter o mesmo número de caracteres (texto mais curto é completado com espaços).

@@ -261,7 +261,9 @@ int main(int argc, char **argv)
             const char *ov = getenv("DW_TRADUCAO");
             if (ov) snprintf(td, sizeof td, "%s", ov);
             else snprintf(td, sizeof td, "%.*sTraducao", (int)(strlen(installed) - strlen("DigimonWorld.dat")), installed);
+            extern int dw_menu_load(const char *);
             dw_text_load(td);
+            dw_menu_load(td);
         }
         { extern int dw_audio_off, dw_cd_enable_movies; dw_audio_off = !dw_cfg.som; dw_cd_enable_movies = dw_cfg.videos; }
     }

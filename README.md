@@ -132,3 +132,5 @@ The port can show your own translation of the dialogues. Nothing from the game i
 3. Save the file(s) as `Traducao\dialogues*.txt` (several files are fine) and start the game. Problems are listed in `Traducao\translation_log.txt`.
 
 Accented letters (á é í ó ú à â ê ô ã õ ç and capitals) are drawn by the port. Check a file with `tools/validate_translation.py`.
+
+Menus and descriptions (item and move descriptions, battle messages, save and status screens, ...) are exported to `Traducao\menus.txt` by the same command and read from `Traducao\menus*.txt`. Names of items, moves, Digimon and places are not included. Strings marked `fixed` are laid out in columns and must keep the same number of characters (shorter text is padded with spaces).

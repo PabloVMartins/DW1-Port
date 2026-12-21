@@ -1,7 +1,25 @@
-# port: traducao dos dialogos (pasta Traducao) e glifos ã õ â ê ô º
+# port: traducao dos dialogos, menus e descricoes (pasta Traducao) e glifos ã õ â ê ô º
 --- a/src/main/script_textbox.c
 +++ b/src/main/script_textbox.c
-@@ -1026,8 +1026,11 @@
+@@ -18,6 +18,7 @@
+ extern GsOT *ACTIVE_ORDERING_TABLE;
+ extern char *MOVE_NAMES[];
+ extern int32_t ACTIVE_SCRIPT;
++const char *dwMenuLookup(const char *s);
+ extern char *BGM_TRACK_NAMES[];
+ extern char *TOURNAMENT_NAMES[];
+ 
+@@ -645,6 +646,9 @@
+ 	uint16_t glyph;
+ 
+ 	pos = 0;
++	if (*str >= 0x20) {
++		str = (uint8_t *)dwMenuLookup((const char *)str); /* port: translated description text, if any */
++	}
+ 	for (;;) {
+ 		ch = *str++;
+ 		switch (ch) {
+@@ -1026,8 +1030,11 @@
  
  GARBAGE(showTextbox, 1);
  
@@ -13,7 +31,7 @@
  	TextBoxData *entry;
  	uint8_t *base;
  	uint8_t *out;
-@@ -1068,6 +1071,14 @@
+@@ -1068,6 +1075,14 @@
  		row++;
  		out = base + (row << 6);
  	}
@@ -28,7 +46,7 @@
  top: {
  	ctrl = *SCRIPT_POINTER++;
  	{
-@@ -1218,6 +1229,9 @@
+@@ -1218,6 +1233,9 @@
  	}
  }
  done:
@@ -50,6 +68,22 @@
   */
  #define EXTRA_GLYPH_LEAD	0xf0
  #define EXTRA_GLYPH_FIRST	0x40
+@@ -1491,6 +1492,7 @@
+ 	}
+ }
+ #else
++const char *dwMenuLookup(const char *s);
+ // clang-format off
+ void drawString(str, x, y)
+ 	char *str;
+@@ -1505,6 +1507,7 @@
+ 	if (MOD_RENDER_PASS != 0) {
+ 		return;
+ 	}
++	str = (char *)dwMenuLookup(str); /* port: translated menu or description text, if any */
+ 	while (*str != '\0') {
+ 		if (isAsciiEncoded(str) != 0) {
+ 			if (*str == '.') {
 --- a/src/main/font_extra.h
 +++ b/src/main/font_extra.h
 @@ -1,7 +1,7 @@
