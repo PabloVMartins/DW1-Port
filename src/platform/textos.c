@@ -391,6 +391,27 @@ int dw_text_load(const char *dir)
     return tr_n;
 }
 
+
+/* Appends pages that are shown without a translation to the log (first time only), so the
+   translator can see what is missing. */
+static void tr_report(uint32_t id, const uint8_t *page, int e)
+{
+    static uint32_t seen[512]; static int ns;
+    uint32_t key = id ? id : fnv(page, 16);
+    int w, k;
+    FILE *lf;
+    for (w = 0; w < ns; w++) if (seen[w] == key) return;
+    if (ns >= 512) return;
+    seen[ns++] = key;
+    lf = fopen(tr_log_path, "a");
+    if (!lf) return;
+    if (id) fprintf(lf, "#%08X: shown without translation (no entry in the translation files)\n", id);
+    else fprintf(lf, "page not recognised (this text is not in the export); first bytes:");
+    if (!id) { for (k = 0; k < 48; k++) fprintf(lf, " %02X", page[k]); fputc('\n', lf); }
+    else { put_text(lf, page, e); }
+    fclose(lf);
+}
+
 /* Called by showTextbox() with the start of a page. Returns the translated page (same
    layout, ending with the original terminator and the byte that follows the page) and the
    length of the original page, or NULL to keep the original. */
@@ -401,11 +422,11 @@ uint8_t *dwTextLookup(const uint8_t *page, int *origLen)
     uint32_t id;
     if (!tr_n) return NULL;
     e = parse_page(page, 2048, 0);
-    if (e < 4) return NULL;
+    if (e < 4) { tr_report(0, page, 0); return NULL; }
     id = fnv(page, e);
     for (i = 0; i < tr_n; i++) if (tr_tab[i].id == id) break;
     if (getenv("DW_TXLOG")) fprintf(stderr, "page %08X %s\n", id, i == tr_n ? "original" : "translated");
-    if (i == tr_n) return NULL;
+    if (i == tr_n) { tr_report(id, page, e); return NULL; }
     {
         int k;
         for (k = 0; k < e - 4; k++) {
