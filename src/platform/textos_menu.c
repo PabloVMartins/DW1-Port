@@ -26,11 +26,6 @@
 typedef struct { const char *block; const char *text; } DwMenuString;
 extern const DwMenuString dw_menu_strings[];
 
-typedef struct { uint32_t id; int fixed; int origlen; uint8_t *text; } MTr;
-static MTr *m_tab; static int m_n, m_cap;
-static FILE *m_log;
-static char m_log_path[1100];
-
 static uint32_t fnv(const uint8_t *p, int n)
 {
     uint32_t h = 2166136261u;
@@ -38,20 +33,82 @@ static uint32_t fnv(const uint8_t *p, int n)
     return h;
 }
 
+/* Strings that hold several labels side by side, drawn once and then cut into pieces at fixed
+   pixel positions by the menu code. Each label of the translation is drawn at the position the
+   original label had, and must not be wider than the room up to the next label.
+   '|' marks where a label starts; ja_cells is the size of the original (Japanese) text in 12 px cells. */
+typedef struct { const char *split; int ja_cells; } Comp;
+static const Comp COMPS[] = {
+    { "Status  |Tech", 11 },
+    { "      |Disc.      |Life  |Vir. |HP|MP|night", 21 },
+    { "sunup  |day      |groggy|sleepy |sunset ", 20 },
+    { "Techset|Final  |Techs", 13 },
+    { "help     |\201\240", 10 },
+    { "S      |L      |W      |A", 12 },
+    { "Battle|Record |Wins |Losses |Percentage", 15 },
+    { "Player   |Chart    |Med. |Card |Fish", 18 },
+    { "Medals Chart   |\201\242\201\176 Select  |Cancel", 20 },
+    { "Name|Level           |Raised", 19 },
+    { "Bits                |Time", 19 },
+    { "Items          |Medals", 14 },
+    { "Card List|\201\242Select   |\201\176Cancel", 19 },
+    { "\201\242Select   |\201\176Cancel", 19 },
+    { "Tree |Fresh|Training               |\201\242Select", 19 },
+    { "Rookie|Champion", 14 },
+    { "Year|Day", 2 },
+};
+#define N_COMPS ((int)(sizeof COMPS / sizeof COMPS[0]))
+#define MAX_GROUPS 8
+typedef struct { uint32_t id; int n; int start[MAX_GROUPS]; int width[MAX_GROUPS]; char orig[96]; } CompInfo;
+static CompInfo comp_info[N_COMPS];
+static int comp_ready;
+
+extern int dwStringWidth(const char *s);
+
+static void comps_init(void)
+{
+    int c;
+    if (comp_ready) return;
+    comp_ready = 1;
+    for (c = 0; c < N_COMPS; c++) {
+        CompInfo *ci = &comp_info[c];
+        const char *p;
+        int n = 1, o = 0, k, total, ja;
+        ci->start[0] = 0;
+        for (p = COMPS[c].split; *p; p++) {
+            if (*p == '|') {
+                ci->orig[o] = 0;
+                if (n < MAX_GROUPS) ci->start[n++] = dwStringWidth(ci->orig);
+            } else {
+                ci->orig[o++] = *p;
+            }
+        }
+        ci->orig[o] = 0;
+        ci->n = n;
+        ci->id = fnv((const uint8_t *)ci->orig, o);
+        total = dwStringWidth(ci->orig);
+        ja = COMPS[c].ja_cells * 12;
+        for (k = 0; k < n; k++) {
+            int end = k + 1 < n ? ci->start[k + 1] : (ja > total ? ja : total);
+            ci->width[k] = end - ci->start[k];
+        }
+    }
+}
+
+static const CompInfo *comp_by_id(uint32_t id)
+{
+    int c;
+    comps_init();
+    for (c = 0; c < N_COMPS; c++) if (comp_info[c].id == id) return &comp_info[c];
+    return NULL;
+}
+
+typedef struct { uint32_t id; uint8_t *text; const CompInfo *comp; } MTr;
+static MTr *m_tab; static int m_n, m_cap;
+static FILE *m_log;
+static char m_log_path[1100];
+
 /* a grid string: columns of labels laid side by side, so the length must not change */
-/* characters as the player sees them: a two-byte symbol counts as one */
-static int units(const uint8_t *s)
-{
-    int n = 0;
-    while (*s) { s += (*s >= 0x80 && s[1]) ? 2 : 1; n++; }
-    return n;
-}
-
-static int is_fixed(const char *t)
-{
-    return strstr(t, "  ") != NULL;
-}
-
 /* accented letters and punctuation drawn from the Shift-JIS user area (see textos.c) */
 extern int dw_utf8_to_extra(const unsigned char *p, int *consumed);
 
@@ -91,19 +148,87 @@ static int is_header(const char *l)
     return l[9] == ' ' || l[9] == 0;
 }
 
-static void m_add(uint32_t id, uint8_t *t, int fixed, int origlen)
+static void m_add(uint32_t id, uint8_t *t, const CompInfo *ci)
 {
     int i;
-    for (i = 0; i < m_n; i++) if (m_tab[i].id == id) { free(m_tab[i].text); m_tab[i].text = t; return; }
+    for (i = 0; i < m_n; i++) if (m_tab[i].id == id) { free(m_tab[i].text); m_tab[i].text = t; m_tab[i].comp = ci; return; }
     if (m_n == m_cap) { m_cap = m_cap ? m_cap * 2 : 256; m_tab = realloc(m_tab, m_cap * sizeof *m_tab); }
-    m_tab[m_n].id = id; m_tab[m_n].text = t; m_tab[m_n].fixed = fixed; m_tab[m_n].origlen = origlen; m_n++;
+    m_tab[m_n].id = id; m_tab[m_n].text = t; m_tab[m_n].comp = ci; m_n++;
+}
+
+/* the original text of the string with this id, from the table generated at build time */
+static const char *orig_by_id(uint32_t id)
+{
+    int i;
+    for (i = 0; dw_menu_strings[i].block; i++) {
+        const char *t = dw_menu_strings[i].text;
+        if (fnv((const uint8_t *)t, (int)strlen(t)) == id) return t;
+    }
+    return NULL;
+}
+
+/* encodes a translation for the string with this id; returns NULL (and logs why) when it cannot be used */
+static uint8_t *build_translation(uint32_t id, const char *idtxt, const char *txt, const CompInfo **comp_out)
+{
+    const CompInfo *ci = comp_by_id(id);
+    const char *orig = orig_by_id(id);
+    int len;
+    uint8_t *b;
+    *comp_out = NULL;
+    if (!orig) { if (m_log) fprintf(m_log, "#%s: unknown id (is the file from another version?)\n", idtxt); return NULL; }
+    if (ci) {
+        /* labels separated by '|', each drawn at the pixel position of the original label */
+        char *copy = strdup(txt), *part, *save;
+        uint8_t *out = malloc(strlen(txt) * 2 + 2 * MAX_GROUPS + 4);
+        int g = 0, o = 0, ok = 1;
+        for (part = copy; ; part = save) {
+            char *bar = strchr(part, '|');
+            uint8_t *eb; int el, w;
+            if (bar) { *bar = 0; save = bar + 1; } else save = NULL;
+            if (g >= ci->n) { ok = 0; break; }
+            eb = menu_encode(part, idtxt, &el);
+            w = dwStringWidth((const char *)eb);
+            if (w > ci->width[g]) {
+                if (m_log) fprintf(m_log, "#%s: label %d (\"%s\") is %d px wide but only %d px are available; keeping the original text\n", idtxt, g + 1, part, w, ci->width[g]);
+                ok = 0; free(eb); break;
+            }
+            out[o++] = 1; out[o++] = (uint8_t)g;
+            memcpy(out + o, eb, el); o += el; free(eb);
+            g++;
+            if (!save) break;
+        }
+        if (ok && g != ci->n) {
+            if (m_log) fprintf(m_log, "#%s: this string has %d labels separated by '|' and your translation has %d; keeping the original text\n", idtxt, ci->n, g);
+            ok = 0;
+        }
+        free(copy);
+        if (!ok) { free(out); return NULL; }
+        out[o] = 0;
+        *comp_out = ci;
+        return out;
+    }
+    b = menu_encode(txt, idtxt, &len);
+    {
+        int wo = dwStringWidth(orig), wt = dwStringWidth((const char *)b);
+        size_t lo = strlen(orig);
+        if (lo && orig[lo - 1] >= '0' && orig[lo - 1] <= '9' && len > 1 && b[len - 1] == (uint8_t)orig[lo - 1] && wt < wo) {
+            /* a number that the game draws over the end of the text: keep it where the original had it */
+            int pad = (wo - wt) / 4;
+            b = realloc(b, len + pad + 1);
+            memmove(b + len - 1 + pad, b + len - 1, 2);
+            memset(b + len - 1, ' ', pad);
+            wt = dwStringWidth((const char *)b);
+        }
+        if (wt > wo + 8 && m_log) fprintf(m_log, "#%s: the translation is %d px wide and the original %d px; it may be cut off or run over its neighbours\n", idtxt, wt, wo);
+    }
+    return b;
 }
 
 static void m_load_file(const char *path)
 {
     FILE *f = fopen(path, "rb");
     char line[1024], id[16] = "", buf[2048];
-    int state = 0, any = 0, fixed = 0, origlen = 0;
+    int state = 0, any = 0;
     if (!f) return;
     for (;;) {
         char *r = fgets(line, sizeof line, f);
@@ -115,22 +240,16 @@ static void m_load_file(const char *path)
         }
         if (!r || (state == 2 && (is_header(line) || line[0] == 0)) || (state == 1 && is_header(line))) {
             if (state == 2 && buf[0]) {
-                int len; uint8_t *b = menu_encode(buf, id, &len);
-                int u = units(b);
-                if (fixed && u != origlen) {
-                    if (u > origlen) { if (m_log) fprintf(m_log, "#%s: this string is part of a column layout and must have exactly %d characters (yours has %d); keeping the original text\n", id, origlen, u); free(b); b = NULL; }
-                    else { b = realloc(b, len + (origlen - u) + 1); memset(b + len, ' ', origlen - u); b[len + origlen - u] = 0; }
-                }
-                if (b) { m_add((uint32_t)strtoul(id, NULL, 16), b, fixed, origlen); any++; }
+                const CompInfo *ci;
+                uint32_t nid = (uint32_t)strtoul(id, NULL, 16);
+                uint8_t *b = build_translation(nid, id, buf, &ci);
+                if (b) { m_add(nid, b, ci); any++; }
             }
             state = 0;
             if (!r) break;
         }
         if (state == 0 && is_header(line)) {
-            char *lp = strstr(line, "len=");
             memcpy(id, line + 1, 8); id[8] = 0; state = 1; buf[0] = 0;
-            origlen = lp ? atoi(lp + 4) : 0;
-            fixed = strstr(line, "fixed") != NULL;
         } else if (state == 1 && line[0] == '=' && line[1] == 0) {
             state = 2; buf[0] = 0;
         } else if (state == 2) {
@@ -174,19 +293,25 @@ int dw_menu_load(const char *dir)
     return m_n;
 }
 
+static const CompInfo *cur_comp;
+
 /* Called by drawString() with the text to draw. Returns the translation or the same pointer. */
 const char *dwMenuLookup(const char *s)
 {
-    static uint32_t cache_key[256]; /* 0 = unused; remembers lookups that missed */
     uint32_t id;
     int i, n;
     if (!m_n) return s;
     n = (int)strlen(s);
     if (n == 0 || n > 200) return s;
     id = fnv((const uint8_t *)s, n);
-    for (i = 0; i < m_n; i++) if (m_tab[i].id == id) return (const char *)m_tab[i].text;
-    (void)cache_key;
+    for (i = 0; i < m_n; i++) if (m_tab[i].id == id) { cur_comp = m_tab[i].comp; return (const char *)m_tab[i].text; }
     return s;
+}
+
+/* pixel position where label k of the string being drawn starts */
+int dwMenuSegX(int k)
+{
+    return cur_comp && k >= 0 && k < cur_comp->n ? cur_comp->start[k] : 0;
 }
 
 static void put_orig(FILE *f, const char *s)
@@ -199,11 +324,25 @@ static void put_orig(FILE *f, const char *s)
     }
 }
 
+/* the original with '|' where each label of a column layout starts */
+static void put_orig_groups(FILE *f, const char *s, const CompInfo *ci)
+{
+    int k = 1, w = 0;
+    char piece[2];
+    for (; *s; s++) {
+        unsigned char c = *s;
+        if (k < ci->n && w == ci->start[k]) { fputc('|', f); k++; }
+        if (c < 0x80) { fputc(c, f); piece[0] = c; piece[1] = 0; w += dwStringWidth(piece); }
+        else if (s[1]) { char two[3] = { (char)c, s[1], 0 }; fprintf(f, "<%02X%02X>", c, (unsigned char)s[1]); w += dwStringWidth(two); s++; }
+    }
+}
+
 /* writes <dir>/menus.txt (and menus_new.txt with the strings not translated yet) */
 int dw_export_menu_texts(const char *dir)
 {
     char path[1100];
     int pass, i, count = 0;
+    comps_init();
     dw_menu_load(dir);   /* existing translations, to compute the "new" file */
     for (pass = 0; pass < 2; pass++) {
         FILE *f;
@@ -215,20 +354,34 @@ int dw_export_menu_texts(const char *dir)
             "# Digimon World - menu and description translation file (generated from your own game)\n"
             "# Write the translation below each '=' line. Leave it empty to keep the original.\n"
             "# Names of items, Digimon, moves and places are not included.\n"
-            "# '<81A2>' and similar are symbols of the game font: copy them as they are.\n"
-            "# Strings marked 'fixed' are laid out in columns: the translation must have the same length\n"
-            "# as the original (len=), and each word must stay in its column. Shorter text is padded.\n"
-            "# Do not edit the '#id' lines. One line per string.\n\n");
+            "# '<81A2>' and similar are symbols of the game font (buttons): copy them as they are.\n"
+            "# Codes like #C1, #R and #W are colors and pauses of the game: keep them where they are.\n"
+            "# One line per string. Strings with 'labels=' hold several labels side by side (tabs, column\n"
+            "# headings): the original is shown with '|' before each label. Write the same number of labels\n"
+            "# separated by '|'. 'room=' gives the width available to each label in pixels; an average\n"
+            "# letter is 8 px wide (capitals 12, i and l 4). A label that is too wide is rejected.\n"
+            "# Strings that end with a number: keep the number at the end.\n"
+            "# Do not edit the '#id' lines.\n\n");
         for (i = 0; dw_menu_strings[i].block; i++) {
             const char *t = dw_menu_strings[i].text;
             uint32_t id = fnv((const uint8_t *)t, (int)strlen(t));
             int j, dup = 0, have = 0;
+            const CompInfo *ci = comp_by_id(id);
             for (j = 0; j < i; j++) if (fnv((const uint8_t *)dw_menu_strings[j].text, (int)strlen(dw_menu_strings[j].text)) == id) { dup = 1; break; }
             if (dup) continue;
             for (j = 0; j < m_n; j++) if (m_tab[j].id == id) have = 1;
             if (pass && have) continue;
-            fprintf(f, "#%08X block=%s len=%d%s\n", id, dw_menu_strings[i].block, units((const uint8_t *)t), is_fixed(t) ? " fixed" : "");
-            put_orig(f, t);
+            fprintf(f, "#%08X block=%s", id, dw_menu_strings[i].block);
+            if (ci) {
+                int k;
+                fprintf(f, " labels=%d room=", ci->n);
+                for (k = 0; k < ci->n; k++) fprintf(f, k ? ",%d" : "%d", ci->width[k]);
+                fputc('\n', f);
+                put_orig_groups(f, t, ci);
+            } else {
+                fprintf(f, " px=%d\n", dwStringWidth(t));
+                put_orig(f, t);
+            }
             fprintf(f, "\n=\n\n");
             written++;
         }

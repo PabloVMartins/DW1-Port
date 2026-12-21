@@ -68,22 +68,88 @@
   */
  #define EXTRA_GLYPH_LEAD	0xf0
  #define EXTRA_GLYPH_FIRST	0x40
-@@ -1491,6 +1492,7 @@
+@@ -1491,6 +1492,8 @@
  	}
  }
  #else
 +const char *dwMenuLookup(const char *s);
++int dwMenuSegX(int k);
  // clang-format off
  void drawString(str, x, y)
  	char *str;
-@@ -1505,6 +1507,7 @@
+@@ -1501,11 +1504,19 @@
+ 	uint16_t codepoint;
+ 	uint16_t hi;
+ 	uint16_t lo;
++	uint16_t x0;
+ 
  	if (MOD_RENDER_PASS != 0) {
  		return;
  	}
 +	str = (char *)dwMenuLookup(str); /* port: translated menu or description text, if any */
++	x0 = x;
  	while (*str != '\0') {
++		if (*str == 1) { /* port: next label of a column layout starts at its own pixel position */
++			x = x0 + dwMenuSegX((uint8_t)str[1]);
++			str += 2;
++			continue;
++		}
  		if (isAsciiEncoded(str) != 0) {
  			if (*str == '.') {
+ 				codepoint = 0x8142;
+@@ -1532,3 +1543,52 @@
+ 	}
+ }
+ #endif
++
++#if VERSION_IS(US)
++/* port: width in pixels that drawGlyph() gives the glyph with this Shift-JIS code */
++int dwGlyphWidth(uint16_t code)
++{
++	int32_t n;
++	int32_t k;
++
++	k = (code & 0xff) - EXTRA_GLYPH_FIRST;
++	if ((code & 0xff) > 0x7f) {
++		k--;
++	}
++	if ((code >> 8) == EXTRA_GLYPH_LEAD && k >= 0 && k < NUM_EXTRA_GLYPHS) {
++		return EXTRA_GLYPH_DATA[k].width;
++	}
++	CHAR_TO_GLYPH_TABLE[NUM_GLYPHS - 1] = code;
++	for (n = 0;; ++n) {
++		if (code == CHAR_TO_GLYPH_TABLE[n]) {
++			break;
++		}
++	}
++	return GLYPH_DATA[n].width;
++}
++
++/* port: width in pixels of a string as drawString() lays it out */
++int dwStringWidth(const char *str)
++{
++	int w = 0;
++	uint16_t code;
++
++	while (*str != '\0') {
++		if (isAsciiEncoded((char *)str) != 0) {
++			if (*str == '.') {
++				code = 0x8142;
++			} else if (*str == '\'') {
++				code = 0x8175;
++			} else {
++				code = convertAsciiToJis(*str);
++			}
++			str++;
++		} else {
++			code = ((uint8_t)str[0] << 8) | (uint8_t)str[1];
++			str += 2;
++		}
++		w += dwGlyphWidth(code);
++	}
++	return w;
++}
++#endif
 --- a/src/main/font_extra.h
 +++ b/src/main/font_extra.h
 @@ -1,7 +1,7 @@
