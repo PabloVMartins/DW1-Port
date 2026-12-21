@@ -32,7 +32,8 @@ DwConfig dw_cfg = {
     0,   /* mod_bonus_super */
     1,   /* mod_run */
     1,   /* mod_battle_speed */
-    1    /* mod_sprite_npcs */
+    1,   /* mod_sprite_npcs */
+    -1   /* idioma: auto */
 };
 
 const char *const dw_cfg_button_names[DW_NBUTTONS] = {
@@ -59,7 +60,9 @@ void dw_config_save(const char *path)
         "; Apague este arquivo para voltar aos valores padrao.\n\n"
         "[geral]\n"
         "; 0 = abre o jogo direto, sem a janela de configuracoes\n"
-        "configurar_ao_abrir = %d\n\n"
+        "configurar_ao_abrir = %d\n"
+        "; idioma do menu / launcher language: auto (do Windows / from the system), pt, en\n"
+        "idioma = %s\n\n"
         "[janela]\n"
         "; tamanho inicial da janela (1 = 320x240, 2 = 640x480, 3 = 960x720...)\n"
         "escala = %d\n"
@@ -97,7 +100,7 @@ void dw_config_save(const char *path)
         "[teclado]\n"
         "; nomes das teclas como no SDL (ex.: Up, Return, Space, Left Shift, Keypad 8);\n"
         "; mais de uma tecla por botao separadas por virgula\n",
-        dw_cfg.configurador, dw_cfg.escala, dw_cfg.tela_cheia, dw_cfg.suavizar,
+        dw_cfg.configurador, dw_cfg.idioma == 0 ? "pt" : dw_cfg.idioma == 1 ? "en" : "auto", dw_cfg.escala, dw_cfg.tela_cheia, dw_cfg.suavizar,
         dw_cfg.resolucao, dw_cfg.suave, dw_cfg.widescreen, dw_cfg.processador, dw_cfg.mod_bonus_super, dw_cfg.mod_run, dw_cfg.mod_battle_speed, dw_cfg.mod_sprite_npcs, dw_cfg.som, dw_cfg.volume, dw_cfg.volume_videos, dw_cfg.videos);
     for (i = 0; i < DW_NBUTTONS; i++) fprintf(f, "%s = %s\n", dw_cfg_button_names[i], dw_cfg.teclas[i]);
     fprintf(f, "\n[controle]\n"
@@ -129,6 +132,7 @@ void dw_config_load(const char *path)
         n = atoi(v);
         if (!strcmp(sec, "geral")) {
             if (!strcmp(k, "configurar_ao_abrir")) dw_cfg.configurador = n != 0;
+            else if (!strcmp(k, "idioma")) dw_cfg.idioma = !strcmp(v, "pt") ? 0 : !strcmp(v, "en") ? 1 : -1;
         } else if (!strcmp(sec, "mods")) {
             if (!strcmp(k, "bonus_try_super_ajuda")) dw_cfg.mod_bonus_super = n != 0;
             else if (!strcmp(k, "correr_r1")) dw_cfg.mod_run = n != 0;

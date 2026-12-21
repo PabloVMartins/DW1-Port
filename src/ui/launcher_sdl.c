@@ -47,13 +47,13 @@ static void backup_card(Ui *ui)
              tm->tm_year + 1900, tm->tm_mon + 1, tm->tm_mday, tm->tm_hour, tm->tm_min, tm->tm_sec);
     in = fopen(src, "rb");
     out = in ? fopen(dst, "wb") : NULL;
-    if (!in || !out) { snprintf(ui->message, sizeof ui->message, "Não consegui fazer a cópia."); if (in) fclose(in); return; }
+    if (!in || !out) { snprintf(ui->message, sizeof ui->message, "%s", dw_ui_en ? "Could not make the backup." : "Não consegui fazer a cópia."); if (in) fclose(in); return; }
     while ((n = fread(buf, 1, sizeof buf, in)) > 0) fwrite(buf, 1, n, out);
     fclose(in); fclose(out);
     {
         const char *b1 = strrchr(dst, '/'), *b2 = strrchr(dst, '\\\\');
         const char *base = b1 > b2 ? b1 : b2;
-        snprintf(ui->message, sizeof ui->message, "Cópia feita: %s", base ? base + 1 : dst);
+        snprintf(ui->message, sizeof ui->message, dw_ui_en ? "Backup saved: %s" : "Cópia feita: %s", base ? base + 1 : dst);
     }
 }
 
@@ -93,6 +93,15 @@ int dw_launcher_run(const char *ini_path, int data_ok)
     SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON_SMALL, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return 1;          /* sem janela: segue para o jogo */
+    /* language: the saved choice, or the system's ("auto"): Portuguese for pt*, English otherwise */
+    if (dw_cfg.idioma == 0 || dw_cfg.idioma == 1) dw_ui_en = dw_cfg.idioma;
+    else {
+        int n = 0;
+        SDL_Locale **loc = SDL_GetPreferredLocales(&n);
+        dw_ui_en = 1;
+        if (loc && n > 0 && loc[0] && loc[0]->language && !SDL_strncasecmp(loc[0]->language, "pt", 2)) dw_ui_en = 0;
+        SDL_free(loc);
+    }
     win = SDL_CreateWindow("Digimon World (port nativo) v" DW_VERSAO, UI_W, UI_H, SDL_WINDOW_HIGH_PIXEL_DENSITY);
     ren = win ? SDL_CreateRenderer(win, NULL) : NULL;
     if (!ren) { if (win) SDL_DestroyWindow(win); return 1; }

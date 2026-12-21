@@ -25,6 +25,7 @@ int main(int argc, char **argv)
     char fn[256];
     dw_config_load("/tmp/ui_preview.ini");
     ui_init(&ui);
+    if (getenv("UI_EN")) dw_ui_en = 1;   /* preview the English launcher */
     ui.version = "0.2"; ui.url = "https://github.com/PabloVMartins/DW1-Port";
     ui.data_ok = 1; ui.card_exists = 1; ui.card_saves = 1; ui.card_blocks = 1;
     snprintf(ui.card_path, sizeof ui.card_path, "C:\\Users\\Pablo\\AppData\\Local\\Programs\\Digimon World\\cartao1.mcd");

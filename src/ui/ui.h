@@ -41,4 +41,6 @@ void ui_init(Ui *ui);
 /* desenha um quadro em fb (fw x fh pixels, escala = pixels por unidade logica) e trata a entrada */
 void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *in);
 
+extern int dw_ui_en;   /* launcher language: 0 = pt-BR, 1 = English */
+
 #endif

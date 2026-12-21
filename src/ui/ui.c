@@ -11,6 +11,10 @@
 #define STBTT_STATIC
 #include "third_party/stb_truetype.h"
 
+/* launcher language: 0 = Portuguese (Brazil), 1 = English (dw_cfg.idioma, "auto" resolved at start) */
+int dw_ui_en;
+#define T(pt, en) (dw_ui_en ? (en) : (pt))
+
 /* fontes embutidas (geradas na compilacao a partir de assets/fonts) */
 extern const unsigned char dw_font_regular[], dw_font_medium[], dw_font_bold[], dw_font_logo[];
 
@@ -351,15 +355,24 @@ static void icon(int k, float x, float y, uint32_t c)
 }
 
 /* ---------- telas ---------- */
-static const char *const page_names[UI_NPAGES] = { "Jogar", "Imagem", "Som e vídeos", "Controles", "Saves", "Mods", "Sobre" };
-static const char *const btn_names[DW_NBUTTONS] = { "Direcional ↑", "Direcional ↓", "Direcional ←", "Direcional →",
-    "✕  (X)", "○  (Bolinha)", "□  (Quadrado)", "△  (Triângulo)", "L1", "R1", "L2", "R2", "Start", "Select" };
+static const char *const page_names_l[2][UI_NPAGES] = { { "Jogar", "Imagem", "Som e vídeos", "Controles", "Saves", "Mods", "Sobre" },
+    { "Play", "Picture", "Sound & movies", "Controls", "Saves", "Mods", "About" } };
+#define page_names page_names_l[dw_ui_en]
+static const char *const btn_names_l[2][DW_NBUTTONS] = { { "Direcional ↑", "Direcional ↓", "Direcional ←", "Direcional →",
+    "✕  (X)", "○  (Bolinha)", "□  (Quadrado)", "△  (Triângulo)", "L1", "R1", "L2", "R2", "Start", "Select" },
+    { "D-pad ↑", "D-pad ↓", "D-pad ←", "D-pad →",
+    "✕  (Cross)", "○  (Circle)", "□  (Square)", "△  (Triangle)", "L1", "R1", "L2", "R2", "Start", "Select" } };
+#define btn_names btn_names_l[dw_ui_en]
 
 static void key_display(const char *cfgv, char *out, size_t n)
 {
-    static const char *const tr[][2] = { {"Up", "Seta ↑"}, {"Down", "Seta ↓"}, {"Left", "Seta ←"}, {"Right", "Seta →"},
+    static const char *const tr_l[2][12][2] = { { {"Up", "Seta ↑"}, {"Down", "Seta ↓"}, {"Left", "Seta ←"}, {"Right", "Seta →"},
         {"Return", "Enter"}, {"Space", "Espaço"}, {"Left Shift", "Shift esq."}, {"Right Shift", "Shift dir."},
-        {"Left Ctrl", "Ctrl esq."}, {"Right Ctrl", "Ctrl dir."}, {"Left Alt", "Alt"}, {"Right Alt", "AltGr"} };
+        {"Left Ctrl", "Ctrl esq."}, {"Right Ctrl", "Ctrl dir."}, {"Left Alt", "Alt"}, {"Right Alt", "AltGr"} },
+        { {"Up", "Arrow ↑"}, {"Down", "Arrow ↓"}, {"Left", "Arrow ←"}, {"Right", "Arrow →"},
+        {"Return", "Enter"}, {"Space", "Space"}, {"Left Shift", "Left Shift"}, {"Right Shift", "Right Shift"},
+        {"Left Ctrl", "Left Ctrl"}, {"Right Ctrl", "Right Ctrl"}, {"Left Alt", "Alt"}, {"Right Alt", "AltGr"} } };
+    const char *const (*tr)[2] = tr_l[dw_ui_en];
     char tmp[96], *tok;
     size_t i;
     out[0] = 0;
@@ -381,8 +394,8 @@ static void pad_display(const char *cfgv, char *out, size_t n)
 {
     static const char *const tr[][2] = { {"sul", "A / ✕"}, {"leste", "B / ○"}, {"oeste", "X / □"}, {"norte", "Y / △"},
         {"lb", "LB / L1"}, {"rb", "RB / R1"}, {"lt", "LT / L2"}, {"rt", "RT / R2"}, {"l3", "L3"}, {"r3", "R3"},
-        {"start", "Start"}, {"select", "Select"}, {"back", "Select"}, {"dpup", "Direcional ↑"}, {"dpdown", "Direcional ↓"},
-        {"dpleft", "Direcional ←"}, {"dpright", "Direcional →"} };
+        {"start", "Start"}, {"select", "Select"}, {"back", "Select"}, {"dpup", "↑"}, {"dpdown", "↓"},
+        {"dpleft", "←"}, {"dpright", "→"} };
     char tmp[96], *tok;
     size_t i;
     out[0] = 0;
@@ -400,88 +413,107 @@ static void pad_display(const char *cfgv, char *out, size_t n)
     if (!out[0]) snprintf(out, n, "—");
 }
 
-static const char *const onoff[] = { "Desligado", "Ligado" };
-static const char *const naosim[] = { "Não", "Sim" };
+static const char *const onoff_l[2][2] = { { "Desligado", "Ligado" }, { "Off", "On" } };
+#define onoff onoff_l[dw_ui_en]
+static const char *const naosim_l[2][2] = { { "Não", "Sim" }, { "No", "Yes" } };
+#define naosim naosim_l[dw_ui_en]
 static const char *const escalas[] = { "1×", "2×", "3×", "4×", "5×" };
 static const char *const props[] = { "4:3", "16:9" };
-static const char *const imgq[] = { "Nítida", "Suavizada" };
-static const char *const resol[] = { "1× original", "2×", "3×", "4×" };
+static const char *const imgq_l[2][2] = { { "Nítida", "Suavizada" }, { "Sharp", "Smooth" } };
+#define imgq imgq_l[dw_ui_en]
+static const char *const resol_l[2][4] = { { "1× original", "2×", "3×", "4×" }, { "1× original", "2×", "3×", "4×" } };
+#define resol resol_l[dw_ui_en]
+
+static const char *const idiomas[] = { "Português", "English" };
+
+/* language row: the label is always shown in both languages */
+static float lang_row(float y)
+{
+    int sel;
+    row(y, "Idioma / Language", T("Idioma do menu", "Menu language"));
+    sel = segmented(MAIN_X + MAIN_W, y + 10, idiomas, 2, dw_ui_en);
+    if (sel != dw_ui_en) { dw_ui_en = sel; dw_cfg.idioma = sel; }
+    return y + 70;
+}
 
 static void page_play(Ui *ui, float y)
 {
     /* faixa de dicas, como o aviso de atualizacao da referencia */
     rrect(MAIN_X, y, MAIN_W, 62, 10, 0x2A2412, 255);
     rrect(MAIN_X, y, 4, 62, 2, C_YELLOW, 255);
-    text(F_BOLD, 14, MAIN_X + 22, y + 26, C_TEXT, 0, "Tudo pronto para jogar");
-    text(F_REG, 12.5f, MAIN_X + 22, y + 46, C_MUTED, 0, "Alt+Enter alterna a tela cheia  ·  F12 tira uma foto da tela  ·  o save fica em cartao1.mcd");
+    text(F_BOLD, 14, MAIN_X + 22, y + 26, C_TEXT, 0, T("Tudo pronto para jogar", "Ready to play"));
+    text(F_REG, 12.5f, MAIN_X + 22, y + 46, C_MUTED, 0, T("Alt+Enter alterna a tela cheia  ·  F12 tira uma foto da tela  ·  o save fica em cartao1.mcd", "Alt+Enter toggles fullscreen  ·  F12 takes a screenshot  ·  saves go to cartao1.mcd"));
     y += 94;
-    section(y, "IMAGEM E SOM", "Todas as configurações", UI_PAGE_IMAGE, ui);
+    section(y, T("IMAGEM E SOM", "PICTURE AND SOUND"), T("Todas as configurações", "All settings"), UI_PAGE_IMAGE, ui);
     y += 12;
-    row(y, "Resolução interna", "Mais nítido e sem tremor nos modelos 3D");
+    row(y, T("Resolução interna", "Internal resolution"), T("Mais nítido e sem tremor nos modelos 3D", "Sharper, and no jitter on 3D models"));
     dw_cfg.resolucao = segmented(MAIN_X + MAIN_W, y + 10, resol, 4, dw_cfg.resolucao - 1) + 1;
     y += 54;
-    row(y, "Tamanho da janela", "Tamanho inicial; a janela pode ser redimensionada");
+    row(y, T("Tamanho da janela", "Window size"), T("Tamanho inicial; a janela pode ser redimensionada", "Starting size; the window can be resized"));
     dw_cfg.escala = segmented(MAIN_X + MAIN_W, y + 10, escalas, 5, (dw_cfg.escala > 5 ? 5 : dw_cfg.escala) - 1) + 1;
     y += 54;
-    row(y, "Tela cheia", "Alt+Enter também alterna durante o jogo");
+    row(y, T("Tela cheia", "Fullscreen"), T("Alt+Enter também alterna durante o jogo", "Alt+Enter also toggles it while playing"));
     dw_cfg.tela_cheia = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.tela_cheia);
     y += 54;
-    row(y, "Volume", NULL);
+    row(y, T("Volume", "Volume"), NULL);
     dw_cfg.volume = slider(ui, 1, MAIN_X + MAIN_W, y + 10, dw_cfg.volume);
     y += 54;
-    row(y, "Vídeos", "Abertura e finais (o START pula)");
+    row(y, T("Vídeos", "Movies"), T("Abertura e finais (o START pula)", "Opening and endings (START skips)"));
     dw_cfg.videos = segmented(MAIN_X + MAIN_W, y + 10, naosim, 2, dw_cfg.videos);
+    y += 54;
+    lang_row(y);
 }
 
 static void page_image(Ui *ui, float y)
 {
     (void)ui;
-    section(y, "JANELA", NULL, 0, ui);
+    section(y, T("JANELA", "WINDOW"), NULL, 0, ui);
     y += 12;
-    row(y, "Tamanho da janela", "Tamanho inicial; a janela pode ser redimensionada");
+    row(y, T("Tamanho da janela", "Window size"), T("Tamanho inicial; a janela pode ser redimensionada", "Starting size; the window can be resized"));
     dw_cfg.escala = segmented(MAIN_X + MAIN_W, y + 10, escalas, 5, (dw_cfg.escala > 5 ? 5 : dw_cfg.escala) - 1) + 1;
     y += 50;
-    row(y, "Tela cheia", "Alt+Enter também alterna durante o jogo");
+    row(y, T("Tela cheia", "Fullscreen"), T("Alt+Enter também alterna durante o jogo", "Alt+Enter also toggles it while playing"));
     dw_cfg.tela_cheia = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.tela_cheia);
     y += 70;
-    section(y, "IMAGEM", NULL, 0, ui);
+    section(y, T("IMAGEM", "PICTURE"), NULL, 0, ui);
     y += 12;
-    row(y, "Resolução interna", "Mais nítido e sem tremor nos modelos 3D");
+    row(y, T("Resolução interna", "Internal resolution"), T("Mais nítido e sem tremor nos modelos 3D", "Sharper, and no jitter on 3D models"));
     dw_cfg.resolucao = segmented(MAIN_X + MAIN_W, y + 10, resol, 4, dw_cfg.resolucao - 1) + 1;
     y += 50;
-    row(y, "Proporção", "4:3 como no original · 16:9 mostra mais cenário dos lados");
+    row(y, T("Proporção", "Aspect ratio"), T("4:3 como no original · 16:9 mostra mais cenário dos lados", "4:3 like the original · 16:9 shows more scenery on the sides"));
     dw_cfg.widescreen = segmented(MAIN_X + MAIN_W, y + 10, props, 2, dw_cfg.widescreen ? 1 : 0);
     dw_cfg.proporcao = 0;
     y += 50;
-    row(y, "Pixels", "Nítidos como no original ou suavizados");
+    row(y, T("Pixels", "Pixels"), T("Nítidos como no original ou suavizados", "Sharp like the original, or smoothed"));
     dw_cfg.suavizar = segmented(MAIN_X + MAIN_W, y + 10, imgq, 2, dw_cfg.suavizar);
     y += 50;
-    row(y, "60 fps suave", "Quadros intermediários; o jogo continua na mesma velocidade");
+    row(y, T("60 fps suave", "Smooth 60 fps"), T("Quadros intermediários; o jogo continua na mesma velocidade", "In-between frames; the game keeps the same speed"));
     dw_cfg.suave = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.suave);
     y += 50;
     {
-        static const char *const desenho[] = { "Placa de vídeo", "Processador" };
-        row(y, "Desenho", "Placa de vídeo é bem mais rápida; processador se der problema");
+        static const char *const desenho_l[2][2] = { { "Placa de vídeo", "Processador" }, { "Graphics card", "Processor" } };
+        const char *const *desenho = desenho_l[dw_ui_en];
+        row(y, T("Desenho", "Rendering"), T("Placa de vídeo é bem mais rápida; processador se der problema", "Graphics card is much faster; use the processor if it has problems"));
         dw_cfg.processador = segmented(MAIN_X + MAIN_W, y + 10, desenho, 2, dw_cfg.processador);
     }
 }
 
 static void page_sound(Ui *ui, float y)
 {
-    section(y, "SOM", NULL, 0, ui);
+    section(y, T("SOM", "SOUND"), NULL, 0, ui);
     y += 12;
-    row(y, "Som", "Música e efeitos (o código de som original do jogo)");
+    row(y, T("Som", "Sound"), T("Música e efeitos (o código de som original do jogo)", "Music and effects (the game's original sound code)"));
     dw_cfg.som = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.som);
     y += 54;
-    row(y, "Volume geral", NULL);
+    row(y, T("Volume geral", "Master volume"), NULL);
     dw_cfg.volume = slider(ui, 1, MAIN_X + MAIN_W, y + 10, dw_cfg.volume);
     y += 54;
-    row(y, "Volume dos vídeos", NULL);
+    row(y, T("Volume dos vídeos", "Movie volume"), NULL);
     dw_cfg.volume_videos = slider(ui, 2, MAIN_X + MAIN_W, y + 10, dw_cfg.volume_videos);
     y += 74;
-    section(y, "VÍDEOS", NULL, 0, ui);
+    section(y, T("VÍDEOS", "MOVIES"), NULL, 0, ui);
     y += 12;
-    row(y, "Mostrar vídeos", "Abertura e finais (o START pula)");
+    row(y, T("Mostrar vídeos", "Show movies"), T("Abertura e finais (o START pula)", "Opening and endings (START skips)"));
     dw_cfg.videos = segmented(MAIN_X + MAIN_W, y + 10, naosim, 2, dw_cfg.videos);
 }
 
@@ -503,13 +535,13 @@ static void page_controls(Ui *ui, float y)
     float colk = MAIN_X + 180, colp = MAIN_X + 180 + 252, cw = 240;
     int i;
     char s[160];
-    text(F_BOLD, 11.5f, MAIN_X, y, C_MUTED, 0, "COMANDO");
-    text(F_BOLD, 11.5f, colk + cw / 2, y, C_MUTED, 1, "TECLADO");
-    text(F_BOLD, 11.5f, colp + cw / 2, y, C_MUTED, 1, "CONTROLE");
+    text(F_BOLD, 11.5f, MAIN_X, y, C_MUTED, 0, T("COMANDO", "BUTTON"));
+    text(F_BOLD, 11.5f, colk + cw / 2, y, C_MUTED, 1, T("TECLADO", "KEYBOARD"));
+    text(F_BOLD, 11.5f, colp + cw / 2, y, C_MUTED, 1, T("CONTROLE", "CONTROLLER"));
     {
-        float w = text_w(F_MED, 12.5f, "Restaurar padrão");
+        float w = text_w(F_MED, 12.5f, T("Restaurar padrão", "Restore defaults"));
         int hv = hover(MAIN_X + MAIN_W - w, 50, w, 20);
-        text(F_MED, 13, MAIN_X + MAIN_W, 64, hv ? C_YELLOW : C_CYAN, 2, "Restaurar padrão");
+        text(F_MED, 13, MAIN_X + MAIN_W, 64, hv ? C_YELLOW : C_CYAN, 2, T("Restaurar padrão", "Restore defaults"));
         if (IN->mclick && hv && !ui->capturing) {
             for (i = 0; i < DW_NBUTTONS; i++) { strcpy(dw_cfg.teclas[i], dw_cfg_padrao.teclas[i]); strcpy(dw_cfg.controle[i], dw_cfg_padrao.controle[i]); }
         }
@@ -519,10 +551,10 @@ static void page_controls(Ui *ui, float y)
         float ry = y + (float)i * 28.0f;
         int act_k = ui->capturing && ui->cap_row == i && !ui->cap_pad, act_p = ui->capturing && ui->cap_row == i && ui->cap_pad;
         text(F_MED, 13.5f, MAIN_X, ry + 18, C_TEXT, 0, btn_names[i]);
-        if (act_k) snprintf(s, sizeof s, "Aperte uma tecla…");
+        if (act_k) snprintf(s, sizeof s, T("Aperte uma tecla…", "Press a key…"));
         else key_display(dw_cfg.teclas[i], s, sizeof s);
         chip(colk, ry, cw, s, act_k, hover(colk, ry, cw, 26), IN->time);
-        if (act_p) snprintf(s, sizeof s, "Aperte no controle…");
+        if (act_p) snprintf(s, sizeof s, T("Aperte no controle…", "Press a controller button…"));
         else pad_display(dw_cfg.controle[i], s, sizeof s);
         chip(colp, ry, cw, s, act_p, hover(colp, ry, cw, 26), IN->time);
         if (!ui->capturing && clicked(colk, ry, cw, 26)) { ui->capturing = 1; ui->cap_row = i; ui->cap_pad = 0; }
@@ -554,71 +586,71 @@ static void page_saves(Ui *ui, float y)
     char s[200];
     rrect(MAIN_X, y, MAIN_W, 150, 12, C_PANEL, 255);
     icon(4, MAIN_X + 24, y + 26, C_YELLOW);
-    text(F_BOLD, 17, MAIN_X + 54, y + 40, C_TEXT, 0, "Memory card (porta 1)");
+    text(F_BOLD, 17, MAIN_X + 54, y + 40, C_TEXT, 0, T("Memory card (porta 1)", "Memory card (slot 1)"));
     if (ui->card_exists) {
-        snprintf(s, sizeof s, "%d %s do Digimon World  ·  %d de 15 blocos usados", ui->card_saves,
+        snprintf(s, sizeof s, T("%d %s do Digimon World  ·  %d de 15 blocos usados", "%d Digimon World %s  ·  %d of 15 blocks used"), ui->card_saves,
                  ui->card_saves == 1 ? "save" : "saves", ui->card_blocks);
         text(F_REG, 13.5f, MAIN_X + 54, y + 66, C_MUTED, 0, s);
-    } else text(F_REG, 13.5f, MAIN_X + 54, y + 66, C_MUTED, 0, "Ainda não existe: é criado quando o jogo salva pela primeira vez.");
+    } else text(F_REG, 13.5f, MAIN_X + 54, y + 66, C_MUTED, 0, T("Ainda não existe: é criado quando o jogo salva pela primeira vez.", "Not created yet: it is made the first time the game saves."));
     text(F_REG, 12, MAIN_X + 54, y + 90, C_DIM, 0, ui->card_path);
-    if (button(MAIN_X + 54, y + 104, 170, 34, "Abrir a pasta", 0)) ui->action = UI_OPEN_FOLDER;
-    if (ui->card_exists && button(MAIN_X + 236, y + 104, 230, 34, "Fazer cópia de segurança", 0)) ui->action = UI_BACKUP_CARD;
-    if (button(MAIN_X + MAIN_W - 200, y + 104, 180, 34, "Capturas de tela (F12)", 0)) ui->action = UI_OPEN_SHOTS;
+    if (button(MAIN_X + 54, y + 104, 170, 34, T("Abrir a pasta", "Open folder"), 0)) ui->action = UI_OPEN_FOLDER;
+    if (ui->card_exists && button(MAIN_X + 236, y + 104, 230, 34, T("Fazer cópia de segurança", "Make a backup"), 0)) ui->action = UI_BACKUP_CARD;
+    if (button(MAIN_X + MAIN_W - 200, y + 104, 180, 34, T("Capturas de tela (F12)", "Screenshots (F12)"), 0)) ui->action = UI_OPEN_SHOTS;
     y += 180;
-    section(y, "DICAS", NULL, 0, ui);
-    text(F_REG, 13.5f, MAIN_X, y + 30, C_TEXT, 0, "• O arquivo cartao1.mcd tem o formato dos emuladores (DuckStation .mcd, ePSXe .mcr).");
-    text(F_REG, 13.5f, MAIN_X, y + 54, C_TEXT, 0, "• Para usar um save de emulador, copie o arquivo para a pasta com o nome cartao1.mcd.");
-    text(F_REG, 13.5f, MAIN_X, y + 78, C_TEXT, 0, "• Faça cópias de segurança antes de trocar de save.");
+    section(y, T("DICAS", "TIPS"), NULL, 0, ui);
+    text(F_REG, 13.5f, MAIN_X, y + 30, C_TEXT, 0, T("• O arquivo cartao1.mcd tem o formato dos emuladores (DuckStation .mcd, ePSXe .mcr).", "• cartao1.mcd uses the emulator format (DuckStation .mcd, ePSXe .mcr)."));
+    text(F_REG, 13.5f, MAIN_X, y + 54, C_TEXT, 0, T("• Para usar um save de emulador, copie o arquivo para a pasta com o nome cartao1.mcd.", "• To use an emulator save, copy it into the folder named cartao1.mcd."));
+    text(F_REG, 13.5f, MAIN_X, y + 78, C_TEXT, 0, T("• Faça cópias de segurança antes de trocar de save.", "• Make backups before swapping saves."));
     if (ui->message[0]) text(F_MED, 13.5f, MAIN_X, y + 116, C_GREEN, 0, ui->message);
     y += 140;
-    section(y, "QUANDO ALGO DER ERRADO", NULL, 0, ui);
-    text(F_REG, 13.5f, MAIN_X, y + 30, C_TEXT, 0, "Jogue gravando, repita o problema e feche o jogo. Os arquivos ficam na pasta Depuracao.");
-    if (button(MAIN_X, y + 46, 280, 34, "Jogar gravando para depuração", 0)) ui->action = UI_PLAY_DEBUG;
+    section(y, T("QUANDO ALGO DER ERRADO", "WHEN SOMETHING GOES WRONG"), NULL, 0, ui);
+    text(F_REG, 13.5f, MAIN_X, y + 30, C_TEXT, 0, T("Jogue gravando, repita o problema e feche o jogo. Os arquivos ficam na pasta Depuracao.", "Play while recording, repeat the problem and close the game. The files go to the Depuracao folder."));
+    if (button(MAIN_X, y + 46, 280, 34, T("Jogar gravando para depuração", "Play while recording"), 0)) ui->action = UI_PLAY_DEBUG;
 }
 
 static void page_mods(Ui *ui, float y)
 {
-    static const char *const onoff[] = { "Desligado", "Ligado" };
     (void)ui;
-    text(F_REG, 13.5f, MAIN_X, y + 20, C_MUTED, 0, "Mudanças opcionais no jogo. Desligadas, o jogo fica como o original (com as correções).");
+    text(F_REG, 13.5f, MAIN_X, y + 20, C_MUTED, 0, T("Mudanças opcionais no jogo. Desligadas, o jogo fica como o original (com as correções).", "Optional changes to the game. Turned off, the game plays like the original (with the fixes)."));
     y += 58;
-    section(y, "VISUAL", NULL, 0, ui);
+    section(y, T("VISUAL", "VISUAL"), NULL, 0, ui);
     y += 12;
-    row(y, "Digimon 3D no cenário", "Digimon que o jogo desenha como figura plana viram o modelo 3D");
+    row(y, T("Digimon 3D no cenário", "3D Digimon in the scenery"), T("Digimon que o jogo desenha como figura plana viram o modelo 3D", "Digimon the game draws as flat pictures use their 3D models"));
     dw_cfg.mod_sprite_npcs = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_sprite_npcs);
     y += 70;
-    section(y, "GINÁSIO", NULL, 0, ui);
+    section(y, T("GINÁSIO", "GYM"), NULL, 0, ui);
     y += 12;
-    row(y, "Bonus Try com super ajuda", "Roletas procuram o símbolo certo na volta toda (do Vicen04)");
+    row(y, T("Bonus Try com super ajuda", "Bonus Try super help"), T("Roletas procuram o símbolo certo na volta toda (do Vicen04)", "Reels look for the right symbol all the way round (by Vicen04)"));
     dw_cfg.mod_bonus_super = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_bonus_super);
     y += 70;
-    section(y, "CONTROLES", NULL, 0, ui);
+    section(y, T("CONTROLES", "CONTROLS"), NULL, 0, ui);
     y += 12;
-    row(y, "Correr no R1", "Segurar R1 no mapa corre; andar devagar passa para o R2");
+    row(y, T("Correr no R1", "Run with R1"), T("Segurar R1 no mapa corre; andar devagar passa para o R2", "Hold R1 in the field to run; slow walk moves to R2"));
     dw_cfg.mod_run = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_run);
     y += 50;
-    row(y, "Velocidade da batalha no R2", "R2 na batalha alterna entre x1 e x2");
+    row(y, T("Velocidade da batalha no R2", "Battle speed with R2"), T("R2 na batalha alterna entre x1 e x2", "R2 in battle switches between x1 and x2"));
     dw_cfg.mod_battle_speed = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_battle_speed);
 }
 
 static void page_about(Ui *ui, float y)
 {
     char s[160];
-    snprintf(s, sizeof s, "Port nativo para Windows · versão %s", ui->version);
+    y = lang_row(y) + 12;
+    snprintf(s, sizeof s, T("Port nativo para Windows · versão %s", "Native port for Windows · version %s"), ui->version);
     text(F_BOLD, 17, MAIN_X, y + 6, C_TEXT, 0, s);
-    text(F_REG, 13.5f, MAIN_X, y + 36, C_MUTED, 0, "O código vem da decompilação jype0/dw_decomp, com 60 fps e correções do dw1horizon.");
-    text(F_REG, 13.5f, MAIN_X, y + 58, C_MUTED, 0, "Gráficos, som, CD, vídeos e memory card do PlayStation foram reimplementados.");
-    text(F_REG, 13.5f, MAIN_X, y + 80, C_MUTED, 0, "Nada do jogo acompanha o port: os dados vêm da sua própria cópia do disco.");
+    text(F_REG, 13.5f, MAIN_X, y + 36, C_MUTED, 0, T("O código vem da decompilação jype0/dw_decomp, com 60 fps e correções do dw1horizon.", "The code comes from the jype0/dw_decomp decompilation, with 60 fps and fixes from dw1horizon."));
+    text(F_REG, 13.5f, MAIN_X, y + 58, C_MUTED, 0, T("Gráficos, som, CD, vídeos e memory card do PlayStation foram reimplementados.", "The PlayStation's graphics, sound, CD, movies and memory card were reimplemented."));
+    text(F_REG, 13.5f, MAIN_X, y + 80, C_MUTED, 0, T("Nada do jogo acompanha o port: os dados vêm da sua própria cópia do disco.", "Nothing from the game ships with the port: the data comes from your own copy of the disc."));
     y += 120;
     rrect(MAIN_X, y, MAIN_W, 70, 12, C_PANEL, 255);
-    text(F_MED, 14, MAIN_X + 22, y + 30, C_TEXT, 0, "Código-fonte");
+    text(F_MED, 14, MAIN_X + 22, y + 30, C_TEXT, 0, T("Código-fonte", "Source code"));
     text(F_REG, 13, MAIN_X + 22, y + 52, C_CYAN, 0, ui->url);
-    if (button(MAIN_X + MAIN_W - 150, y + 18, 130, 34, "Abrir", 0)) ui->action = UI_OPEN_URL;
+    if (button(MAIN_X + MAIN_W - 150, y + 18, 130, 34, T("Abrir", "Open"), 0)) ui->action = UI_OPEN_URL;
     y += 104;
-    section(y, "ATALHOS NO JOGO", NULL, 0, ui);
-    text(F_REG, 13.5f, MAIN_X, y + 30, C_TEXT, 0, "Alt+Enter  tela cheia     F12  foto da tela     Shift ao abrir  mostra este menu");
+    section(y, T("ATALHOS NO JOGO", "IN-GAME SHORTCUTS"), NULL, 0, ui);
+    text(F_REG, 13.5f, MAIN_X, y + 30, C_TEXT, 0, T("Alt+Enter  tela cheia     F12  foto da tela     Shift ao abrir  mostra este menu", "Alt+Enter  fullscreen     F12  screenshot     Shift on start  shows this menu"));
     y += 66;
-    text(F_REG, 11.5f, MAIN_X, y + 20, C_DIM, 0, "Digimon World © Bandai. Fontes Poppins e Archivo Black (SIL Open Font License).");
+    text(F_REG, 11.5f, MAIN_X, y + 20, C_DIM, 0, T("Digimon World © Bandai. Fontes Poppins e Archivo Black (SIL Open Font License).", "Digimon World © Bandai. Poppins and Archivo Black fonts (SIL Open Font License)."));
 }
 
 /* ---------- quadro ---------- */
@@ -646,7 +678,7 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
     text(F_LOGO, 36, 24, 62, C_YELLOW, 0, "DIGIMON");
     text(F_LOGO, 19, 25, 86, C_CYAN, 0, "WORLD");
     rrect(24, 96, 92, 18, 5, C_ORANGE, 255);
-    text(F_BOLD, 10.5f, 70, 109, C_DARK, 1, "PORT NATIVO");
+    text(F_BOLD, 10.5f, 70, 109, C_DARK, 1, T("PORT NATIVO", "NATIVE PORT"));
     for (i = 0; i < UI_NPAGES; i++) {
         float iy = 138 + (float)i * 46;
         int sel = ui->page == i, hv = hover(10, iy, 200, 40) && !ui->capturing;
@@ -660,7 +692,7 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
     {
         int hv = hover(10, 470, 200, 54);
         rrect(10, 470, 200, 54, 10, hv ? 0x1C5577 : 0x17496A, 255);
-        text(F_BOLD, 13, 24, 492, C_TEXT, 0, "Código no GitHub");
+        text(F_BOLD, 13, 24, 492, C_TEXT, 0, T("Código no GitHub", "Code on GitHub"));
         text(F_REG, 11, 24, 510, 0xBFE6F2, 0, "PabloVMartins/DW1-Port");
         if (hv && in->mclick) ui->action = UI_OPEN_URL;
     }
@@ -670,22 +702,22 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
         rrect(10, 534, 4, 40, 2, C_YELLOW, 255);
         snprintf(s, sizeof s, "v%s", ui->version);
         text(F_BOLD, 13.5f, 26, 559, C_YELLOW, 0, s);
-        text(F_REG, 12, 26 + text_w(F_BOLD, 13.5f, s) + 10, 559, C_MUTED, 0, "experimental");
+        text(F_REG, 12, 26 + text_w(F_BOLD, 13.5f, s) + 10, 559, C_MUTED, 0, T("experimental", "experimental"));
     }
 
     /* cabecalho */
     text(F_BOLD, 30, MAIN_X, 66, C_TEXT, 0, page_names[ui->page]);
-    text(F_REG, 13.5f, MAIN_X, 92, C_MUTED, 0, "Digimon World  ·  PlayStation (EUA, SLUS-01032)");
+    text(F_REG, 13.5f, MAIN_X, 92, C_MUTED, 0, T("Digimon World  ·  PlayStation (EUA, SLUS-01032)", "Digimon World  ·  PlayStation (US, SLUS-01032)"));
     {
         float x = MAIN_X;
         char s[160];
         dot(x, 108, ui->data_ok ? C_GREEN : C_RED, 0);
-        x += 14 + text(F_REG, 13, x + 14, 116, C_TEXT, 0, ui->data_ok ? "Dados do jogo" : "Dados do jogo não encontrados") + 22;
+        x += 14 + text(F_REG, 13, x + 14, 116, C_TEXT, 0, ui->data_ok ? T("Dados do jogo", "Game data") : T("Dados do jogo não encontrados", "Game data not found")) + 22;
         if (ui->card_exists) { snprintf(s, sizeof s, "Memory card · %d %s", ui->card_saves, ui->card_saves == 1 ? "save" : "saves"); dot(x, 108, C_GREEN, 0); }
-        else { snprintf(s, sizeof s, "Memory card · novo"); dot(x, 108, C_YELLOW, 0); }
+        else { snprintf(s, sizeof s, T("Memory card · novo", "Memory card · new")); dot(x, 108, C_YELLOW, 0); }
         x += 14 + text(F_REG, 13, x + 14, 116, C_TEXT, 0, s) + 22;
-        if (ui->pad_name[0]) { snprintf(s, sizeof s, "Controle · %s", ui->pad_name); dot(x, 108, C_CYAN, 0); }
-        else { snprintf(s, sizeof s, "Nenhum controle (teclado)"); dot(x, 108, C_MUTED, 1); }
+        if (ui->pad_name[0]) { snprintf(s, sizeof s, T("Controle · %s", "Controller · %s"), ui->pad_name); dot(x, 108, C_CYAN, 0); }
+        else { snprintf(s, sizeof s, T("Nenhum controle (teclado)", "No controller (keyboard)")); dot(x, 108, C_MUTED, 1); }
         text(F_REG, 13, x + 14, 116, C_TEXT, 0, s);
     }
 
@@ -711,16 +743,16 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
             line(MAIN_X + 5, UI_H - 30.5f, MAIN_X + 8.5f, UI_H - 26.5f, 2.2f, C_DARK);
             line(MAIN_X + 8.5f, UI_H - 26.5f, MAIN_X + 15, UI_H - 34, 2.2f, C_DARK);
         }
-        text(F_REG, 13, MAIN_X + 30, UI_H - 25, hv ? C_TEXT : C_MUTED, 0, "Mostrar este menu ao abrir o jogo");
+        text(F_REG, 13, MAIN_X + 30, UI_H - 25, hv ? C_TEXT : C_MUTED, 0, T("Mostrar este menu ao abrir o jogo", "Show this menu when the game starts"));
         if (hv && in->mclick) dw_cfg.configurador = !dw_cfg.configurador;
     }
-    if (button(UI_W - 32 - 190 - 110, UI_H - 52, 100, 42, "Sair", 0)) ui->action = UI_QUIT;
+    if (button(UI_W - 32 - 190 - 110, UI_H - 52, 100, 42, T("Sair", "Quit"), 0)) ui->action = UI_QUIT;
     {
         float bx = UI_W - 32 - 190, by = UI_H - 52;
         int hv = hover(bx, by, 190, 42);
         rrect_grad(bx, by, 190, 42, 10, hv ? 0xFFD54A : C_YELLOW, hv ? 0xFF8C2A : C_ORANGE);
         tri(bx + 62, by + 14, bx + 62, by + 28, bx + 74, by + 21, C_DARK);
-        text(F_BOLD, 16, bx + 84, by + 27, C_DARK, 0, "Jogar");
+        text(F_BOLD, 16, bx + 84, by + 27, C_DARK, 0, T("Jogar", "Play"));
         if (clicked(bx, by, 190, 42)) ui->action = UI_PLAY;
     }
     if (!ui->capturing) {
