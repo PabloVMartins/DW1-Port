@@ -206,6 +206,25 @@ int main(int argc, char **argv)
     int has_opts = 0, gpu_threads_opt = 0, depuracao = 0;
 
     if (argc >= 3 && !strcmp(argv[1], "--verificar")) { extern int dw_verify_image(const char *); return dw_verify_image(argv[2]); }
+    if (argc >= 2 && !strcmp(argv[1], "--exportar-textos")) {
+        /* --exportar-textos [disc image] [output folder]: writes Traducao/dialogues.txt for translators.
+           Defaults: DigimonWorld.dat and the Traducao folder next to the executable. */
+        extern int dw_export_texts(const char *, const char *);
+        char img[1024], dir[1024];
+        const char *a0 = argv[0], *s1 = strrchr(a0, '/'), *s2 = strrchr(a0, '\\');
+        const char *sl = s1 > s2 ? s1 : s2;
+        int base = sl ? (int)(sl - a0 + 1) : 0;
+        if (argc >= 3) snprintf(img, sizeof img, "%s", argv[2]);
+        else snprintf(img, sizeof img, "%.*sDigimonWorld.dat", base, a0);
+        if (argc >= 4) snprintf(dir, sizeof dir, "%s", argv[3]);
+        else snprintf(dir, sizeof dir, "%.*sTraducao", base, a0);
+#ifdef _WIN32
+        { extern int _mkdir(const char *); _mkdir(dir); }
+#else
+        { char c[1100]; snprintf(c, sizeof c, "mkdir -p '%s'", dir); if (system(c)) {} }
+#endif
+        return dw_export_texts(img, dir);
+    }
     if (argc >= 4 && !strcmp(argv[1], "--instalar")) { extern int dw_install_image(const char *, const char *); return dw_install_image(argv[2], argv[3]); }
     {   /* memory card padrao: Saves/cartao1.mcd na pasta do executavel (formato .mcd, que os
            emuladores tambem abrem); o cartao antigo, solto na pasta, e movido para la */
