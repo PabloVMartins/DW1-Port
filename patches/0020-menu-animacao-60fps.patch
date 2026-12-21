@@ -1,0 +1,67 @@
+# port: animacao de abrir/fechar das caixas de menu e dialogo passa a andar entre os passos de 20 Hz (60 fps)
+--- a/src/main/main.c
++++ b/src/main/main.c
+@@ -3999,6 +3999,9 @@
+ int32_t MOD_FPS_TICKS;
+ int32_t MOD_FPS_RENDERS;
+ int32_t MOD_RENDER_PASS;
++/* port: fraction (0..4096) of the tick the pass being drawn is shown at (4096 when not interpolating); menu
++ * animations that step once per tick use it to move smoothly between the steps */
++int32_t MOD_UI_ALPHA = 4096;
+ /* effect render scripts not rolled back on an extra pass for lack of room
+  * (BTL_renderEFEEngine): expected to stay 0 */
+ int32_t MOD_FPS_EFE_NO_ROOM;
+@@ -5282,7 +5285,8 @@
+ 				shownV = tickV + period;
+ 			}
+ 			l2 = modLines();
+-			modInterpApply(force ? thirds[r] * 4096 / 3 : (shownV - tickV) * 4096 / period);
++			MOD_UI_ALPHA = force ? thirds[r] * 4096 / 3 : (shownV - tickV) * 4096 / period;
++			modInterpApply(MOD_UI_ALPHA);
+ 			MOD_PERF_INTERP[0] += (modLines() - l2) & 0xFFFF;
+ 			MOD_PERF_INTERP[2]++;
+ 		}
+@@ -5350,6 +5354,7 @@
+ 	while (!discard && VSync(-1) < tickV + period) {
+ 		VSync(0); /* the tick lasts 3 refreshes, as VSync(3) did */
+ 	}
++	MOD_UI_ALPHA = 4096;
+ 	MOD_RENDER_PASS = 0;
+ 	MOD_RENDER_MULTIPASS = 0;
+ 	modExtraRollback = NULL;
+--- a/src/main/ui.c
++++ b/src/main/ui.c
+@@ -344,12 +344,27 @@
+ 	/* MOD (fps): the closing sound is played by lateTickUIBoxAnimated */
+ 	start = &UI_BOX_DATA[instanceId].startPos;
+ 	final = &UI_BOX_DATA[instanceId].finalPos;
+-	x0 = start->x + frame * (final->x - start->x) / 4;
+-	y0 = start->y + frame * (final->y - start->y) / 4;
+-	x1 = (start->x + start->w) + frame * ((final->x + final->w) - (start->x + start->w)) / 4;
+-	y1 = y0;
+-	x2 = x1;
+-	y2 = (start->y + start->h) + frame * ((final->y + final->h) - (start->y + start->h)) / 4;
++	{
++		/* port: the box moves a quarter of the way per tick; the passes in between are drawn
++		 * part of the way from the previous tick's frame (opening: frame - 1, closing: frame + 1) */
++		extern int32_t MOD_UI_ALPHA;
++		int32_t fr = frame * 4096;
++		int32_t back = 4096 - MOD_UI_ALPHA;
++		int32_t st = UI_BOX_DATA[instanceId].state;
++		fr += (st == 3 || st == 0) ? back : -back;
++		if (fr < 0) {
++			fr = 0;
++		}
++		if (fr > 4 * 4096) {
++			fr = 4 * 4096;
++		}
++		x0 = start->x + fr * (final->x - start->x) / (4 * 4096);
++		y0 = start->y + fr * (final->y - start->y) / (4 * 4096);
++		x1 = (start->x + start->w) + fr * ((final->x + final->w) - (start->x + start->w)) / (4 * 4096);
++		y1 = y0;
++		x2 = x1;
++		y2 = (start->y + start->h) + fr * ((final->y + final->h) - (start->y + start->h)) / (4 * 4096);
++	}
+ 	drawLine3P(0x808080, x0, y0, x1, y1, x2, y2, 6 - instanceId, 0);
+ 	drawLine3P(0x808080, x2, y2, x0, y2, x0, y0, 6 - instanceId, 0);
+ }
