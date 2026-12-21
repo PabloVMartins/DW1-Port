@@ -1,4 +1,4 @@
-# port: traducao dos dialogos (pasta Traducao) e glifos ã õ â ê ô
+# port: traducao dos dialogos (pasta Traducao) e glifos ã õ â ê ô º
 --- a/src/main/script_textbox.c
 +++ b/src/main/script_textbox.c
 @@ -1026,8 +1026,11 @@
@@ -45,7 +45,7 @@
   * user-defined area, which no original text uses. Both string paths send a
   * byte with bit 7 set as a two-byte code to drawGlyph, so scripts, names and
 - * C strings can use them. Drawn in tools/font/extra.txt (docs/mods/font.md).
-+ * C strings can use them. The port adds ã õ â ê ô and their capitals (F06C-F075).
++ * C strings can use them. The port adds ã õ â ê ô their capitals and º (F06C-F076).
 + * Drawn in tools/font/extra.txt (docs/mods/font.md).
   */
  #define EXTRA_GLYPH_LEAD	0xf0
@@ -57,11 +57,11 @@
  /* Glyph i is Shift-JIS code 0xF040 + i (trail byte 0x7F skipped). */
  
 -#define NUM_EXTRA_GLYPHS 44
-+#define NUM_EXTRA_GLYPHS 54
++#define NUM_EXTRA_GLYPHS 55
  
  static const GlyphData EXTRA_GLYPH_DATA[NUM_EXTRA_GLYPHS] = {
  	/* F040 á latin small letter a with acute */
-@@ -92,4 +92,24 @@
+@@ -92,4 +92,26 @@
  	{ { 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0x000f, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, }, 16 },
  	/* F06B ♪ eighth note */
  	{ { 0xf7ff, 0xf3ff, 0xf5ff, 0xf6ff, 0xf6ff, 0xf5ff, 0xc7ff, 0x87ff, 0x87ff, 0xcfff, 0xffff, }, 12 },
@@ -85,4 +85,6 @@
 +	{ { 0xf3ff, 0xedff, 0xffff, 0x007f, 0x7fff, 0x7fff, 0x01ff, 0x7fff, 0x7fff, 0x007f, 0xffff, }, 12 },
 +	/* F075 Ô latin letter with tilde/circumflex (port) */
 +	{ { 0xf3ff, 0xedff, 0xffff, 0xc1ff, 0xbeff, 0x7f7f, 0x7f7f, 0x7f7f, 0xbeff, 0xc1ff, 0xffff, }, 12 },
++	/* F076 º masculine ordinal indicator (port) */
++	{ { 0xffff, 0x87ff, 0x7bff, 0x7bff, 0x87ff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, }, 8 },
  };

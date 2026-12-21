@@ -213,6 +213,7 @@ int dw_export_texts(const char *image, const char *outdir)
 typedef struct { uint32_t id; int len; uint8_t *body; } Tr;
 static Tr *tr_tab; static int tr_n, tr_cap;
 static FILE *tr_log;
+static char tr_log_path[1100];
 int dw_tr_hits, dw_tr_loaded;
 
 /* accented letters and extra punctuation: Shift-JIS user area F040+N (see font_extra.h) */
@@ -224,6 +225,7 @@ static const char *EXTRA_CHARS[] = {
     "\xE2\x80\xA6", "[", "]", "#", "*", "~", "@", "\xE2\x80\x93", "\xE2\x80\x94", "\xE2\x99\xAA",     /* … [ ] # * ~ @ – — ♪ */
     "\xC3\xA3", "\xC3\xB5", "\xC3\xA2", "\xC3\xAA", "\xC3\xB4",                                       /* ã õ â ê ô */
     "\xC3\x83", "\xC3\x95", "\xC3\x82", "\xC3\x8A", "\xC3\x94",                                       /* Ã Õ Â Ê Ô */
+    "\xC2\xBA",                                                                                       /* º */
 };
 #define N_EXTRA ((int)(sizeof EXTRA_CHARS / sizeof EXTRA_CHARS[0]))
 
@@ -363,6 +365,7 @@ int dw_text_load(const char *dir)
     DIR *d; struct dirent *e;
 #endif
     snprintf(path, sizeof path, "%s/translation_log.txt", dir);
+    snprintf(tr_log_path, sizeof tr_log_path, "%s", path);
     tr_log = fopen(path, "w");
 #ifdef _WIN32
     snprintf(path, sizeof path, "%s\\dialogues*.txt", dir);
@@ -412,7 +415,16 @@ uint8_t *dwTextLookup(const uint8_t *page, int *origLen)
             else k++;
         }
         for (k = 0; k < tr_tab[i].len; k++) if (tr_tab[i].body[k] == 13) rows_t++;
-        if (rows_t > rows_o || tr_tab[i].len + 8 > (int)sizeof out) return NULL;
+        if (rows_t > rows_o || tr_tab[i].len + 8 > (int)sizeof out) {
+            static uint32_t warned[64]; static int nw; int w;
+            for (w = 0; w < nw; w++) if (warned[w] == id) break;
+            if (w == nw && nw < 64) {
+                FILE *lf = fopen(tr_log_path, "a");
+                warned[nw++] = id;
+                if (lf) { fprintf(lf, "#%08X: the translation has %d lines but the original has %d; keeping the original text\n", id, rows_t + 1, rows_o + 1); fclose(lf); }
+            }
+            return NULL;
+        }
     }
     memcpy(out, tr_tab[i].body, tr_tab[i].len);
     memcpy(out + tr_tab[i].len, page + e - 4, 4);   /* original terminator: 13, x, 0, y */
