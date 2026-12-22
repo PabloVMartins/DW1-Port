@@ -97,31 +97,28 @@
  	setUVWH(prim, 0, 0x80, 3, 3);
  	setRGB0(prim, color->vx, color->vy, color->vz);
  	AddPrim(ACTIVE_ORDERING_TABLE->org + layer, prim);
-@@ -594,6 +615,7 @@
+@@ -592,6 +613,7 @@
+ 	flash.colorScale = 0x80;
+ 	flash.scale = radius;
  	flash.depth = layer;
++	dw_hud_begin(2); /* port: the flash and the iris rectangles may extend into the widescreen margins */
  	renderParticleFlash(&flash);
  	prim = (POLY_FT4 *)GsGetWorkBase();
-+	dw_hud_begin(2); /* port: the iris rectangles may extend into the widescreen margins */
  	scale = radius;
- 	right = (scale << 8) / 4096;
- 	left = screen.vx - right;
-@@ -617,6 +639,7 @@
- 		prim->tpage = getTPage(1, 2, 832, 256);
- 		prim->clut = getClut(0, 487);
- 		setUVWH(prim, 0, 0x80, 3, 3);
-+		{ extern int dw_ws_margin_px(void); int m = dw_ws_margin_px(); lx -= m; lw += m; }
- 		setXYWH(prim, lx, ly, lw, lh);
- 		AddPrim(ACTIVE_ORDERING_TABLE->org + layer, prim++);
- 	}
-@@ -632,6 +655,7 @@
- 		prim->tpage = getTPage(1, 2, 832, 256);
- 		prim->clut = getClut(0, 487);
- 		setUVWH(prim, 0, 0x80, 3, 3);
-+		{ extern int dw_ws_margin_px(void); rw += dw_ws_margin_px(); }
- 		setXYWH(prim, rx, ry, rw, rh);
- 		AddPrim(ACTIVE_ORDERING_TABLE->org + layer, prim++);
- 	}
-@@ -671,6 +695,7 @@
+@@ -604,6 +626,12 @@
+ 	sr = right - (0xa0 - DRAWING_OFFSET_X);
+ 	st = top - (0x78 - DRAWING_OFFSET_Y);
+ 	sb = bottom - (0x78 - DRAWING_OFFSET_Y);
++	{ /* port: the side rectangles must reach the far end of the widescreen margins; the iris square can end inside them */
++		extern int dw_ws_margin_px(void);
++		int m = dw_ws_margin_px();
++		sl += m;
++		sr -= m;
++	}
+ 	thickness = lerp(4, 1, 0x1860, 0, radius);
+ 
+ 	lx = left - (sl + 0xa0);
+@@ -671,6 +699,7 @@
  	}
  
  	GsSetWorkBase((PACKET *)prim);
@@ -129,7 +126,7 @@
  
  	return visible;
  }
-@@ -756,6 +781,7 @@
+@@ -756,6 +785,7 @@
  		return scene->timer;
  	}
  
