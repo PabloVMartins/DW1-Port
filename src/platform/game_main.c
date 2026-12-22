@@ -205,7 +205,7 @@ int main(int argc, char **argv)
     PsxExeInfo info;
     int i, have_disc = 0, cartao_dado = 0;
     static char installed[1024], ini[1024];
-    int has_opts = 0, gpu_threads_opt = 0, depuracao = 0, filho = 0;
+    int launcher_done = 0, has_opts = 0, gpu_threads_opt = 0, depuracao = 0, filho = 0;
 
     if (argc >= 3 && !strcmp(argv[1], "--verificar")) { extern int dw_verify_image(const char *); return dw_verify_image(argv[2]); }
     if (argc >= 2 && !strcmp(argv[1], "--exportar-textos")) {
@@ -330,10 +330,27 @@ int main(int argc, char **argv)
             have_disc = 1;
         }
     }
+#ifdef DW_HAVE_SDL3
+    if (!have_disc && windowed && !has_opts) {   /* primeira vez: sem DigimonWorld.dat o menu abre direto, pedindo o disco */
+        FILE *t = fopen(installed, "rb");
+        if (t) fclose(t);
+        else {
+            extern int dw_launcher_run(const char *, int);
+            int lr;
+            fprintf(stderr, "[port] jogo ainda nao instalado: abrindo o menu para instalar\n");
+            lr = dw_launcher_run(ini, 0);
+            if (!lr) return 0;
+            if (lr == 2) depuracao = 1;
+            launcher_done = 1;
+            { extern int dw_audio_off, dw_cd_enable_movies; dw_audio_off = !dw_cfg.som; dw_cd_enable_movies = dw_cfg.videos && dw_cd_enable_movies; }
+        }
+    }
+#endif
     if (!have_disc) {   /* jogo instalado: DigimonWorld.dat na pasta do executavel */
         if (disc_open(&disc, installed)) {
             dw_fatal("Os dados do jogo (DigimonWorld.dat) nao foram encontrados.\n"
-                     "Instale o jogo pelo instalador, ou passe o caminho da imagem do disco:\n"
+                     "Abra o DigimonWorld.exe sem opcoes para instalar pelo menu, ou passe o caminho\n"
+                     "da imagem do disco:\n"
                      "  DigimonWorld.exe \"Digimon World.bin\"");
             return 1;
         }
@@ -354,7 +371,7 @@ int main(int argc, char **argv)
 #else
     {   /* janela de configuracoes antes do jogo (so quando aberto sem opcoes) */
         extern int dw_launcher_run(const char *, int), dw_launcher_shift(void);
-        if (windowed && !has_opts && (dw_cfg.configurador || dw_launcher_shift())) {
+        if (windowed && !has_opts && !launcher_done && (dw_cfg.configurador || dw_launcher_shift())) {
             fprintf(stderr, "[port] menu inicial\n");
             {
                 int lr = dw_launcher_run(ini, exe != NULL);

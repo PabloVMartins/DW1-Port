@@ -23,7 +23,7 @@ Experimental, mas jogável do começo ao fim do que já foi testado:
   sobre um SPU emulado (24 vozes ADPCM, ADSR, reverb);
 - vídeos STR (MDEC + áudio XA), memory card em arquivo `.mcd` (formato dos emuladores),
   teclado e controle (SDL3);
-- menu inicial (imagem, som, controles, saves, mods) e instalador que copia os dados da imagem
+- menu inicial (imagem, som, controles, saves, mods) e instalação na primeira vez (o menu pede o disco e copia os dados)
   do usuário.
 
 Comportamentos do PS1 dos quais o jogo depende e que o port emula: leituras e escritas em
@@ -40,7 +40,10 @@ exceção) e endereços fixos de RAM (janela de 2 MB em `0x80000000`).
 
 ## Jogar
 
-Use o instalador (`Instalar Digimon World.exe`) e indique a imagem do disco (`.bin`/`.cue`/`.img`/`.iso`).
+Rode o instalador (`Instalar Digimon World.exe`) e abra o jogo. Na primeira vez o menu abre direto, com o
+Jogar desabilitado, e pede o disco de cada jogo necessário (hoje só o Digimon World, EUA): cole o caminho da
+imagem (`.bin`/`.cue`/`.img`/`.iso`) ou use Procurar e aperte **Instalar**. Os dados são copiados uma vez para
+`DigimonWorld.dat`; ao terminar, o botão vira **Jogar**.
 Ou rode direto com a imagem:
 
 ```

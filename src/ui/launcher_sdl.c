@@ -133,6 +133,48 @@ static const char *pad_cfg_name(int button)
     return NULL;
 }
 
+int dw_image_check(const char *in);
+extern volatile int dw_inst_pct;
+int dw_install_image(const char *in, const char *dst);
+
+/* games the port needs (one disc each); more are added here as other games' data is used */
+static const struct { const char *title, *serial, *dat; } ROMS[] = {
+    { "Digimon World", "SLUS-01032", "DigimonWorld.dat" },
+};
+
+static struct { char src[1100], dst[1200]; volatile int done, rc; } job;
+static int install_thread(void *arg) { (void)arg; job.rc = dw_install_image(job.src, job.dst); job.done = 1; return 0; }
+
+static char browse_path[1100];
+static volatile int browse_ready;
+static void SDLCALL browse_cb(void *ud, const char *const *files, int filter)
+{
+    (void)ud; (void)filter;
+    if (files && files[0]) { snprintf(browse_path, sizeof browse_path, "%s", files[0]); browse_ready = 1; }
+}
+
+/* removes quotes, line breaks and edge spaces (paths pasted from Explorer come with quotes) */
+static void clean_path(char *s)
+{
+    size_t i, j = 0, n = strlen(s);
+    for (i = 0; i < n; i++) if (s[i] != '"' && s[i] != '\r' && s[i] != '\n') s[j++] = s[i];
+    s[j] = 0;
+    while (j && s[j - 1] == ' ') s[--j] = 0;
+    for (i = 0; s[i] == ' '; i++) {}
+    if (i) memmove(s, s + i, strlen(s + i) + 1);
+}
+
+static void rom_validate(Ui *ui, int i)
+{
+    int r;
+    char p[1100];
+    snprintf(p, sizeof p, "%s", ui->rom[i].path);
+    clean_path(p);
+    if (!p[0]) { ui->rom[i].state = 0; return; }
+    r = dw_image_check(p);
+    ui->rom[i].state = r == 0 ? 1 : (r == 3 ? 3 : 2);
+}
+
 int dw_launcher_run(const char *ini_path, int data_ok)
 {
     SDL_Window *win;
@@ -142,6 +184,7 @@ int dw_launcher_run(const char *ini_path, int data_ok)
     uint32_t *fb = NULL;
     int tw = 0, th = 0, result = -1, mdown = 0, trig[2] = { 0, 0 }, child_on = 0;
     Child child;
+    SDL_Thread *inst_thr = NULL;
     char folder[1024];
     Ui ui;
 
@@ -166,6 +209,13 @@ int dw_launcher_run(const char *ini_path, int data_ok)
     ui.version = DW_VERSAO;
     ui.url = REPO_URL;
     ui.data_ok = data_ok;
+    {
+        int k;
+        ui.nrom = data_ok ? 0 : (int)(sizeof ROMS / sizeof ROMS[0]);
+        for (k = 0; k < ui.nrom; k++) { ui.rom[k].title = ROMS[k].title; ui.rom[k].serial = ROMS[k].serial; }
+        ui.rom_focus = ui.nrom ? 0 : -1;
+        if (ui.nrom) SDL_StartTextInput(win);
+    }
     card_info(&ui);
     snprintf(folder, sizeof folder, "%s", ini_path);
     {
@@ -181,14 +231,23 @@ int dw_launcher_run(const char *ini_path, int data_ok)
         const char *padname = NULL;
         float scale;
         memset(&in, 0, sizeof in);
-        SDL_WaitEventTimeout(NULL, 250);      /* redesenha so com eventos (ou 4x por segundo) */
+        SDL_WaitEventTimeout(NULL, ui.installing ? 100 : 250);      /* redesenha so com eventos (ou 4x por segundo) */
         while (SDL_PollEvent(&e)) {
             switch (e.type) {
             case SDL_EVENT_QUIT: result = 0; break;
             case SDL_EVENT_MOUSE_BUTTON_DOWN: if (e.button.button == SDL_BUTTON_LEFT) { mdown = 1; in.mclick = 1; } break;
             case SDL_EVENT_MOUSE_BUTTON_UP: if (e.button.button == SDL_BUTTON_LEFT) { mdown = 0; in.mrelease = 1; } break;
             case SDL_EVENT_MOUSE_WHEEL: in.wheel += e.wheel.y; break;
+            case SDL_EVENT_TEXT_INPUT:
+                if (strlen(in.text) + strlen(e.text.text) < sizeof in.text) strcat(in.text, e.text.text);
+                break;
             case SDL_EVENT_KEY_DOWN:
+                if (e.key.scancode == SDL_SCANCODE_BACKSPACE) in.key_back = 1;
+                if (e.key.scancode == SDL_SCANCODE_V && (e.key.mod & SDL_KMOD_CTRL)) {
+                    char *cb = SDL_GetClipboardText();
+                    if (cb && strlen(in.text) + strlen(cb) < sizeof in.text) strcat(in.text, cb);
+                    SDL_free(cb);
+                }
                 if (e.key.repeat) break;
                 if (e.key.scancode == SDL_SCANCODE_ESCAPE) in.key_esc = 1;
                 else if (ui.capturing && !ui.cap_pad) snprintf(keyname, sizeof keyname, "%s", SDL_GetScancodeName(e.key.scancode));
@@ -243,8 +302,41 @@ int dw_launcher_run(const char *ini_path, int data_ok)
             fb = malloc((size_t)pw * (size_t)ph * 4);
             tw = pw; th = ph;
         }
+        if (browse_ready) {   /* the file dialog answered */
+            browse_ready = 0;
+            snprintf(ui.rom[0].path, sizeof ui.rom[0].path, "%s", browse_path);
+            rom_validate(&ui, 0);
+        }
+        if (ui.installing) {
+            ui.inst_pct = dw_inst_pct;
+            if (job.done) {
+                SDL_WaitThread(inst_thr, NULL);
+                ui.installing = 0;
+                if (job.rc == 0) { ui.data_ok = 1; ui.nrom = 0; ui.rom_focus = -1; SDL_StopTextInput(win); snprintf(ui.message, sizeof ui.message, "%s", ""); }
+                else ui.inst_err = job.rc;
+            }
+        }
         ui_frame(&ui, fb, pw, ph, scale, &in);
+        if (!ui.data_ok && (ui.action == UI_PLAY || ui.action == UI_PLAY_DEBUG)) ui.action = UI_NONE;
         switch (ui.action) {
+        case UI_ROM_CHANGED: ui.inst_err = 0; rom_validate(&ui, ui.rom_act); break;
+        case UI_ROM_BROWSE: {
+            static const SDL_DialogFileFilter filt[] = { { "Disc images (bin, iso, img, cue)", "bin;iso;img;cue" }, { "All files", "*" } };
+            SDL_ShowOpenFileDialog(browse_cb, NULL, win, filt, 2, NULL, false);
+            break; }
+        case UI_INSTALL:
+            if (!ui.installing && ui.nrom > 0 && ui.rom[0].state == 1) {
+                char p[1100];
+                snprintf(p, sizeof p, "%s", ui.rom[0].path);
+                clean_path(p);
+                snprintf(job.src, sizeof job.src, "%s", p);
+                snprintf(job.dst, sizeof job.dst, "%s/%s", folder, ROMS[0].dat);
+                job.done = 0; job.rc = 0; dw_inst_pct = 0;
+                ui.installing = 1; ui.inst_pct = 0; ui.inst_err = 0;
+                inst_thr = SDL_CreateThread(install_thread, "install", NULL);
+                if (!inst_thr) { ui.installing = 0; ui.inst_err = 4; }
+            }
+            break;
         case UI_PLAY:
         case UI_PLAY_DEBUG: {   /* o segundo e "jogar gravando para depuracao" */
             int dbg = ui.action == UI_PLAY_DEBUG;
