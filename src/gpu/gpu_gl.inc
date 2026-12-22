@@ -1,16 +1,16 @@
-/* Desenho da imagem de alta resolucao na placa de video (OpenGL 3.3).
+/* Drawing of the high-resolution image on the graphics card (OpenGL 3.3).
  *
- * Incluido em gpu.c. A VRAM original (1024x512, 16 bits) continua sendo desenhada no
- * processador -- e dela que saem as texturas e as paletas, exatamente como no PS1 -- e
- * vai para a placa como uma textura de inteiros. Os comandos de alta resolucao (fila
- * HCmd) viram triangulos desenhados num framebuffer da placa:
- *   - fb_main: a VRAM inteira na escala S (texturas desenhadas, telas fora da area 0..320);
- *   - fb_wide: a area de tela do jogo (x 0..320, y 0..480) com as margens do widescreen.
- * Cores ficam em RGBA8 com os 5 bits do PS1 (valor/31) e o bit de mascara no alfa.
- * A semitransparencia do PS1 usa "dual source blending": a saida 1 diz quanto do fundo
- * fica, por pixel (texels opacos nao misturam). O modo 2 (fundo - frente) e desenhado em
- * duas passadas (texels opacos, depois os semitransparentes).
- * A imagem final e mostrada direto do framebuffer (sem voltar para o processador). */
+ * Included in gpu.c. The original VRAM (1024x512, 16 bits) is still drawn on the
+ * CPU -- the textures and palettes come from it, exactly as on the PS1 -- and
+ * goes to the card as an integer texture. The high-resolution commands (HCmd
+ * queue) become triangles drawn into a card framebuffer:
+ *   - fb_main: the whole VRAM at scale S (drawn textures, screens outside the 0..320 area);
+ *   - fb_wide: the game screen area (x 0..320, y 0..480) with the widescreen margins.
+ * Colours are RGBA8 with the PS1's 5 bits (value/31) and the mask bit in alpha.
+ * PS1 semi-transparency uses "dual source blending": output 1 says how much of the background
+ * stays, per pixel (opaque texels do not blend). Mode 2 (background - foreground) is drawn in
+ * two passes (opaque texels, then the semi-transparent ones).
+ * The final image is shown straight from the framebuffer (without going back to the CPU). */
 
 #include <stddef.h>
 #ifndef GL_COLOR_BUFFER_BIT
@@ -69,7 +69,7 @@ typedef intptr_t GLsizeiptr;
 #define GL_DITHER 0x0BD0
 #endif
 
-/* no Windows de 32 bits as funcoes do OpenGL usam a convencao __stdcall (APIENTRY) */
+/* on 32-bit Windows the OpenGL functions use the __stdcall convention (APIENTRY) */
 #ifdef _WIN32
 #define GLAPI_CC __stdcall
 #else
@@ -131,21 +131,21 @@ typedef intptr_t GLsizeiptr;
 GL_FUNCS
 #undef GLF
 
-int ggl_on;                 /* desenho na placa de video ativo */
+int ggl_on;                 /* drawing on the graphics card active */
 static int ggl_ready;       /* contexto pronto (funcoes carregadas) */
 static int ggl_S, ggl_M;
 static GLuint ggl_tex_vram, ggl_tex_atlas, ggl_tex_main, ggl_tex_wide, ggl_fb_main, ggl_fb_wide;
 static GLuint ggl_pvao, ggl_prog, ggl_vao, ggl_vbo, ggl_pprog, ggl_ptex;
 static GLint ggl_u_size, ggl_u_pass, ggl_u_abr, ggl_u_chk, ggl_pu_rect;
-static GLuint ggl_tex_smain, ggl_tex_swide, ggl_fb_smain, ggl_fb_swide;   /* copias para o teste de mascara */
-static int ggl_dx0 = 1 << 30, ggl_dy0 = 1 << 30, ggl_dx1 = -1, ggl_dy1 = -1;   /* VRAM original alterada */
+static GLuint ggl_tex_smain, ggl_tex_swide, ggl_fb_smain, ggl_fb_swide;   /* copies for the mask test */
+static int ggl_dx0 = 1 << 30, ggl_dy0 = 1 << 30, ggl_dx1 = -1, ggl_dy1 = -1;   /* original VRAM changed */
 static int ggl_ptex_w, ggl_ptex_h;
 
 typedef struct {
     float x, y, u, v, r, g, b;
-    int32_t cl[4];          /* clutx, cluty, tpx (ou ladrilho), tpy */
-    int32_t fl[2];          /* bandeiras, janela de textura */
-    float uvc[4];           /* limites de u/v do poligono */
+    int32_t cl[4];          /* clutx, cluty, tpx (or tile), tpy */
+    int32_t fl[2];          /* flags, texture window */
+    float uvc[4];           /* u/v limits of the polygon */
 } GV;
 static GV *gv;
 static int gv_n, gv_cap;
@@ -235,18 +235,18 @@ static GLuint ggl_program(const char *vs, const char *fs, int dual)
     return p;
 }
 
-/* carrega as funcoes do OpenGL (getproc: SDL_GL_GetProcAddress, OSMesaGetProcAddress...) */
+/* loads the OpenGL functions (getproc: SDL_GL_GetProcAddress, OSMesaGetProcAddress...) */
 int ggl_load(void *(*getproc)(const char *))
 {
-#define GLF(ret, name, args) p_##name = (ret (GLAPI_CC *) args)getproc(#name); if (!p_##name) { fprintf(stderr, "[gl] sem %s\n", #name); return 1; }
-    fprintf(stderr, "[gl] carregando funcoes\n");
+#define GLF(ret, name, args) p_##name = (ret (GLAPI_CC *) args)getproc(#name); if (!p_##name) { fprintf(stderr, "[gl] missing %s\n", #name); return 1; }
+    fprintf(stderr, "[gl] loading functions\n");
     GL_FUNCS
 #undef GLF
     fprintf(stderr, "[gl] %s | %s | %s\n", (const char *)p_glGetString(0x1F00), (const char *)p_glGetString(0x1F01),
             (const char *)p_glGetString(0x1F02));
     ggl_prog = ggl_program(ggl_vs, ggl_fs, 1);
     ggl_pprog = ggl_program(ggl_pvs, ggl_pfs, 0);
-    fprintf(stderr, "[gl] shaders %s\n", ggl_prog && ggl_pprog ? "ok" : "com erro");
+    fprintf(stderr, "[gl] shaders %s\n", ggl_prog && ggl_pprog ? "ok" : "with errors");
     if (!ggl_prog || !ggl_pprog) return 1;
     ggl_u_size = p_glGetUniformLocation(ggl_prog, "uSize");
     ggl_u_pass = p_glGetUniformLocation(ggl_prog, "uPass");
@@ -303,7 +303,7 @@ static GLuint ggl_newfb(GLuint tex)
     return f;
 }
 
-/* framebuffers para a escala S e margem M (chamado por gpu_set_scale) */
+/* framebuffers for scale S and margin M (called by gpu_set_scale) */
 static void ggl_setup(int S, int M)
 {
     ggl_S = S; ggl_M = M;
@@ -324,7 +324,7 @@ static void ggl_setup(int S, int M)
     ggl_dx0 = 0; ggl_dy0 = 0; ggl_dx1 = GPU_VRAM_W; ggl_dy1 = GPU_VRAM_H;
     {
         GLenum err = p_glGetError();
-        if (err) { fprintf(stderr, "[gl] erro 0x%X ao criar os framebuffers: desenhando no processador\n", err); return; }
+        if (err) { fprintf(stderr, "[gl] error 0x%X creating the framebuffers: drawing on the CPU\n", err); return; }
     }
     fprintf(stderr, "[gl] framebuffers prontos (escala %d, margem %d)\n", S, M);
     ggl_on = 1;
@@ -354,7 +354,7 @@ static void ggl_sync_vram(const Gpu *g)
     ggl_dx0 = ggl_dy0 = 1 << 30; ggl_dx1 = ggl_dy1 = -1;
 }
 
-/* ---- lote de triangulos com o mesmo destino/recorte/mistura ---- */
+/* ---- batch of triangles with the same target/clip/blend ---- */
 static GLuint b_fb = (GLuint)-1;
 static int b_sx, b_sy, b_sw, b_sh, b_abr = -1, b_w, b_h, b_chk;
 
@@ -362,7 +362,7 @@ static void ggl_draw_batch(void)
 {
     if (!gv_n) return;
     if (b_chk) {
-        /* teste de mascara: o shader le o bit de mascara de uma copia do destino */
+        /* mask test: the shader reads the mask bit from a copy of the target */
         GLuint sf = b_fb == ggl_fb_wide ? ggl_fb_swide : ggl_fb_smain, st = b_fb == ggl_fb_wide ? ggl_tex_swide : ggl_tex_smain;
         p_glBindFramebuffer(GL_READ_FRAMEBUFFER, b_fb);
         p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sf);
@@ -403,8 +403,8 @@ static void ggl_draw_batch(void)
     gv_n = 0;
 }
 
-/* destino de um retangulo de pixels da escala S (com o recorte): fb_wide se estiver na
-   area de tela do jogo (as coordenadas ganham M*S em x), senao fb_main */
+/* target of a pixel rectangle at scale S (with the clip): fb_wide if it is in the
+   game screen area (the coordinates gain M*S in x), otherwise fb_main */
 static void ggl_target(int wide, GLuint *fb, int *ox, int *w, int *h)
 {
     if (wide) { *fb = ggl_fb_wide; *ox = ggl_M * ggl_S; *w = (WS_W + 2 * ggl_M) * ggl_S; *h = WS_H * ggl_S; }
@@ -464,7 +464,7 @@ static int ggl_tw(const HState *st)
     return (st->tw_mask_x & 31) | ((st->tw_mask_y & 31) << 5) | ((st->tw_off_x & 31) << 10) | ((st->tw_off_y & 31) << 15);
 }
 
-/* executa a fila de comandos de alta resolucao na placa */
+/* runs the high-resolution command queue on the card */
 static void ggl_exec(Gpu *g)
 {
     int i, S = g->hs;
@@ -480,7 +480,7 @@ static void ggl_exec(Gpu *g)
         HState st = e.st;
         int wide, ox, fw, fh, abr;
         GLuint fb;
-        /* destino: area de tela do jogo -> fb_wide */
+        /* target: game screen area -> fb_wide */
         wide = g->wsb && st.clip_x1 >= WS_X0 && st.clip_x2 < WS_X0 + WS_W && st.clip_y1 >= 0 && st.clip_y2 < WS_H;
         if (e.type == HC_FILL) {
             uint16_t col = (uint16_t)e.r;
@@ -493,7 +493,7 @@ static void ggl_exec(Gpu *g)
             p_glScissor(e.x * S, e.y * S, e.w * S, e.h * S);
             p_glClear(GL_COLOR_BUFFER_BIT);
             if (g->wsb) {
-                /* parte na area de tela (com as margens se cobrir a largura toda) */
+                /* part in the screen area (with the margins if it covers the full width) */
                 int fx0 = imax(e.x, WS_X0), fx1 = imin(e.x + e.w, WS_X0 + WS_W), fy0 = imax(e.y, 0), fy1 = imin(e.y + e.h, WS_H);
                 if (fx0 < fx1 && fy0 < fy1) {
                     if (fx0 == WS_X0 && fx1 == WS_X0 + WS_W && e.y >= 0 && e.y + e.h <= WS_H) { fx0 -= g->ws_m; fx1 += g->ws_m; }
@@ -507,7 +507,7 @@ static void ggl_exec(Gpu *g)
         }
         if (e.type == HC_LOAD) continue;
         if (wide && g->wsb && st.clip_x1 <= WS_X0 && st.clip_x2 >= WS_X0 + WS_W - 1 && ws_world(&e)) {
-            /* mundo na tela inteira: libera as margens; camadas de cor unica esticam */
+            /* full-screen world: frees the margins; single-colour layers stretch */
             int bx1 = st.clip_x1, bx2 = st.clip_x2, flat = !e.tex, k;
             st.clip_x1 = WS_X0 - g->ws_m; st.clip_x2 = WS_X0 + WS_W - 1 + g->ws_m;
             if (e.tex && e.type == HC_TRI) {
@@ -547,20 +547,20 @@ static void ggl_exec(Gpu *g)
                 ggl_vtx(&o[k], X[k] + (float)ox, Y[k], (float)p[k]->u, (float)p[k]->v, p[k]->r, p[k]->g, p[k]->b,
                         e.clutx, e.cluty, st.tp_x, st.tp_y, fl, tw, uvc);
             if (!e.semi && (e.v[0].hp == 1 || e.v[1].hp == 1 || e.v[2].hp == 1)) {
-                /* geometria precisa: o poligono opaco cresce ~0,75 pixel para fora (fecha as
-                   frestas que o arredondamento do original escondia), como no processador */
+                /* precise geometry: the opaque polygon grows ~0.75 pixel outwards (closes the
+                   gaps the original's rounding hid), as on the CPU */
                 double ax = X[0], ay = Y[0], bx = X[1], by = Y[1], cx = X[2], cy = Y[2];
                 double area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax), d = 0.75;
                 if (fabs(area) > 0.5) {
                     double sgn = area > 0 ? 1 : -1, nx[3], ny[3];
                     int j;
-                    for (j = 0; j < 3; j++) {   /* normal para fora da aresta j -> j+1 */
+                    for (j = 0; j < 3; j++) {   /* outward normal of edge j -> j+1 */
                         double ex = X[(j + 1) % 3] - X[j], ey = Y[(j + 1) % 3] - Y[j], l = sqrt(ex * ex + ey * ey);
                         if (l < 1e-9) l = 1;
                         nx[j] = sgn * ey / l; ny[j] = -sgn * ex / l;
                     }
                     for (j = 0; j < 3; j++) {
-                        int a1 = (j + 2) % 3, a2 = j;   /* arestas que chegam e saem do vertice j */
+                        int a1 = (j + 2) % 3, a2 = j;   /* edges arriving at and leaving vertex j */
                         double sx = nx[a1] + nx[a2], sy = ny[a1] + ny[a2], dd = 1 + nx[a1] * nx[a2] + ny[a1] * ny[a2];
                         double qx, qy, l0, l1, l2, len;
                         if (dd < 0.2) dd = 0.2;
@@ -568,7 +568,7 @@ static void ggl_exec(Gpu *g)
                         len = sqrt(sx * sx + sy * sy);
                         if (len > 3 * d) { sx *= 3 * d / len; sy *= 3 * d / len; }
                         qx = X[j] + sx; qy = Y[j] + sy;
-                        /* atributos no novo ponto pelo plano do triangulo original */
+                        /* attributes at the new point from the original triangle's plane */
                         l0 = ((bx - qx) * (cy - qy) - (by - qy) * (cx - qx)) / area;
                         l1 = ((cx - qx) * (ay - qy) - (cy - qy) * (ax - qx)) / area;
                         l2 = 1 - l0 - l1;
@@ -598,14 +598,14 @@ static void ggl_exec(Gpu *g)
             o[3] = o[1]; o[4] = o[2];
             ggl_vtx(&o[5], x1, y1, u1, v1, e.r, e.gr, e.b, clx, cly, tpx, tpy, fl, tw, noclamp);
         } else if (e.type == HC_LINE) {
-            /* linha: faixa de 1 pixel do original (S pixels) */
+            /* line: 1-pixel band of the original (S pixels) */
             float ax = (float)(e.v[0].x * S) + (float)ox, ay = (float)(e.v[0].y * S), bx = (float)(e.v[1].x * S) + (float)ox, by = (float)(e.v[1].y * S);
             float dx = bx - ax, dy = by - ay, hs = (float)S;
             int fl = e.semi ? GF_SEMI : 0;
             GV *o;
             if (fabsf(dx) > 1023.0f * S || fabsf(dy) > 511.0f * S) continue;
             o = ggl_alloc(6);
-            if (fabsf(dx) >= fabsf(dy)) {   /* mais horizontal: engrossa em y */
+            if (fabsf(dx) >= fabsf(dy)) {   /* more horizontal: thickens in y */
                 float x0 = dx >= 0 ? ax : ax + hs, x1 = dx >= 0 ? bx + hs : bx;
                 ggl_vtx(&o[0], x0, ay, 0, 0, e.v[0].r, e.v[0].g, e.v[0].b, 0, 0, 0, 0, fl, 0, noclamp);
                 ggl_vtx(&o[1], x1, by, 0, 0, e.v[1].r, e.v[1].g, e.v[1].b, 0, 0, 0, 0, fl, 0, noclamp);
@@ -626,7 +626,7 @@ static void ggl_exec(Gpu *g)
     b_fb = (GLuint)-1;
 }
 
-/* pedaco de VRAM original -> placa (LoadImage, limpeza, MoveImage sem detalhe) */
+/* piece of original VRAM -> card (LoadImage, clear, MoveImage without detail) */
 static void ggl_copy_region(int wide, int x, int y, int w, int h)
 {
     int S = ggl_S, ox, fw, fh;
@@ -648,7 +648,7 @@ static void ggl_copy_region(int wide, int x, int y, int w, int h)
     b_fb = (GLuint)-1;
 }
 
-/* divide um retangulo da VRAM entre fb_wide (area de tela, x < 320, y < 480) e fb_main */
+/* splits a VRAM rectangle between fb_wide (screen area, x < 320, y < 480) and fb_main */
 static void ggl_from_native(Gpu *g, int x, int y, int w, int h)
 {
     int xa, xb, ya, yb;
@@ -660,10 +660,10 @@ static void ggl_from_native(Gpu *g, int x, int y, int w, int h)
     if (x + w > GPU_VRAM_W) w = GPU_VRAM_W - x;
     if (y + h > GPU_VRAM_H) h = GPU_VRAM_H - y;
     if (!g->wsb) { ggl_copy_region(0, x, y, w, h); return; }
-    /* parte na area de tela */
+    /* part in the screen area */
     xa = x; xb = imin(x + w, WS_X0 + WS_W); ya = y; yb = imin(y + h, WS_H);
     if (xa < xb && ya < yb) ggl_copy_region(1, xa, ya, xb - xa, yb - ya);
-    /* o resto vai para a VRAM grande */
+    /* the rest goes to the big VRAM */
     if (x + w > WS_X0 + WS_W && ya < yb) ggl_copy_region(0, imax(x, WS_X0 + WS_W), ya, x + w - imax(x, WS_X0 + WS_W), yb - ya);
     if (y + h > WS_H) ggl_copy_region(0, x, imax(y, WS_H), w, y + h - imax(y, WS_H));
 }
@@ -673,7 +673,7 @@ static int ggl_in_screen(const Gpu *g, int x, int y, int w, int h)
     return g->wsb && x >= WS_X0 && x + w <= WS_X0 + WS_W && y >= 0 && y + h <= WS_H;
 }
 
-/* MoveImage na alta resolucao: copia entre framebuffers quando cabe num so */
+/* MoveImage in high resolution: copies between framebuffers when it fits in one */
 static void ggl_move(Gpu *g, int sx, int sy, int dx, int dy, int w, int h)
 {
     int S = ggl_S, sw = ggl_in_screen(g, sx, sy, w, h), dw = ggl_in_screen(g, dx, dy, w, h);
@@ -682,7 +682,7 @@ static void ggl_move(Gpu *g, int sx, int sy, int dx, int dy, int w, int h)
     int sox, dox, fw, fh;
     ggl_dirty(dx, dy, w, h);
     if (sout || dout || sx + w > GPU_VRAM_W || dx + w > GPU_VRAM_W || sy + h > GPU_VRAM_H || dy + h > GPU_VRAM_H) {
-        ggl_from_native(g, dx, dy, w, h);   /* atravessa as areas: sem o detalhe da alta resolucao */
+        ggl_from_native(g, dx, dy, w, h);   /* crosses the areas: without the high-resolution detail */
         return;
     }
     ggl_target(sw, &sf, &sox, &fw, &fh);
@@ -690,7 +690,7 @@ static void ggl_move(Gpu *g, int sx, int sy, int dx, int dy, int w, int h)
     ggl_draw_batch();
     b_fb = (GLuint)-1;
     if (sf == df) {
-        /* mesma origem e destino: o blit com sobreposicao nao e definido; passa pela VRAM */
+        /* same source and destination: an overlapping blit is undefined; goes through the VRAM */
         ggl_from_native(g, dx, dy, w, h);
         return;
     }
@@ -701,7 +701,7 @@ static void ggl_move(Gpu *g, int sx, int sy, int dx, int dy, int w, int h)
     p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-/* limpeza que cobre a tela inteira: as margens do widescreen tambem */
+/* clear covering the whole screen: the widescreen margins too */
 static void ggl_fill_margins(Gpu *g, int y, int h, uint16_t c)
 {
     int S = ggl_S;
@@ -717,14 +717,14 @@ static void ggl_fill_margins(Gpu *g, int y, int h, uint16_t c)
     p_glDisable(GL_SCISSOR_TEST);
 }
 
-/* area exibida: framebuffer, retangulo em pixels e tamanho (w, h) */
+/* displayed area: framebuffer, rectangle in pixels and size (w, h) */
 static int ggl_display_src(const Gpu *g, GLuint *tex, GLuint *fb, int *x, int *y, int *w, int *h, int *tw, int *th)
 {
     int S = ggl_S, ex = (g->wsb && g->disp_x == WS_X0 && g->disp_w == WS_W && g->disp_y >= 0 && g->disp_y + g->disp_h <= WS_H) ? g->ws_m : 0;
     if (!ggl_on || g->disp_rgb24 || !g->disp_enabled) return 0;
     if (ex) { *tex = ggl_tex_wide; *fb = ggl_fb_wide; *x = 0; *tw = (WS_W + 2 * ggl_M) * S; *th = WS_H * S; }
     else if (g->wsb && g->disp_y < WS_H && g->disp_x < WS_X0 + WS_W) {
-        /* tela fora do padrao dentro da area larga: le da parte central */
+        /* non-standard screen inside the wide area: reads from the central part */
         *tex = ggl_tex_wide; *fb = ggl_fb_wide; *x = (g->disp_x + ggl_M) * S; *tw = (WS_W + 2 * ggl_M) * S; *th = WS_H * S;
     } else { *tex = ggl_tex_main; *fb = ggl_fb_main; *x = g->disp_x * S; *tw = GPU_VRAM_W * S; *th = GPU_VRAM_H * S; }
     *y = g->disp_y * S;
@@ -736,7 +736,7 @@ static int ggl_display_src(const Gpu *g, GLuint *tex, GLuint *fb, int *x, int *y
     return 1;
 }
 
-/* le a imagem exibida (capturas e testes) */
+/* reads the displayed image (captures and tests) */
 static int ggl_read_display(const Gpu *g, uint32_t *out, int max_w, int max_h, int *w, int *h)
 {
     GLuint tex, fb;
@@ -747,7 +747,7 @@ static int ggl_read_display(const Gpu *g, uint32_t *out, int max_w, int max_h, i
     p_glBindFramebuffer(GL_FRAMEBUFFER, fb);
     p_glReadPixels(x, y, ww, hh, GL_RGBA, GL_UNSIGNED_BYTE, out);
     p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    /* 8 bits -> 5 bits -> 8 bits, como a conversao do processador; alfa opaco */
+    /* 8 bits -> 5 bits -> 8 bits, like the CPU conversion; opaque alpha */
     for (j = 0; j < ww * hh; j++) {
         uint32_t p = out[j], r = ((p & 255) * 31 + 127) / 255, gg = (((p >> 8) & 255) * 31 + 127) / 255, b = (((p >> 16) & 255) * 31 + 127) / 255;
         out[j] = (r << 3 | r >> 2) | ((gg << 3 | gg >> 2) << 8) | ((b << 3 | b >> 2) << 16) | 0xFF000000u;
@@ -756,8 +756,8 @@ static int ggl_read_display(const Gpu *g, uint32_t *out, int max_w, int max_h, i
     return 1;
 }
 
-/* mostra na janela (framebuffer 0): area exibida esticada em (dx, dy, dw, dh) de (ow, oh).
-   Sem alta resolucao (filme, 24 bits), rgba != NULL traz os pixels prontos. */
+/* shows in the window (framebuffer 0): displayed area stretched into (dx, dy, dw, dh) from (ow, oh).
+   Without high resolution (movie, 24 bits), rgba != NULL brings the ready pixels. */
 void ggl_present(const Gpu *g, int ow, int oh, float dx, float dy, float dw, float dh, int linear,
                  const uint32_t *rgba, int rw, int rh)
 {
@@ -776,13 +776,13 @@ void ggl_present(const Gpu *g, int ow, int oh, float dx, float dy, float dw, flo
         p_glBindTexture(GL_TEXTURE_2D, ggl_ptex);
         p_glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, rw, rh, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
         tex = ggl_ptex; x = 0; y = 0; w = rw; h = rh; tw = rw; th = rh;
-        /* rgba vem de cima para baixo: inverte */
+        /* rgba comes top to bottom: flips */
         sx = 0; sy = 1; sw = 1; sh = -1;
     } else {
         if (!ggl_display_src(g, &tex, &fb, &x, &y, &w, &h, &tw, &th)) return;
         sx = (float)x / tw; sy = (float)y / th; sw = (float)w / tw; sh = (float)h / th;
-        /* o framebuffer guarda a linha 0 da VRAM embaixo: a imagem sai de cabeca para baixo
-           se nao invertermos y na tela */
+        /* the framebuffer keeps VRAM row 0 at the bottom: the image comes out upside down
+           unless we flip y on screen */
     }
     p_glActiveTexture(GL_TEXTURE0 + 2);
     p_glBindTexture(GL_TEXTURE_2D, tex);
@@ -797,10 +797,10 @@ void ggl_present(const Gpu *g, int ow, int oh, float dx, float dy, float dw, flo
     p_glUseProgram(ggl_pprog);
     {
         GLint us = p_glGetUniformLocation(ggl_pprog, "uSrc");
-        /* tela: y da janela cresce para cima no GL */
+        /* screen: the window's y grows upwards in GL */
         float nx = dx / ow * 2 - 1, ny = 1 - (dy + dh) / oh * 2, nw = dw / ow * 2, nh = dh / oh * 2;
         p_glUniform4f(ggl_pu_rect, nx, ny, nw, nh);
-        /* vT.y = 1 no alto da tela -> deve ler a linha de cima da imagem (y pequeno) */
+        /* vT.y = 1 at the top of the screen -> must read the top row of the image (small y) */
         if (rgba) p_glUniform4f(us, 0, 1, 1, -1);
         else p_glUniform4f(us, sx, sy + sh, sw, -sh);
     }
@@ -812,7 +812,7 @@ void ggl_present(const Gpu *g, int ow, int oh, float dx, float dy, float dw, flo
     p_glActiveTexture(GL_TEXTURE0);
     (void)sx; (void)sy; (void)sw; (void)sh;
 }
-/* painel por cima da imagem ja desenhada (framebuffer 0): rgba de cima para baixo, opaco */
+/* panel over the already drawn image (framebuffer 0): rgba top to bottom, opaque */
 void ggl_overlay(int ow, int oh, float dx, float dy, float dw, float dh, const uint32_t *rgba, int rw, int rh)
 {
     static GLuint otex;
@@ -840,7 +840,7 @@ void ggl_overlay(int ow, int oh, float dx, float dy, float dw, float dh, const u
     b_fb = (GLuint)-1;
 }
 int ggl_is_ready(void) { return ggl_ready; }
-/* tamanho da imagem exibida quando ela vem do framebuffer da placa (0 = nao vem) */
+/* size of the displayed image when it comes from the card framebuffer (0 = it does not) */
 int ggl_display_size(const Gpu *g, int *w, int *h)
 {
     GLuint tex, fb;

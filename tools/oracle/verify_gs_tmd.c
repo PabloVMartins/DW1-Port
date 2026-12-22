@@ -1,14 +1,14 @@
-/* Verificador da libgs (GsSortObject4J + rotinas GsTMDfast*): roda o codigo original no
-   interpretador e compara com src/gs/gs_sortobj.c e src/gs/gs_tmd_fast.c em cenas
+/* libgs verifier (GsSortObject4J + GsTMDfast* routines): runs the original code in the
+   interpreter and compares with src/gs/gs_sortobj.c and src/gs/gs_tmd_fast.c in scenes
    aleatorias (OT, bytes do pacote, ponteiro devolvido, scratch, globais e estado do GTE).
-   uso: DW_SYMBOLS=<decomp>/config/us/symbols.txt verify_gs_tmd SLUS_010.32 [semente] */
+   usage: DW_SYMBOLS=<decomp>/config/us/symbols.txt verify_gs_tmd SLUS_010.32 [seed] */
 #include "oracle.h"
 #include "../../src/gs/gs_internal.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-/* prototipos das rotinas reimplementadas (o libgs.h nao as declara) */
+/* prototypes of the reimplemented routines (libgs.h does not declare them) */
 typedef PACKET *(*NFn)(u_long *, SVECTOR *, PACKET *, int, int, GsOT *, u_long *);
 #define DECL_L(f) PACKET *f(u_long *, SVECTOR *, SVECTOR *, PACKET *, int, int, GsOT *, u_long *);
 #define DECL_N(f) PACKET *f(u_long *, SVECTOR *, PACKET *, int, int, GsOT *, u_long *);
@@ -17,7 +17,7 @@ DECL_L(GsTMDfastG3L) DECL_L(GsTMDfastG4L) DECL_N(GsTMDfastTNF3) DECL_L(GsTMDfast
 DECL_L(GsTMDfastTF3L) DECL_N(GsTMDfastTNF4) DECL_L(GsTMDfastTF4NL) DECL_L(GsTMDfastTF4L)
 DECL_N(GsTMDfastTNG3) DECL_L(GsTMDfastTG3NL) DECL_L(GsTMDfastTG3L) DECL_N(GsTMDfastTNG4)
 DECL_L(GsTMDfastTG4NL) DECL_L(GsTMDfastTG4L)
-/* rotinas com subdivisao (src/gs/gs_tmd_div.c), so para o teste de integracao */
+/* subdivision routines (src/gs/gs_tmd_div.c), only for the integration test */
 DECL_L(GsTMDdivTF3NL) DECL_N(GsTMDdivTNF3) DECL_L(GsTMDdivTG3NL) DECL_N(GsTMDdivTNG3)
 DECL_L(GsTMDdivTF4L) DECL_L(GsTMDdivTF4NL) DECL_N(GsTMDdivTNF4) DECL_L(GsTMDdivTG4NL)
 DECL_N(GsTMDdivTNG4)
@@ -32,7 +32,7 @@ static uint32_t rng = 0x12345678;
 static uint32_t R(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return rng; }
 static int RR(int lo, int hi) { return lo + (int)(R() % (uint32_t)(hi - lo + 1)); }
 
-/* ---------- descritores das rotinas ---------- */
+/* ---------- routine descriptors ---------- */
 typedef struct {
     const char *name; void *host; int nolight; int stride;
     int ioff; const char *idx; /* indices: 'v' vertice, 'n' normal (meias palavras) */
@@ -60,9 +60,9 @@ static const Rd rds[NRD] = {
     { "GsTMDfastTG4L",  GsTMDfastTG4L,  0, 36, 20, "nvnvnvnv" },
 };
 
-/* ---------- OT grande (65536 entradas: qualquer indice de 16 bits e valido) ---------- */
+/* ---------- big OT (65536 entries: any 16-bit index is valid) ---------- */
 #define OTN 0x10000
-#define BIG_OT_EMU 0x80180000u /* area livre (BSS do jogo, que nao roda aqui) */
+#define BIG_OT_EMU 0x80180000u /* free area (the game's BSS, which does not run here) */
 static uint32_t big_ot_h[OTN] __attribute__((aligned(16)));
 
 static void init_big_ot(void)
@@ -75,7 +75,7 @@ static void init_big_ot(void)
     }
 }
 
-/* GsOT espelhado (org difere entre os lados) */
+/* mirrored GsOT (org differs between the sides) */
 static OrBuf make_ot(uint32_t offset, uint32_t point)
 {
     OrBuf b = or_alloc(sizeof(GsOT));
@@ -87,7 +87,7 @@ static OrBuf make_ot(uint32_t offset, uint32_t point)
     return b;
 }
 
-/* traduz um link de 24 bits do host para o lado emulado */
+/* translates a 24-bit host link to the emulated side */
 static int tr_bad;
 static uint32_t tr24(uint32_t l)
 {
@@ -101,7 +101,7 @@ static uint32_t tr24(uint32_t l)
     return e & 0xFFFFFF;
 }
 
-/* compara OT + buffer de pacotes byte a byte, depois de traduzir os links do host */
+/* compares OT + packet buffer byte by byte, after translating the host links */
 static uint32_t tmp_ot[OTN];
 static uint8_t tmp_pk[0x10000];
 static int cmp_scene(OrBuf pk)
@@ -113,7 +113,7 @@ static int cmp_scene(OrBuf pk)
     for (i = 0; i < OTN; i++) {
         uint32_t w = big_ot_h[i], l = w & 0xFFFFFF;
         tmp_ot[i] = (w & 0xFF000000u) | tr24(l);
-        /* segue a cadeia enquanto estiver dentro do buffer de pacotes */
+        /* follows the chain while it is inside the packet buffer */
         while (l != 0xFFFFFF) {
             uint8_t *q = (uint8_t *)(uintptr_t)l;
             uint32_t pw;
@@ -122,13 +122,13 @@ static int cmp_scene(OrBuf pk)
             l = pw & 0xFFFFFF;
             pw = (pw & 0xFF000000u) | tr24(l);
             memcpy(tmp_pk + (q - pk.host), &pw, 4);
-            if (++guard > 200000) { printf("    laco na OT do host\n"); return 1; }
+            if (++guard > 200000) { printf("    loop in the host OT\n"); return 1; }
         }
     }
-    if (tr_bad) { printf("    %d links do host nao traduziveis\n", tr_bad); bad++; }
+    if (tr_bad) { printf("    %d host links not translatable\n", tr_bad); bad++; }
     bad += or_cmp_bytes("pacotes", pk.emu, tmp_pk, pk.size);
     bad += or_cmp_bytes("OT", BIG_OT_EMU, tmp_ot, sizeof tmp_ot);
-    bad += or_cmp_ot("OT(lista)", BIG_OT_EMU, big_ot_h, OTN);
+    bad += or_cmp_ot("OT(list)", BIG_OT_EMU, big_ot_h, OTN);
     return bad;
 }
 
@@ -163,7 +163,7 @@ static int cmp_gte(void)
         if (gte_emu.dr[i] != dw_gte.dr[i]) { if (!bad) printf("    GTE dr[%d] original=%08X nosso=%08X\n", i, gte_emu.dr[i], dw_gte.dr[i]); bad++; }
         if (gte_emu.cr[i] != dw_gte.cr[i]) { if (!bad) printf("    GTE cr[%d] original=%08X nosso=%08X\n", i, gte_emu.cr[i], dw_gte.cr[i]); bad++; }
     }
-    if (dw_gte.unimplemented) { printf("    GTE: comando nao implementado\n"); bad++; }
+    if (dw_gte.unimplemented) { printf("    GTE: command not implemented\n"); bad++; }
     return bad;
 }
 
@@ -179,7 +179,7 @@ static OrBuf make_verts(int normals)
     }
     return or_alloc_copy(v, sizeof v);
 }
-/* preenche n primitivas do layout r a partir de buf (passo r->stride) */
+/* fills n primitives of layout r from buf (stride r->stride) */
 static void fill_prims(uint8_t *buf, const Rd *r, int n, int stride)
 {
     int i, k;
@@ -202,7 +202,7 @@ static OrBuf make_random(uint32_t size)
 }
 static void set_ton(uint32_t t) { GsTON = t; wr32(G("GsTON"), t); }
 
-/* ---------- teste direto de uma rotina ---------- */
+/* ---------- direct test of a routine ---------- */
 static int test_direct(int ri)
 {
     const Rd *r = &rds[ri];
@@ -252,7 +252,7 @@ static int test_direct(int ri)
 }
 
 /* ---------- GsSortObject4J ---------- */
-/* tipos de grupo: modo, grd, passo do GsSortObject4J, rotina usada no layout dos dados */
+/* group types: mode, grd, GsSortObject4J stride, routine used in the data layout */
 typedef struct { int mode, grd, sstep, lay; } Gt;
 static const Gt gts[] = {
     { 0x20, 0, 16, F3L }, { 0x20, 1, 24, F3L }, { 0x21, 0, 16, NF4 }, { 0x24, 0, 24, TF3L },
@@ -263,7 +263,7 @@ static const Gt gts[] = {
 };
 #define NGT ((int)(sizeof gts / sizeof gts[0]))
 
-/* deslocamentos dos campos da _GsFCALL */
+/* offsets of the _GsFCALL fields */
 enum { O_F3 = 0x00, O_NF3 = 0x18, O_G3 = 0x20, O_NG3 = 0x38, O_TF3 = 0x40, O_NTF3 = 0x58,
        O_TG3 = 0x60, O_NTG3 = 0x78, O_F4 = 0x80, O_NF4 = 0x98, O_G4 = 0xA0, O_NG4 = 0xB8,
        O_TF4 = 0xC0, O_NTF4 = 0xD8, O_TG4 = 0xE0, O_NTG4 = 0xF8, O_F3G = 0x100, O_G3G = 0x10C,
@@ -275,7 +275,7 @@ static void slot(int off, int ri)
 }
 static void slot_l(int off, int d, int l, int ri) { slot(off + d * 12 + l * 4, ri); }
 
-/* tabela exatamente como initializeGsTMDMap (graphics.c), sem as div */
+/* table exactly like initializeGsTMDMap (graphics.c), without the div ones */
 static void fcall_game(void)
 {
     memset(&GsFCALL4, 0, sizeof GsFCALL4);
@@ -287,7 +287,7 @@ static void fcall_game(void)
     slot_l(O_G4, 0, 0, G4L); slot_l(O_TG4, 0, 0, TG4L); slot_l(O_TG4, 0, 2, TG4NL);
     slot(O_NTG4, TNG4); slot_l(O_F4, 0, 2, F4NL); slot(O_NF4, NF4);
 }
-/* entradas div da tabela do jogo (graphics.c) */
+/* div entries of the game's table (graphics.c) */
 static void dslot(int off, const char *name, void *fn)
 {
     ((void **)&GsFCALL4)[off / 4] = fn;
@@ -306,8 +306,8 @@ static void fcall_game_div(void)
     dslot(O_NTF4 + 4, "GsTMDdivTNF4", GsTMDdivTNF4);
     dslot(O_NTF3 + 4, "GsTMDdivTNF3", GsTMDdivTNF3);
 }
-/* com as div, por padrao cada cena so tem triangulos ou so quadrilateros: misturar expoe
-   uma diferenca de estado do scratch entre chamadas das div (ver div_mix) */
+/* with the div ones, by default each scene has only triangles or only quads: mixing exposes
+   a scratch state difference between calls of the div routines (see div_mix) */
 static int div_mix, div_quad;
 static int div_ok(const Gt *g, int lm)
 {
@@ -321,7 +321,7 @@ static int div_ok(const Gt *g, int lm)
     return 0;
 }
 
-/* tabela completa: todas as entradas preenchidas (div = mesmas rotinas fast) */
+/* full table: all entries filled (div = the same fast routines) */
 static void fcall_full(void)
 {
     int d, l;
@@ -343,7 +343,7 @@ static void fcall_full(void)
         slot(O_F4G + 4 * l, F4L); slot(O_G4G + 4 * l, G4L);
     }
 }
-/* o tipo tem rotina na tabela do jogo para o modo de luz lm? */
+/* does the type have a routine in the game table for light mode lm? */
 static int game_ok(const Gt *g, int lm)
 {
     if (g->grd) return 0;
@@ -358,7 +358,7 @@ static int game_ok(const Gt *g, int lm)
 static const char *gl_names[6] = { "GsMATE_C", "GsLMODE", "GsLIGNR", "GsLIOFF", "GsNDIV", "GsTON" };
 static u_long *gl_host[6] = { &GsMATE_C, &GsLMODE, &GsLIGNR, &GsLIOFF, &GsNDIV, &GsTON };
 
-/* modo: 0 tabela do jogo (NDIV=0), 1 tabela completa, 2 tabela do jogo com as div */
+/* mode: 0 game table (NDIV=0), 1 full table, 2 game table with the div ones */
 static int test_sort(int mode)
 {
     uint8_t *buf;
@@ -385,7 +385,7 @@ static int test_sort(int mode)
     HWD0 = dv ? (R() % 4 ? 320 : RR(0, 1024)) : (long)R(); wr32(G("HWD0"), HWD0);
     VWD0 = dv ? (R() % 4 ? 240 : RR(0, 1024)) : (long)R(); wr32(G("VWD0"), VWD0);
     for (i = 0; i < 6; i++) { uint32_t g = R(); *gl_host[i] = g; wr32(G(gl_names[i]), g); }
-    /* modo de luz que o GsSortObject4J vai escolher (para restringir a tabela do jogo) */
+    /* light mode GsSortObject4J will choose (to restrict the game table) */
     lm = (attr >> 6) & 1 ? 2 : ((attr >> 5) & 1 ? (attr >> 3) & 1 : lmode & 1);
     for (nc = 0, k = 0; k < NGT; k++) if (full || (dv ? div_ok(&gts[k], lm) : game_ok(&gts[k], lm))) cand[nc++] = k;
 
@@ -408,11 +408,11 @@ static int test_sort(int mode)
     pr = or_alloc_copy(buf, off + 64);
     vt = make_verts(0); nt = make_verts(1);
     pk = make_random(dv ? 0xC000 : total * 52 + 64);
-    /* as div nao mascaram o indice da OT: offset 0 para nao sair da OT */
+    /* the div ones do not mask the OT index: offset 0 so as not to leave the OT */
     ot = make_ot(dv || R() % 2 ? 0 : (R() & 0xFFFF), R());
     sc = make_random(scsz);
     dw_gs_scratch_psx = sc.emu;
-    /* objeto do TMD (ponteiros diferem entre os lados) */
+    /* TMD object (pointers differ between the sides) */
     obj = or_alloc(28);
     {
         u_long *h = (u_long *)obj.host;
@@ -443,8 +443,8 @@ static int test_sort(int mode)
         }
     bad += cmp_scene(pk);
     bad += cmp_gte();
-    /* com as div so os parametros iniciais do scratch (o resto e area de trabalho com
-       ponteiros, conferida por verify_gs_div) */
+    /* with the div ones only the scratch's initial parameters (the rest is a work area with
+       pointers, checked by verify_gs_div) */
     bad += or_cmp_bytes("scratch", sc.emu, sc.host, dv ? 20 : scsz);
     return bad;
 }
@@ -452,12 +452,12 @@ static int test_sort(int mode)
 int main(int argc, char **argv)
 {
     int i, k, bad, total_bad = 0, total = 0, iters = 300;
-    if (argc < 2 || or_init(argv[1])) { fprintf(stderr, "uso: verify_gs_tmd SLUS_010.32 [semente] [iter] [mix]\n"); return 2; }
+    if (argc < 2 || or_init(argv[1])) { fprintf(stderr, "usage: verify_gs_tmd SLUS_010.32 [seed] [iter] [mix]\n"); return 2; }
     if (argc > 2) rng = (uint32_t)strtoul(argv[2], NULL, 0) | 1;
     if (argc > 3) iters = atoi(argv[3]);
     if (argc > 4 && !strcmp(argv[4], "mix")) div_mix = 1;
     or_install_std_hooks();
-    printf("verify_gs_tmd (semente 0x%08X, %d iteracoes por grupo):\n", rng, iters);
+    printf("verify_gs_tmd (seed 0x%08X, %d iterations per group):\n", rng, iters);
     for (k = 0; k < NRD; k++) {
         int nb = 0;
         for (i = 0; i < iters; i++) {
@@ -465,13 +465,13 @@ int main(int argc, char **argv)
             if (bad) { nb++; if (nb == 1) printf("  ^ %s iteracao %d\n", rds[k].name, i); }
             total++;
         }
-        printf("  %-28s %s (%d/%d divergentes; %lu/%lu primitivas desenhadas)\n", rds[k].name,
+        printf("  %-28s %s (%d/%d divergent; %lu/%lu primitives drawn)\n", rds[k].name,
                nb ? "DIVERGE" : "OK", nb, iters, st_drawn, st_prims);
         st_drawn = st_prims = 0;
         total_bad += nb;
     }
     for (k = 0; k < 3; k++) {
-        static const char *mn[3] = { "tab.jogo", "tab.completa", "tab.jogo+div" };
+        static const char *mn[3] = { "tab.game", "tab.full", "tab.game+div" };
         int nb = 0;
         for (i = 0; i < iters * 2; i++) {
             bad = test_sort(k);

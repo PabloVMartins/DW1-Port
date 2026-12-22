@@ -1,13 +1,13 @@
 #!/bin/sh
-# Compila o jogo inteiro (decomp + bibliotecas do port) num executavel de 32 bits.
-# uso: tools/build_game.sh <pasta_do_decomp> <headers_psyq|auto> <saida> [linux|win] [sdl3_prefix]
-#  - <headers_psyq>: pasta com libgpu.h, libgte.h, libgs.h... (sem os .h de libc nem sys/);
-#    "auto" monta essa pasta a partir do submodulo external/psyq_headers do decomp
-#  - linux: gcc -m32 (sem janela se sdl3_prefix vazio); win: i686-w64-mingw32-gcc
+# Builds the whole game (decomp + the port's libraries) into a 32-bit executable.
+# usage: tools/build_game.sh <decomp_folder> <psyq_headers|auto> <output> [linux|win] [sdl3_prefix]
+#  - <psyq_headers>: folder with libgpu.h, libgte.h, libgs.h... (without the libc .h or sys/);
+#    "auto" assembles that folder from the decomp's external/psyq_headers submodule
+#  - linux: gcc -m32 (no window if sdl3_prefix is empty); win: i686-w64-mingw32-gcc
 set -e
 DECOMP=$1; PSYQ=$2; OUT=$3; TARGET=${4:-linux}; SDL=$5
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-# macros GTE: geradas a partir do inline_n.h do decomp (nao ficam no repositorio)
+# GTE macros: generated from the decomp's inline_n.h (not kept in the repository)
 if [ ! -f "$ROOT/src/gte/gte_macros.h" ] || [ "$DECOMP/include/gcc/inline_n.h" -nt "$ROOT/src/gte/gte_macros.h" ]; then
   python3 "$ROOT/tools/gen_gte_macros.py" "$DECOMP/include/gcc/inline_n.h" "$ROOT/src/gte/gte_macros.h"
 fi
@@ -17,19 +17,19 @@ if [ "$PSYQ" = auto ]; then
   for h in asm.h convert.h fs.h gtemac.h gtenom.h gtereg.h inline_a.h inline_c.h inline_o.h kernel.h libapi.h libcd.h libcomb.h libds.h libetc.h libgpu.h libgs.h libgte.h libgun.h libmath.h libmcrd.h libpress.h libsio.h libsn.h libsnd.h libspu.h libtap.h mwinline.h qsort.h r3000.h romio.h; do
     cp "$DECOMP/external/psyq_headers/mw_lib41/include/$h" "$PSYQ/" || { echo "falta $h: rode 'git submodule update --init external/psyq_headers' no decomp" >&2; exit 1; }
   done
-  mkdir -p "$PSYQ/sys"   # sys/types.h fica de fora: o port usa o proprio (src/compat/sys)
+  mkdir -p "$PSYQ/sys"   # sys/types.h is left out: the port uses its own (src/compat/sys)
   for h in errno.h fcntl.h file.h ioctl.h; do cp "$DECOMP/external/psyq_headers/mw_lib41/include/sys/$h" "$PSYQ/sys/"; done
 fi
 if [ "$TARGET" = win ]; then
   CC=i686-w64-mingw32-gcc
   LDX="-mwindows -Wl,--image-base=0x400000 -Wl,--disable-dynamicbase -Wl,--large-address-aware -static"
   U=_
-  # MinGW usa por padrao o layout de bitfields da Microsoft (GsOT_TAG viraria 8 bytes)
+  # MinGW uses Microsoft's bitfield layout by default (GsOT_TAG would become 8 bytes)
   CFX="-mno-ms-bitfields"
 else
   CC="gcc -m32"
   LDX="-static -Wl,-Ttext-segment=0x400000"
-  # DW_DIN=1: ligacao dinamica (testes do desenho na placa com o Mesa do sistema)
+  # DW_DIN=1: dynamic linking (tests of drawing on the card with the system Mesa)
   [ -n "$DW_DIN" ] && LDX="-no-pie -Wl,-Ttext-segment=0x400000 -ldl"
   U=
 fi
@@ -43,13 +43,13 @@ if [ -n "$SDL" ]; then
     SDLL="-L$SDL/lib -lSDL3 -lpthread -ldl -lm"
   fi
 fi
-# 1) codigo do jogo (todas as fontes US, menos a inicializacao MIPS)
-# recompila tudo quando as opcoes de compilacao mudam
+# 1) game code (all US sources, except the MIPS startup)
+# recompiles everything when the compile options change
 if [ "$(cat "$OBJ/.flags" 2>/dev/null)" != "$CC $CF" ]; then
   find "$OBJ" -name '*.o' -delete
   echo "$CC $CF" > "$OBJ/.flags"
 fi
-# correcoes do port aplicadas a uma copia das fontes do decomp (patches/*.patch)
+# port fixes applied to a copy of the decomp sources (patches/*.patch)
 PATCHED="$OBJ/patched"
 rm -rf "$PATCHED"; mkdir -p "$PATCHED"
 for pt in "$ROOT"/patches/*.patch; do
@@ -57,14 +57,14 @@ for pt in "$ROOT"/patches/*.patch; do
   for f in $(grep '^+++ b/' "$pt" | sed 's|^+++ b/||'); do
     [ -f "$PATCHED/$f" ] || { mkdir -p "$PATCHED/$(dirname $f)"; cp "$DECOMP/$f" "$PATCHED/$f"; }
   done
-  # "# pular-se: <arquivo> <texto>": a correcao ja existe nas fontes quando o texto aparece
-  skip=$(sed -n 's/^# pular-se: //p' "$pt" | head -1)
+  # "# skip-if: <file> <text>": the fix already exists in the sources when the text appears
+  skip=$(sed -n 's/^# skip-if: //p' "$pt" | head -1)
   if [ -n "$skip" ] && grep -qF "${skip#* }" "$DECOMP/${skip%% *}" 2>/dev/null; then echo "patch substituido: $(basename "$pt")"; continue; fi
-  # ja contido nas fontes (ex.: a mesma correcao veio de outro conjunto de patches)? pula
-  if patch -s -p1 -R --dry-run -d "$PATCHED" < "$pt" >/dev/null 2>&1; then echo "patch ja aplicado: $(basename "$pt")"; continue; fi
+  # already in the sources (e.g. the same fix came from another set of patches)? skip
+  if patch -s -p1 -R --dry-run -d "$PATCHED" < "$pt" >/dev/null 2>&1; then echo "patch already applied: $(basename "$pt")"; continue; fi
   patch -s -p1 -d "$PATCHED" < "$pt" || { echo "patch falhou: $pt" >&2; exit 1; }
 done
-# Windows i686: simbolos C levam "_" na frente; os apelidos em asm (.globl/.set) do decomp precisam dele
+# Windows i686: C symbols get a leading "_"; the decomp's asm aliases (.globl/.set) need it
 if [ "$TARGET" = win ]; then
   for f in $(cd "$DECOMP" && grep -rl '__asm__(".globl' src --include=*.c); do
     [ -f "$PATCHED/$f" ] || { mkdir -p "$PATCHED/$(dirname $f)"; cp "$DECOMP/$f" "$PATCHED/$f"; }
@@ -74,7 +74,7 @@ fi
 n=0
 GENI=""
 if [ -f "$DECOMP/mk/version/us.mk" ]; then
-  # decomp novo: lista de fontes da versao US em mk/version/us.mk e textos em text/*.yaml
+  # new decomp: US source list in mk/version/us.mk and texts in text/*.yaml
   LIST=$(python3 - "$DECOMP/mk/version/us.mk" <<'PY'
 import re,sys
 t=open(sys.argv[1]).read().replace('\\\n',' ')
@@ -90,7 +90,7 @@ PY
     if [ ! -f "$h" ] || [ "$DECOMP/$y" -nt "$h" ]; then (cd "$DECOMP" && python3 tools/gen_text.py us "$y" "$h"); fi
   done
 else
-  echo "base antiga do decomp: monte a base com tools/prepare_base.sh" >&2
+  echo "old decomp base: assemble the base with tools/prepare_base.sh" >&2
   exit 1
 fi
 for f in $LIST; do
@@ -103,14 +103,14 @@ for f in $LIST; do
   fi
   n=$((n+1))
 done
-echo "jogo: $n arquivos"
-# painel de trapacas (lado do jogo): compilado com o decomp, mas com literais UTF-8
+echo "game: $n files"
+# test panel (game side): compiled with the decomp, but with UTF-8 literals
 tj="$OBJ/zz_test_panel_game.o"
 if [ ! -f "$tj" ] || [ "$ROOT/src/platform/test_panel_game.c" -nt "$tj" ] || [ "$ROOT/src/platform/test_panel.h" -nt "$tj" ]; then
   (cd "$DECOMP" && $CC -c $(echo "$CF" | sed "s/CP932/UTF-8/") -include "$ROOT/src/compat/dw_prelude.h" \
     -I"$ROOT/src/compat" -I"$ROOT/src/platform" -I"$PSYQ" -Iinclude $GENI "$ROOT/src/platform/test_panel_game.c" -o "$tj") || exit 1
 fi
-# enderecos de carga dos overlays no PS1 (config/us/overlay.ld do decomp)
+# load addresses of the overlays on the PS1 (config/us/overlay.ld of the decomp)
 for o in btl:80052AE0 std:80052AE0 vs:80052AE0 kar:80053800 eab:80060000 endi:80060000 evl:80060000 \
          doo2:80070000 fish:80070000 murd:8007C000 dooa:80080000 dget:80080800 mov:80010000 \
          trn:80088800 trn2:80088800; do
@@ -125,20 +125,20 @@ PSRC="src/gs/*.c src/gte/gte.c src/gte/libgte_math.c src/gpu/libgpu_api.c src/gp
       src/platform/game_main.c src/platform/psx_ram.c src/platform/nullpage.c src/psx/psx_mem.c src/psx/mips.c src/disc/disc.c"
 [ -n "$SDL" ] && PSRC="$PSRC src/platform/present.c src/ui/ui.c $OBJ/fonts_data.c"
 cd "$ROOT"
-# icone do executavel (Windows): DW_ICON=arquivo.ico; sem ele, o icone do port (installer/DigimonWorld.ico)
+# executable icon (Windows): DW_ICON=file.ico; without it, the port's icon (installer/DigimonWorld.ico)
 [ -z "$DW_ICON" ] && DW_ICON="$ROOT/installer/DigimonWorld.ico"
 RES=""
 if [ "$TARGET" = win ]; then
-  # manifesto (visual moderno dos controles da janela de configuracoes) + icone opcional
-  # fora de $OBJ/*.o (senao entraria duas vezes no link)
+  # manifest (modern look of the settings window controls) + optional icon
+  # outside $OBJ/*.o (otherwise it would be linked twice)
   mkdir -p "$OBJ/res"; rm -f "$OBJ"/*.res.o
   cp "$ROOT/src/platform/DigimonWorld.manifest" "$OBJ/res/app.manifest"
   : > "$OBJ/res/recursos.rc"
   if [ -n "$DW_ICON" ] && [ -f "$DW_ICON" ]; then printf '1 ICON "%s"\n' "$DW_ICON" >> "$OBJ/res/recursos.rc"; fi
   printf '1 24 "%s"\n' "$OBJ/res/app.manifest" >> "$OBJ/res/recursos.rc"
-  # informacoes de versao (Propriedades > Detalhes): executavel sem identificacao algum
-  # antivirus trata como suspeito
-  VER=$(sed -n 's/^#define DW_VERSAO "\(.*\)"/\1/p' "$ROOT/src/platform/version.h")
+  # version info (Properties > Details): an executable with no identification at all
+  # antivirus treats as suspicious
+  VER=$(sed -n 's/^#define DW_VERSION "\(.*\)"/\1/p' "$ROOT/src/platform/version.h")
   VN=$(echo "$VER" | awk -F. '{printf "%d,%d,%d,0", $1, $2, $3}')
   cat >> "$OBJ/res/recursos.rc" <<RC
 1 VERSIONINFO
@@ -151,11 +151,11 @@ BEGIN
   BEGIN
     BLOCK "041604B0"
     BEGIN
-      VALUE "CompanyName", "Projeto DW1-Port (fan project, sem fins comerciais)"
-      VALUE "FileDescription", "Digimon World - port nativo para Windows"
+      VALUE "CompanyName", "DW1-Port project (fan project, non-commercial)"
+      VALUE "FileDescription", "Digimon World - native port for Windows"
       VALUE "FileVersion", "$VER"
       VALUE "InternalName", "DigimonWorld"
-      VALUE "LegalCopyright", "Codigo do port: projeto aberto. Os dados do jogo vem do disco do usuario."
+      VALUE "LegalCopyright", "Port code: open project. The game data comes from the user's disc."
       VALUE "OriginalFilename", "DigimonWorld.exe"
       VALUE "ProductName", "Digimon World (port nativo)"
       VALUE "ProductVersion", "$VER"
@@ -169,12 +169,12 @@ END
 RC
   i686-w64-mingw32-windres "$OBJ/res/recursos.rc" -O coff -o "$OBJ/res/recursos.res" && RES="$OBJ/res/recursos.res"
 fi
-# decomp com o 60 fps do Horizon (logica a 20 Hz, desenho interpolado pelo proprio jogo)
+# decomp with Horizon's 60 fps (logic at 20 Hz, drawing interpolated by the game itself)
 $CC $CF -O2 -fexec-charset=UTF-8 $SDLF -Isrc/compat -I"$PSYQ" -Isrc/gte -Isrc/gpu $PSRC "$OBJ"/*.o $RES $LDX $SDLL -lm -lpthread -o "$OUT"
-# todos os dados precisam ficar abaixo de 16 MB (enderecos de 24 bits nas primitivas)
+# all data must stay below 16 MB (24-bit addresses in the primitives)
 NM=nm; [ "$TARGET" = win ] && NM=i686-w64-mingw32-nm
 MAXA=$($NM "$OUT" | awk '$2 ~ /^[bBdD]$/ {print $1}' | sort | tail -1)
 if [ $((0x$MAXA)) -ge $((0x1000000)) ]; then
-  echo "ERRO: dados acima de 16 MB (0x$MAXA); reduza buffers estaticos do host" >&2; exit 1
+  echo "ERROR: data above 16 MB (0x$MAXA); reduce the host's static buffers" >&2; exit 1
 fi
-echo "ok: $OUT (maior endereco de dados 0x$MAXA)"
+echo "ok: $OUT (highest data address 0x$MAXA)"

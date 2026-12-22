@@ -1,4 +1,4 @@
-/* Janela SDL3 que mostra a VRAM da GPU em software. */
+/* SDL3 window that shows the software GPU's VRAM. */
 #include "present.h"
 #include "gpu.h"
 #include <SDL3/SDL.h>
@@ -11,7 +11,7 @@
 extern int dw_debug;
 
 static SDL_Window *win;
-static int perf_show;            /* F10: desempenho no titulo da janela */
+static int perf_show;            /* F10: performance in the window title */
 static char win_title[128];
 static uint64_t perf_wake, perf_sum, perf_max;
 static int perf_n, perf_late;
@@ -19,21 +19,21 @@ static SDL_Renderer *ren;
 static SDL_Texture *tex;
 static int tex_w, tex_h;
 static uint64_t next_ns;
-static uint32_t *px;   /* fora do .bss: so o host usa */
+static uint32_t *px;   /* outside .bss: only the host uses it */
 static void SDLCALL sdl_log_to_stderr(void *u, int cat, SDL_LogPriority pri, const char *msg)
 { (void)u; (void)cat; (void)pri; fprintf(stderr, "[sdl] %s\n", msg); }
-static SDL_GLContext glctx;   /* desenho na placa de video */
+static SDL_GLContext glctx;   /* drawing on the graphics card */
 static void *gl_proc(const char *name) { return (void *)SDL_GL_GetProcAddress(name); }
 void ggl_present(const Gpu *g, int ow, int oh, float dx, float dy, float dw, float dh, int linear,
                  const uint32_t *rgba, int rw, int rh);
 int ggl_display_size(const Gpu *g, int *w, int *h);
 void ggl_overlay(int ow, int oh, float dx, float dy, float dw, float dh, const uint32_t *rgba, int rw, int rh);
 
-/* ---- painel de trapacas (F1) ---- */
+/* ---- test panel (F1) ---- */
 static CheatIn ch_in;
-static uint32_t *ch_fb, *ch_rgba;   /* fora do .bss (limite de 16 MB de dados) */
+static uint32_t *ch_fb, *ch_rgba;   /* outside .bss (16 MB data limit) */
 static SDL_Texture *ch_tex;
-static float ch_x, ch_y, ch_k = 1;      /* retangulo do painel na janela */
+static float ch_x, ch_y, ch_k = 1;      /* panel rectangle in the window */
 static void cheat_rect(int ow, int oh)
 {
     float k = (float)ow * 0.94f / CHEAT_W, k2 = (float)oh * 0.94f / CHEAT_H;
@@ -64,7 +64,7 @@ static void cheat_event(const SDL_Event *e)
         ch_in.shift = (e->key.mod & SDL_KMOD_SHIFT) != 0;
     }
 }
-/* desenha o painel (se aberto) e devolve os pixels RGBA (bytes R,G,B,A) */
+/* draws the panel (if open) and returns the RGBA pixels (bytes R,G,B,A) */
 static const uint32_t *cheat_draw(int ow, int oh)
 {
     int i;
@@ -88,25 +88,25 @@ static void audio_sink(const int16_t *pcm, int frames)
 {
     static const int16_t zeros[44100 * 2 * 6 / 100];
     int q = SDL_GetAudioStreamQueued(audio);
-    /* no maximo ~200 ms na fila: se o jogo atrasar, descarta em vez de acumular atraso */
+    /* at most ~200 ms queued: if the game falls behind, drop instead of accumulating delay */
     if (q > 44100 * 4 * 20 / 100) return;
-    /* fila esvaziou (quadro atrasado): recomeca com ~60 ms de folga, para um atraso
-       isolado nao virar uma sequencia de estalos */
+    /* queue ran empty (late frame): restart with ~60 ms of slack, so a one-off delay
+       does not turn into a series of crackles */
     if (q < 44100 * 4 / 100) SDL_PutAudioStreamData(audio, zeros, sizeof zeros);
     SDL_PutAudioStreamData(audio, pcm, frames * 4);
 }
 
-int dw_present_init(const char *titulo, int escala)
+int dw_present_init(const char *title, int scale)
 {
-    SDL_strlcpy(win_title, titulo, sizeof win_title);
+    SDL_strlcpy(win_title, title, sizeof win_title);
     SDL_SetLogOutputFunction(sdl_log_to_stderr, NULL);
-    SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON, "1");        /* icone do executavel (recurso 1) */
+    SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON, "1");        /* executable icon (resource 1) */
     SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON_SMALL, "1");
     if (!SDL_Init(SDL_INIT_VIDEO)) { SDL_Log("SDL_Init: %s", SDL_GetError()); return 1; }
-    /* controles: subsistema separado; falha nao impede o jogo (fica so o teclado) */
+    /* controllers: separate subsystem; a failure does not stop the game (keyboard only) */
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) fprintf(stderr, "[port] controles indisponiveis: %s\n", SDL_GetError());
-    {   /* audio: 44,1 kHz estereo, alimentado a cada quadro por psx_snd.c */
+    {   /* audio: 44.1 kHz stereo, fed every frame by psx_snd.c */
         extern int dw_audio_off;
         extern void (*dw_audio_sink)(const int16_t *pcm, int frames);
         SDL_AudioSpec spec;
@@ -117,32 +117,32 @@ int dw_present_init(const char *titulo, int escala)
         } else if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
             fprintf(stderr, "[port] audio indisponivel: %s\n", SDL_GetError());
         } else if (!(audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL))) {
-            fprintf(stderr, "[port] nao consegui abrir o audio: %s\n", SDL_GetError());
+            fprintf(stderr, "[port] could not open the audio: %s\n", SDL_GetError());
         } else {
             SDL_ResumeAudioStreamDevice(audio);
             dw_audio_sink = audio_sink;
         }
     }
     {
-        /* desenho na placa de video (OpenGL 3.3); sem ela (ou DW_CPU=1), o processador desenha */
+        /* drawing on the graphics card (OpenGL 3.3); without it (or DW_CPU=1), the CPU draws */
         extern int ggl_load(void *(*getproc)(const char *));
         const char *cpu = SDL_getenv("DW_CPU");
         if (!(cpu && *cpu && *cpu != '0') && !dw_cfg.software_render) {
-            fprintf(stderr, "[port] criando janela OpenGL\n");
+            fprintf(stderr, "[port] creating the OpenGL window\n");
             SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
             SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
             SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
             SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-            win = SDL_CreateWindow(titulo, (dw_cfg.widescreen ? 427 : 320) * escala, 240 * escala,
+            win = SDL_CreateWindow(title, (dw_cfg.widescreen ? 427 : 320) * scale, 240 * scale,
                                    SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | (dw_cfg.fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
-            fprintf(stderr, "[port] janela %s\n", win ? "criada" : SDL_GetError());
+            fprintf(stderr, "[port] window %s\n", win ? "created" : SDL_GetError());
             if (win) glctx = SDL_GL_CreateContext(win);
             fprintf(stderr, "[port] contexto OpenGL %s\n", glctx ? "criado" : SDL_GetError());
             if (win && glctx && SDL_GL_MakeCurrent(win, glctx) && ggl_load(gl_proc) == 0) {
-                SDL_GL_SetSwapInterval(0);   /* o ritmo de 60 Hz e do proprio port */
-                fprintf(stderr, "[port] desenho na placa de video (OpenGL)\n");
+                SDL_GL_SetSwapInterval(0);   /* the 60 Hz pacing is done by the port itself */
+                fprintf(stderr, "[port] drawing on the graphics card (OpenGL)\n");
             } else {
-                fprintf(stderr, "[port] OpenGL indisponivel (%s): desenhando no processador\n", SDL_GetError());
+                fprintf(stderr, "[port] OpenGL unavailable (%s): drawing on the CPU\n", SDL_GetError());
                 if (glctx) SDL_GL_DestroyContext(glctx);
                 glctx = NULL;
                 if (win) SDL_DestroyWindow(win);
@@ -151,19 +151,19 @@ int dw_present_init(const char *titulo, int escala)
         }
     }
     if (!win) {
-        win = SDL_CreateWindow(titulo, (dw_cfg.widescreen ? 427 : 320) * escala, 240 * escala,
+        win = SDL_CreateWindow(title, (dw_cfg.widescreen ? 427 : 320) * scale, 240 * scale,
                                SDL_WINDOW_RESIZABLE | (dw_cfg.fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
         ren = win ? SDL_CreateRenderer(win, NULL) : NULL;
-        if (!ren) { SDL_Log("janela: %s", SDL_GetError()); return 1; }
+        if (!ren) { SDL_Log("window: %s", SDL_GetError()); return 1; }
     }
     if (dw_cfg.fullscreen) SDL_HideCursor();
     next_ns = SDL_GetTicksNS();
-    px = SDL_malloc((size_t)1024 * 4 * 512 * 4 * 4);   /* ate a resolucao interna 4x */
+    px = SDL_malloc((size_t)1024 * 4 * 512 * 4 * 4);   /* up to the 4x internal resolution */
     return px ? 0 : 1;
 }
 
-/* F12: salva a tela em PNG (2x) na pasta Screenshots, ao lado do executavel.
-   Com --debug tambem grava a VRAM inteira (vram_NNN.ppm) para depuracao. */
+/* F12: saves the screen as a PNG (2x) in the Screenshots folder next to the executable.
+   With --debug it also writes the whole VRAM (vram_NNN.ppm) for debugging. */
 extern char dw_capture_dir[1024];   /* game_main.c */
 int dw_png_write(const char *path, const uint32_t *rgba, int w, int h, int scale);
 void dw_present_snapshot(void)
@@ -220,7 +220,7 @@ int dw_present_frame(void)
             if (!perf_show) SDL_SetWindowTitle(win, win_title);
         }
         else if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && (e.key.mod & SDL_KMOD_ALT) &&
-                 (e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER)) {          /* Alt+Enter: tela cheia */
+                 (e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER)) {          /* Alt+Enter: fullscreen */
             int full = (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) != 0;
             SDL_SetWindowFullscreen(win, !full);
             if (full) SDL_ShowCursor(); else SDL_HideCursor();
@@ -234,7 +234,7 @@ int dw_present_frame(void)
         }
 
     if (glctx) {
-        /* placa de video: a imagem de alta resolucao vai direto do framebuffer para a janela */
+        /* graphics card: the high-resolution picture goes straight from the framebuffer to the window */
         int ow = 0, oh = 0, hires = ggl_display_size(&dw_gpu, &w, &h);
         float tw, th, k, dw, dh;
         if (!hires) {
@@ -266,14 +266,14 @@ int dw_present_frame(void)
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
     SDL_RenderClear(ren);
     if (tex) {
-        /* a TV mostra qualquer modo do PS1 (256..640 x 240/480) em 4:3 */
+        /* the TV shows any PS1 mode (256..640 x 240/480) as 4:3 */
         int ow = 0, oh = 0;
         SDL_FRect dst;
         SDL_GetRenderOutputSize(ren, &ow, &oh);
         if (dw_cfg.aspect == 1) { dst.x = 0; dst.y = 0; dst.w = (float)ow; dst.h = (float)oh; }
         else {
             float tw = 4.0f * gpu_display_aspect / (4.0f / 3.0f), th = 3.0f, k;
-            if (dw_cfg.aspect == 2) {                 /* inteiro: multiplo exato de 320x240 */
+            if (dw_cfg.aspect == 2) {                 /* integer: exact multiple of 320x240 */
                 int m = ow / 320 < oh / 240 ? ow / 320 : oh / 240;
                 if (m < 1) m = 1;
                 tw = (float)(320 * m) * gpu_display_aspect / (4.0f / 3.0f); th = (float)(240 * m);
@@ -282,7 +282,7 @@ int dw_present_frame(void)
             dst.w = tw * k; dst.h = th * k;
             dst.x = ((float)ow - dst.w) / 2; dst.y = ((float)oh - dst.h) / 2;
         }
-        /* imagem maior que a area na tela (resolucao interna alta): reduz com filtro linear */
+        /* picture larger than the area on screen (high internal resolution): downscale with a linear filter */
         SDL_SetTextureScaleMode(tex, (dw_cfg.smooth_filter || (float)tex_w > dst.w + 0.5f) ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
         SDL_RenderTexture(ren, tex, NULL, &dst);
     }
@@ -309,7 +309,7 @@ int dw_present_frame(void)
 void dw_present_pace(void)
 {
     uint64_t now = SDL_GetTicksNS();
-    if (perf_wake) {   /* tempo de trabalho desta atualizacao (sem a espera) */
+    if (perf_wake) {   /* work time of this update (without the wait) */
         uint64_t work = now - perf_wake;
         perf_sum += work; if (work > perf_max) perf_max = work;
         if (work > 16666667ull) perf_late++;

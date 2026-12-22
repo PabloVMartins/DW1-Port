@@ -5,9 +5,9 @@
  	}
  
 +	{
-+		/* port: widescreen -- o jogo so desenha 4x3 ladrilhos (o que cabe nos 320 pixels
-+		   e na VRAM); os que caem nas margens largas sao desenhados pelo port direto da
-+		   imagem na memoria */
++		/* port: widescreen -- the game only draws 4x3 tiles (what fits in the 320 pixels
++		      and in the VRAM); those that fall in the wide margins are drawn by the port straight from the
++		      image in memory */
 +		extern int dw_ws_margin_px(void);
 +		extern void dw_ws_tile(void *img, int black, int x, int y);
 +		int m = dw_ws_margin_px();
@@ -21,7 +21,7 @@
 +					if (tx >= MAP_TILE_X && tx < MAP_TILE_X + columns && ty >= MAP_TILE_Y && ty < MAP_TILE_Y + 3)
 +						continue;
 +					if (x < -1024 || x > 1024 || y < -1024 || y > 1024)
-+						continue;   /* o port descarta o que nao aparece (conhece o deslocamento de desenho) */
++						continue;   /* the port discards what is not visible (it knows the draw offset) */
 +					dw_ws_tile(t->imagePtr, MAP_TILES[tx + ty * MAP_TILE_DATA.width] == -1, x, y);
 +				}
 +			}
@@ -42,8 +42,8 @@
 -		MAP_TILE_DATA.cameraX = (MAP_TILE_DATA.width * 128) - 320;
 -		DRAWING_OFFSET_X = DRAW_OFFSET_LIMIT_X_MIN;
 +	{
-+		/* port: widescreen -- a camera para antes da borda, para a tela larga nao mostrar
-+		   o preto alem do mapa (em mapas estreitos, o quanto der) */
++		/* port: widescreen -- the camera stops before the edge, so the wide screen does not show
++		      the black beyond the map (in narrow maps, as much as possible) */
 +		extern int dw_ws_margin_px(void);
 +		int lim = MAP_TILE_DATA.width * 128 - 320;
 +		int wm = dw_ws_margin_px();

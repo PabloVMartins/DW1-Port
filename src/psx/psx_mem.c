@@ -55,15 +55,15 @@ int psx_load_exe(PsxMachine *m, const uint8_t *buf, size_t len, PsxExeInfo *info
     i.size = rd32(buf + 0x1C);
     i.sp = rd32(buf + 0x30);
 
-    /* o tamanho do cabecalho e o que realmente existe no arquivo */
+    /* the header size is what really exists in the file */
     if ((size_t)i.size > len - 0x800) return -1;
     if (psx_write(m, i.load_addr, buf + 0x800, i.size) != 0) return -1;
     if (info) *info = i;
     return 0;
 }
 
-/* Enderecos: config/us/overlay.ld do decomp jype0/dw_decomp.
-   SHOP_REL.BIN nao aparece no overlay.ld; endereco a descobrir. */
+/* Addresses: config/us/overlay.ld of the jype0/dw_decomp decomp.
+   SHOP_REL.BIN does not appear in overlay.ld; address still to be found. */
 static const PsxOverlayDef OVERLAYS[] = {
     {"BTL",  "/BTL_REL.BIN",  0x80052AE0u},
     {"DGET", "/DGET_REL.BIN", 0x80080800u},

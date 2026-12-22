@@ -1,10 +1,10 @@
-/* Som: a libsnd/libspu ORIGINAIS (codigo MIPS dentro do SLUS_010.32) rodam no
-   interpretador, sobre a mesma RAM do PS1 do port; o hardware (SPU, DMA 4, contadores,
-   eventos) e emulado aqui e em src/spu. O sequenciador, a alocacao de vozes e os
-   envelopes de software ficam identicos ao jogo original.
-   As funcoes chamadas pelo jogo (SsInit, SsSeqPlay, SsUtKeyOnV...) sao pontes para o
-   endereco da funcao original. A cada VSync chamamos as rotinas que a libsnd registrou
-   (VSyncCallback / InterruptCallback do contador 2 a 240 Hz) e geramos o audio. */
+/* Sound: the ORIGINAL libsnd/libspu (MIPS code inside SLUS_010.32) run in the
+   interpreter, on the same PS1 RAM as the port; the hardware (SPU, DMA 4, counters,
+   events) is emulated here and in src/spu. The sequencer, voice allocation and
+   software envelopes stay identical to the original game.
+   The functions the game calls (SsInit, SsSeqPlay, SsUtKeyOnV...) are bridges to the
+   address of the original function. At every VSync we call the routines libsnd registered
+   (VSyncCallback / counter 2 InterruptCallback at 240 Hz) and generate the audio. */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -45,7 +45,7 @@ static uint32_t wav_bytes;
 void (*dw_audio_sink)(const int16_t *pcm, int frames);
 int dw_audio_off;
 
-/* ---------- hardware visto pelo codigo MIPS ---------- */
+/* ---------- hardware as seen by the MIPS code ---------- */
 static uint32_t io_rd(uint32_t a, int n)
 {
     if (a >= 0x1F801C00u && a < 0x1F802000u) {
@@ -91,7 +91,7 @@ static void io_wr(uint32_t a, uint32_t v, int n)
     io_other[(a >> 2) & 0x7FF] = v;
 }
 
-/* ---------- funcoes de sistema (HLE) ---------- */
+/* ---------- system functions (HLE) ---------- */
 static void h_ret0(Mips *m) { m->r[2] = 0; }
 static void h_ret1(Mips *m) { m->r[2] = 1; }
 static void h_open_event(Mips *m) { static uint32_t id = 0xF1000000u; m->r[2] = ++id; }
@@ -113,7 +113,7 @@ static void h_printf(Mips *m)
         if (!buf[i]) break;
     }
     buf[i] = 0;
-    if (dw_debug) fprintf(stderr, "[som] libsnd: %s", buf);
+    if (dw_debug) fprintf(stderr, "[sound] libsnd: %s", buf);
 }
 
 static void init(void)
@@ -132,7 +132,7 @@ static void init(void)
     mips_hook(&cpu, A_OpenEvent, h_open_event);
     mips_hook(&cpu, A_CloseEvent, h_ret1);
     mips_hook(&cpu, A_WaitEvent, h_ret1);
-    mips_hook(&cpu, A_TestEvent, h_ret1);          /* transferencias terminam na hora */
+    mips_hook(&cpu, A_TestEvent, h_ret1);          /* transfers finish immediately */
     mips_hook(&cpu, A_EnableEvent, h_ret1);
     mips_hook(&cpu, A_DisableEvent, h_ret1);
     mips_hook(&cpu, A_EnterCriticalSection, h_ret1);
@@ -163,12 +163,12 @@ static uint32_t call(uint32_t addr, const uint32_t *a, int n)
     busy = 0;
     if (snd_log) {
         int i;
-        fprintf(stderr, "[som] %08X(", addr);
+        fprintf(stderr, "[sound] %08X(", addr);
         for (i = 0; i < n; i++) fprintf(stderr, "%s%X", i ? "," : "", a[i]);
         fprintf(stderr, ") = %X\n", r);
     }
     if (cpu.err) {
-        fprintf(stderr, "[som] erro no codigo original de som (%s); som desligado\n", cpu.errmsg);
+        fprintf(stderr, "[sound] error in the original sound code (%s); sound off\n", cpu.errmsg);
         broken = 1;
         return 0;
     }
@@ -179,7 +179,7 @@ static uint32_t call(uint32_t addr, const uint32_t *a, int n)
 #define CALL0(f) call(f, NULL, 0)
 #define CALLN(f, ...) do { const uint32_t _a[] = { __VA_ARGS__ }; ret_ = call(f, _a, (int)(sizeof _a / sizeof _a[0])); } while (0)
 
-/* ---------- pontes chamadas pelo jogo ---------- */
+/* ---------- bridges called by the game ---------- */
 static uint32_t ret_;
 void SsInit(void) { CALL0(A_SsInit); }
 void SsStart(void) { CALL0(A_SsStart); }
@@ -210,12 +210,12 @@ long SpuSetReverbDepth(void *a) { CALLN(A_SpuSetReverbDepth, P(a)); return (long
 long SpuSetReverbModeParam(void *a) { CALLN(A_SpuSetReverbModeParam, P(a)); return (long)ret_; }
 unsigned long SpuSetReverbVoice(long o, unsigned long v) { CALLN(A_SpuSetReverbVoice, S(o), (uint32_t)v); return ret_; }
 
-/* ---------- a cada VSync: callbacks da libsnd + audio ---------- */
+/* ---------- every VSync: libsnd callbacks + audio ---------- */
 static void emit(int16_t *pcm, int frames)
 {
     extern void dw_xa_mix(int16_t *pcm, int frames);
     dw_xa_mix(pcm, frames);
-    if (dw_cfg.volume < 100) {          /* volume geral do DigimonWorld.ini */
+    if (dw_cfg.volume < 100) {          /* master volume from DigimonWorld.ini */
         int i;
         for (i = 0; i < frames * 2; i++) pcm[i] = (int16_t)(pcm[i] * dw_cfg.volume / 100);
     }
@@ -230,7 +230,7 @@ void dw_snd_vsync(void)
     uint32_t nticks = 0, total, done = 0, i;
     if (!ready || broken || busy || dw_audio_off) return;
     if (vsync_fn) { busy = 1; mips_call(&cpu, vsync_fn, NULL, 0); busy = 0; }
-    /* contador 2 (irq 6): relogio do sistema / 8 */
+    /* counter 2 (irq 6): system clock / 8 */
     if (irq_fn[6] && rcnt_target[2]) {
         tick_acc += 4233600u / 60u;
         nticks = tick_acc / rcnt_target[2];
@@ -244,7 +244,7 @@ void dw_snd_vsync(void)
         uint32_t upto = nticks ? total * i / nticks : total, n = upto - done;
         if (i > 0) {
             busy = 1; mips_call(&cpu, irq_fn[6], NULL, 0); busy = 0;
-            if (cpu.err) { fprintf(stderr, "[som] erro no sequenciador original (%s); som desligado\n", cpu.errmsg); broken = 1; return; }
+            if (cpu.err) { fprintf(stderr, "[sound] error in the original sequencer (%s); sound off\n", cpu.errmsg); broken = 1; return; }
         }
         if (n) { spu_render(pcm, (int)n); emit(pcm, (int)n); done += n; }
     }

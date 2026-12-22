@@ -1,5 +1,5 @@
-/* Verificador dos desenhos de TMD com subdivisao (GsTMDdiv*, RCpoly*, Add_Prim_*):
-   compara com o codigo original rodando no interpretador. */
+/* verifier of the subdivided TMD drawing (GsTMDdiv*, RCpoly*, Add_Prim_*):
+   compares with the original code running in the interpreter. */
 #include "oracle.h"
 #include "../../src/gs/gs_internal.h"
 #include <stdio.h>
@@ -19,10 +19,10 @@ typedef struct {
     void *fn;
     int has_norm;   /* 8 argumentos */
     int quad;
-    int stride;     /* bytes por primitiva TMD */
-    int vo[4];      /* deslocamento dos indices de vertice */
-    int no;         /* deslocamento do indice de normal (-1 = nenhum) */
-    int psize;      /* bytes por pacote gerado */
+    int stride;     /* bytes per TMD primitive */
+    int vo[4];      /* offset of the vertex indices */
+    int no;         /* offset of the normal index (-1 = none) */
+    int psize;      /* bytes per generated packet */
 } Rend;
 
 static const Rend R[] = {
@@ -49,7 +49,7 @@ static int rr(int lo, int hi) { return lo + (int)(rnd() % (uint32_t)(hi - lo + 1
 static void w32(uint8_t *p, uint32_t v) { memcpy(p, &v, 4); }
 static uint32_t r32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
 
-/* compara um ponteiro de 24 bits (link de primitiva / entrada de OT) */
+/* compares a 24-bit pointer (primitive link / OT entry) */
 static int same_link(uint32_t e, uint32_t h)
 {
     void *hp;
@@ -71,7 +71,7 @@ static void setup_gte(void)
     {
         int h = rr(1, 4) == 1 ? rr(100, 2000) : 512;
         G_CTC2(26, h);
-        /* 1/4 dos casos perto do plano de descarte (sz ~ H/2) */
+        /* 1/4 of the cases near the discard plane (sz ~ H/2) */
         m.t[2] = (rnd() & 3) ? ((rnd() & 1) ? rr(100, 3000) : rr(-200, 8000)) : rr(h / 4, h);
     }
     SetRotMatrix(&m); SetTransMatrix(&m);
@@ -85,7 +85,7 @@ static void setup_gte(void)
     G_CTC2(29, zsf); G_CTC2(30, zsf * 3 / 4);
 }
 
-/* shared: scratch reaproveitado (sem reiniciar); offs: testa ot->offset != 0 */
+/* shared: scratch reused (not restarted); offs: tests ot->offset != 0 */
 static int run_case(const Rend *r, int ndiv, OrBuf *shared, int offs)
 {
     int nv = r->quad ? 4 : 3, n, i, k, bad = 0, shift;
@@ -97,7 +97,7 @@ static int run_case(const Rend *r, int ndiv, OrBuf *shared, int offs)
     int range = (int[]){ 40, 200, 800, 3000, 12000 }[rr(0, 4)];
 
     if (shared) {
-        /* reinicia o heap mantendo o scratch no mesmo endereco (primeiro bloco) e conteudo */
+        /* restarts the heap keeping the scratch at the same address (first block) and content */
         static uint8_t se[SCR], sh[SCR];
         memcpy(se, or_emu_ptr(shared->emu), SCR); memcpy(sh, shared->host, SCR);
         or_reset_heaps();
@@ -107,13 +107,13 @@ static int run_case(const Rend *r, int ndiv, OrBuf *shared, int offs)
     setup_gte();
     if (maxn < 1) maxn = 1;
     n = rr(0, maxn < 24 ? maxn : 24);
-    /* shift tal que a OT nao estoure */
+    /* shift such that the OT does not overflow */
     zsf3 = G_CFC2(29) & 0xFFFF; zsf4 = G_CFC2(30) & 0xFFFF;
     maxotz = (4u * 0xFFFF * (zsf3 > zsf4 ? zsf3 : zsf4)) >> 12;
     if (maxotz > 0xFFFF) maxotz = 0xFFFF;
     for (shift = 0; (maxotz >> shift) >= OTLEN; shift++) ;
     shift += rr(0, 2);
-    /* com shift >= 20 qualquer (otz - offset) de 32 bits cai dentro da OT de 4096 */
+    /* with shift >= 20 any 32-bit (otz - offset) falls inside the 4096-entry OT */
     if (offs) shift = rr(20, 31);
 
     {
@@ -209,12 +209,12 @@ static int run_case(const Rend *r, int ndiv, OrBuf *shared, int offs)
         }
     }
     bad += or_cmp_ot("OT", ot.emu, ot.host, OTLEN);
-    /* scratch inteiro; a palavra 20 (entrada da OT) e comparada por traducao */
+    /* whole scratch; word 20 (OT entry) is compared by translation */
     {
         uint8_t e[SCR], h[SCR];
         memcpy(e, or_emu_ptr(scr.emu), SCR); memcpy(h, scr.host, SCR);
         if (r32(e + 20) != r32(h + 20) && !same_link(r32(e + 20), r32(h + 20))) {
-            if (or_verbose) printf("    scratch: entrada de OT difere\n");
+            if (or_verbose) printf("    scratch: OT entry differs\n");
             bad++;
         }
         memcpy(e + 20, h + 20, 4);
@@ -242,11 +242,11 @@ int main(int argc, char **argv)
             if (b) { nbadcase++; if (nbadcase <= 3) printf("    ^ caso %d (ndiv=%d)\n", c, ndiv); }
             bad += b;
         }
-        printf("  %-16s %4d casos  %s (%d divergentes)  [%ld poligonos, %ld casos com saida, %ld pacotes]\n",
+        printf("  %-16s %4d cases  %s (%d divergent)  [%ld polygons, %ld cases with output, %ld packets]\n",
                R[ri].name, per, nbadcase ? "DIVERGE" : "OK", nbadcase, st_polys, st_cases_out, st_pk);
         total++; if (nbadcase) total_bad++;
     }
-    /* quad seguido de triangulo (e vice-versa) no mesmo scratch, como em GsSortObject4J */
+    /* quad followed by triangle (and vice versa) in the same scratch, as in GsSortObject4J */
     if (!only) {
         int c, nb = 0;
         for (c = 0; c < per; c++) {

@@ -24,24 +24,24 @@ CONTROLS
 F10 while playing: shows in the window title how long each frame takes
 (average, worst case and how many went over the 16.7 ms limit). Press again to hide.
 
-16:9 aspect ratio (Imagem tab): widescreen that shows more of the scenery on the sides. The
+16:9 aspect ratio (Picture tab): widescreen that shows more of the scenery on the sides. The
 map tiles the original game does not draw are filled in by the port.
 
-Smooth 60 fps (Imagem tab): the original game draws 20 frames per second; with this option
+Smooth 60 fps (Picture tab): the original game draws 20 frames per second; with this option
 the port shows in-between frames and the picture runs at 60, without speeding the game up.
 Turn it off if you notice a model deforming when it changes pose.
 
 Internal resolution 2x or higher: besides being sharper, it removes the 3D model jitter.
 
 SETTINGS
-  Internal resolution (launcher: Jogar or Imagem): 1x is the original PS1; 2x, 3x and 4x draw
+  Internal resolution (launcher: Play or Picture): 1x is the original PS1; 2x, 3x and 4x draw
   the game in higher definition (sharp 3D models and edges). 4x needs a faster computer.
-  When the game opens, the launcher appears: Jogar (play), Imagem (picture), Som e videos
-  (sound and movies), Controles (controls), Saves, Mods and Sobre (about). In Controles, click
+  When the game opens, the launcher appears: Play, Picture, Sound & movies,
+  Controls, Saves, Mods and About. In Controls, click
   a field and press the desired key or button (Esc cancels).
   In Saves you can open the folder and back up the memory card.
   Enter or the controller's Start begins the game.
-  To go straight into the game, untick "Mostrar este menu ao abrir o jogo"; to see the
+  To go straight into the game, untick "Show this menu when the game starts"; to see the
   launcher again, hold Shift while opening the game.
   Choices are stored in DigimonWorld.ini (it can be edited in Notepad too).
 
@@ -50,11 +50,11 @@ MEMORY CARD
   .mcd format, which emulators like DuckStation also open).
   128 KB emulator format: a DuckStation .mcd or an ePSXe .mcr can be copied to the Saves
   folder with the name card1.mcd (back up first). Keep copies of your saves.
-  Start menu shortcut: Digimon World > Pasta do jogo (game folder).
+  Start menu shortcut: Digimon World > Game folder (saves and recordings).
 
 WHEN SOMETHING GOES WRONG
-  In the launcher's Saves tab: "Jogar gravando para depuracao" (play while recording), or
-  Start menu > Digimon World > Jogar gravando para depuracao. Repeat the problem, close the
+  In the launcher's Saves tab: "Play while recording", or
+  Start menu > Digimon World > Play while recording for debugging. Repeat the problem, close the
   game and send the files from the Debug folder inside the game folder:
   inputs.txt, log.txt and card1_start.mcd.
 

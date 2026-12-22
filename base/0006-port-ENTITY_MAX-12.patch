@@ -1,8 +1,8 @@
 From 974c44dfd69cbfaa96e67f5feca9b1dd1f894b3d Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 18 Dec 2026 17:05:28 -0300
-Subject: [PATCH] port: ENTITY_MAX 12 (2 vagas extras para modelos que trocam
- figuras 2D)
+Subject: [PATCH] port: ENTITY_MAX 12 (2 extra slots for models that replace
+ 2D pictures)
 
 ---
  include/dw/entity.h | 2 +-
@@ -18,7 +18,7 @@ index 1a0cb58..45a9012 100644
  #include <dw/types.h>
  
 -#define ENTITY_MAX		10
-+#define ENTITY_MAX		12 /* port: 10 do jogo + 2 para os modelos que trocam figuras 2D */
++#define ENTITY_MAX		12 /* port: 10 from the game + 2 for the models that replace 2D pictures */
  
  typedef struct {
  	GsDOBJ2 obj;

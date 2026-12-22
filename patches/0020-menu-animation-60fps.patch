@@ -1,4 +1,4 @@
-# port: animacao de abrir/fechar das caixas de menu e dialogo passa a andar entre os passos de 20 Hz (60 fps)
+# port: the open/close animation of menu and dialogue boxes now moves between the 20 Hz steps (60 fps)
 --- a/src/main/main.c
 +++ b/src/main/main.c
 @@ -3999,6 +3999,9 @@

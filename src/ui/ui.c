@@ -1,5 +1,5 @@
-/* Menu inicial do port (ver ui.h). Paleta tirada do Digimon World 1: azul-marinho das
-   caixas de texto, ciano das bordas, amarelo/laranja do logo, verde da grade da tela titulo. */
+/* Port launcher (see ui.h). Palette taken from Digimon World 1: navy blue of the
+   text boxes, cyan of the borders, yellow/orange of the logo, green of the title-screen grid. */
 #include "ui.h"
 #include "../platform/config.h"
 #include "../platform/test_panel.h"
@@ -16,7 +16,7 @@
 int dw_ui_en;
 #define T(pt, en) (dw_ui_en ? (en) : (pt))
 
-/* fontes embutidas (geradas na compilacao a partir de assets/fonts) */
+/* embedded fonts (generated at build time from assets/fonts) */
 extern const unsigned char dw_font_regular[], dw_font_medium[], dw_font_bold[], dw_font_logo[];
 
 /* ---------- cores ---------- */
@@ -35,7 +35,7 @@ extern const unsigned char dw_font_regular[], dw_font_medium[], dw_font_bold[], 
 #define C_RED       0xF0505A
 #define C_DARK      0x1A1206
 
-/* ---------- desenho ---------- */
+/* ---------- drawing ---------- */
 static uint32_t *FB;
 static int FW, FH;
 static float S;        /* escala */
@@ -59,7 +59,7 @@ static void blend(int x, int y, uint32_t c, int a)
 
 static float clampf(float v, float a, float b) { return v < a ? a : (v > b ? b : v); }
 
-/* retangulo arredondado com antialiasing (coordenadas logicas); alpha 0..255 */
+/* rounded rectangle with antialiasing (logical coordinates); alpha 0..255 */
 static void rrect(float x, float y, float w, float h, float r, uint32_t c, int alpha)
 {
     float X0 = x * S, Y0 = y * S, X1 = (x + w) * S, Y1 = (y + h) * S, R = r * S;
@@ -70,7 +70,7 @@ static void rrect(float x, float y, float w, float h, float r, uint32_t c, int a
         float cy = (float)py + 0.5f;
         for (px = ix0; px < ix1; px++) {
             float cx = (float)px + 0.5f, cov, dx, dy;
-            /* cobertura nas bordas retas */
+            /* coverage at the straight edges */
             float cxl = clampf(cx + 0.5f - X0, 0, 1) * clampf(X1 - (cx - 0.5f), 0, 1);
             float cyl = clampf(cy + 0.5f - Y0, 0, 1) * clampf(Y1 - (cy - 0.5f), 0, 1);
             cov = cxl * cyl;
@@ -98,14 +98,14 @@ static void rrect_grad(float x, float y, float w, float h, float r, uint32_t c0,
                      ((uint32_t)((float)((c0 >> 8) & 255) * (1 - t) + (float)((c1 >> 8) & 255) * t) << 8) |
                       (uint32_t)((float)(c0 & 255) * (1 - t) + (float)(c1 & 255) * t);
         float yy = y + (float)i / S, sv0 = clip_y0, sv1 = clip_y1;
-        /* desenha a faixa i recortando o retangulo arredondado */
+        /* draws stripe i clipping the rounded rectangle */
         clip_y0 = yy > sv0 ? yy : sv0; clip_y1 = yy + 1.0f / S < sv1 ? yy + 1.0f / S : sv1;
         rrect(x, y, w, h, r, c, 255);
         clip_y0 = sv0; clip_y1 = sv1;
     }
 }
 
-/* triangulo preenchido com supersampling 4x4 */
+/* filled triangle with 4x4 supersampling */
 static void tri(float x0, float y0, float x1, float y1, float x2, float y2, uint32_t c)
 {
     float minx = fminf(x0, fminf(x1, x2)) * S, maxx = fmaxf(x0, fmaxf(x1, x2)) * S;
@@ -127,7 +127,7 @@ static void tri(float x0, float y0, float x1, float y1, float x2, float y2, uint
         }
 }
 
-/* linha grossa (quadrilatero de dois triangulos) */
+/* thick line (quad made of two triangles) */
 static void line(float x0, float y0, float x1, float y1, float t, uint32_t c)
 {
     float dx = x1 - x0, dy = y1 - y0, l = sqrtf(dx * dx + dy * dy), nx, ny;
@@ -149,8 +149,8 @@ static void ring(float cx, float cy, float r, float t, uint32_t c)
         }
 }
 
-/* simbolos que a fonte nao tem (setas e botoes do PlayStation): desenhados em vetor.
-   Devolve o avanco em unidades logicas, ou -1 se cp nao e um desses simbolos. */
+/* symbols the font lacks (arrows and PlayStation buttons): drawn as vectors.
+   Returns the advance in logical units, or -1 if cp is not one of those symbols. */
 static float sym(int cp, float x, float base, float size, uint32_t c, int draw)
 {
     float s = size * 0.62f, cy = base - size * 0.34f, cx = x + s / 2 + size * 0.08f, t = size * 0.11f;
@@ -214,7 +214,7 @@ static int utf8(const char **s)
     return c;
 }
 
-/* largura do texto em unidades logicas */
+/* text width in logical units */
 static float text_w(int f, float size, const char *s)
 {
     float sc = stbtt_ScaleForMappingEmToPixels(&fonts[f], size), w = 0;
@@ -231,7 +231,7 @@ static float text_w(int f, float size, const char *s)
     return w;
 }
 
-/* desenha com a linha de base em y; align: 0 esquerda, 1 centro, 2 direita; devolve a largura */
+/* draws with the baseline at y; align: 0 left, 1 centre, 2 right; returns the width */
 static float text(int f, float size, float x, float y, uint32_t c, int align, const char *s)
 {
     int px = (int)(size * S + 0.5f), prev = 0;
@@ -257,7 +257,7 @@ static float text(int f, float size, float x, float y, uint32_t c, int align, co
     return w;
 }
 
-/* ---------- entrada ---------- */
+/* ---------- input ---------- */
 static const UiInput *IN;
 static int hover(float x, float y, float w, float h) { return IN->mx >= x && IN->mx < x + w && IN->my >= y && IN->my < y + h; }
 static int clicked(float x, float y, float w, float h) { return IN->mclick && hover(x, y, w, h); }
@@ -266,7 +266,7 @@ static int clicked(float x, float y, float w, float h) { return IN->mclick && ho
 #define MAIN_X 248.0f
 #define MAIN_W (UI_W - MAIN_X - 32.0f)
 
-/* botoes segmentados; devolve o indice escolhido */
+/* segmented buttons; returns the chosen index */
 static int segmented(float right, float y, const char *const *opts, int n, int sel)
 {
     float pad = 14, h = 34, w = 8, x;
@@ -287,7 +287,7 @@ static int segmented(float right, float y, const char *const *opts, int n, int s
     return ret;
 }
 
-/* linha de configuracao com titulo e descricao */
+/* settings row with title and description */
 static void row(float y, const char *title, const char *desc)
 {
     rrect(MAIN_X, y + 53, MAIN_W, 1, 0, C_LINE, 255);
@@ -333,24 +333,24 @@ static void dot(float x, float y, uint32_t c, int hollow)
     else rrect(x, y, 8, 8, 4, c, 255);
 }
 
-/* icones da barra lateral (desenhos simples) */
+/* sidebar icons (simple drawings) */
 static void icon(int k, float x, float y, uint32_t c)
 {
     switch (k) {
     case 0: tri(x + 3, y + 2, x + 3, y + 14, x + 14, y + 8, c); break;                       /* jogar */
-    case 1: rrect_border(x, y + 2, 16, 12, 2, 1.6f, c, C_SIDE, 255);                            /* imagem */
+    case 1: rrect_border(x, y + 2, 16, 12, 2, 1.6f, c, C_SIDE, 255);                            /* image */
             tri(x + 3, y + 12, x + 7, y + 7, x + 10, y + 12, c); rrect(x + 10, y + 5, 3, 3, 1.5f, c, 255); break;
-    case 2: rrect(x + 1, y + 6, 4, 5, 1, c, 255); tri(x + 4, y + 8.5f, x + 10, y + 3, x + 10, y + 14, c);  /* som */
+    case 2: rrect(x + 1, y + 6, 4, 5, 1, c, 255); tri(x + 4, y + 8.5f, x + 10, y + 3, x + 10, y + 14, c);  /* sound */
             rrect(x + 12, y + 6, 2, 5, 1, c, 255); break;
     case 3: rrect_border(x, y + 4, 17, 10, 5, 1.6f, c, C_SIDE, 255);                            /* controle */
             rrect(x + 3.5f, y + 8, 5, 1.6f, 0.8f, c, 255); rrect(x + 5.2f, y + 6.3f, 1.6f, 5, 0.8f, c, 255);
             rrect(x + 11, y + 7, 2.2f, 2.2f, 1.1f, c, 255); rrect(x + 13, y + 9.4f, 2.2f, 2.2f, 1.1f, c, 255); break;
     case 4: rrect_border(x + 1, y + 1, 14, 15, 2, 1.6f, c, C_SIDE, 255);                        /* memory card */
             rrect(x + 4, y + 4, 8, 4, 1, c, 255); break;
-    case 5: rrect_border(x + 2, y + 2, 12, 12, 2, 1.6f, c, C_SIDE, 255);                        /* mods (estrela de 4 pontas) */
+    case 5: rrect_border(x + 2, y + 2, 12, 12, 2, 1.6f, c, C_SIDE, 255);                        /* mods (4-point star) */
             tri(x + 8, y - 1, x + 5.5f, y + 8, x + 10.5f, y + 8, c); tri(x + 8, y + 17, x + 5.5f, y + 8, x + 10.5f, y + 8, c);
             tri(x - 1, y + 8, x + 8, y + 5.5f, x + 8, y + 10.5f, c); tri(x + 17, y + 8, x + 8, y + 5.5f, x + 8, y + 10.5f, c); break;
-    case 6: rrect_border(x, y, 16, 16, 8, 1.6f, c, C_SIDE, 255);                                /* sobre */
+    case 6: rrect_border(x, y, 16, 16, 8, 1.6f, c, C_SIDE, 255);                                /* about */
             rrect(x + 7.2f, y + 7, 1.6f, 5.5f, 0.8f, c, 255); rrect(x + 7.2f, y + 3.6f, 1.6f, 1.6f, 0.8f, c, 255); break;
     }
 }
@@ -416,23 +416,23 @@ static void pad_display(const char *cfgv, char *out, size_t n)
 
 static const char *const onoff_l[2][2] = { { "Desligado", "Ligado" }, { "Off", "On" } };
 #define onoff onoff_l[dw_ui_en]
-static const char *const naosim_l[2][2] = { { "Não", "Sim" }, { "No", "Yes" } };
-#define naosim naosim_l[dw_ui_en]
+static const char *const noyes_l[2][2] = { { "Não", "Sim" }, { "No", "Yes" } };
+#define noyes noyes_l[dw_ui_en]
 static const char *const escalas[] = { "1×", "2×", "3×", "4×", "5×" };
 static const char *const props[] = { "4:3", "16:9" };
 static const char *const imgq_l[2][2] = { { "Nítida", "Suavizada" }, { "Sharp", "Smooth" } };
 #define imgq imgq_l[dw_ui_en]
-static const char *const resol_l[2][4] = { { "1× original", "2×", "3×", "4×" }, { "1× original", "2×", "3×", "4×" } };
-#define resol resol_l[dw_ui_en]
+static const char *const resolution_l[2][4] = { { "1× original", "2×", "3×", "4×" }, { "1× original", "2×", "3×", "4×" } };
+#define resol resolution_l[dw_ui_en]
 
-static const char *const idiomas[] = { "Português", "English" };
+static const char *const languages[] = { "Português", "English" };
 
 /* language row: the label is always shown in both languages */
 static float lang_row(float y)
 {
     int sel;
     row(y, "Idioma / Language", T("Idioma do menu", "Menu language"));
-    sel = segmented(MAIN_X + MAIN_W, y + 10, idiomas, 2, dw_ui_en);
+    sel = segmented(MAIN_X + MAIN_W, y + 10, languages, 2, dw_ui_en);
     if (sel != dw_ui_en) { dw_ui_en = sel; dw_cfg.language = sel; }
     return y + 70;
 }
@@ -508,7 +508,7 @@ static void page_install(Ui *ui, float y)
 static void page_play(Ui *ui, float y)
 {
     if (!ui->data_ok) { page_install(ui, y); return; }
-    /* faixa de dicas, como o aviso de atualizacao da referencia */
+    /* hint strip, like the reference's update notice */
     rrect(MAIN_X, y, MAIN_W, 62, 10, 0x2A2412, 255);
     rrect(MAIN_X, y, 4, 62, 2, C_YELLOW, 255);
     text(F_BOLD, 14, MAIN_X + 22, y + 26, C_TEXT, 0, T("Tudo pronto para jogar", "Ready to play"));
@@ -529,7 +529,7 @@ static void page_play(Ui *ui, float y)
     dw_cfg.volume = slider(ui, 1, MAIN_X + MAIN_W, y + 10, dw_cfg.volume);
     y += 54;
     row(y, T("Vídeos", "Movies"), T("Abertura e finais (o START pula)", "Opening and endings (START skips)"));
-    dw_cfg.videos = segmented(MAIN_X + MAIN_W, y + 10, naosim, 2, dw_cfg.videos);
+    dw_cfg.videos = segmented(MAIN_X + MAIN_W, y + 10, noyes, 2, dw_cfg.videos);
     y += 54;
     lang_row(y);
 }
@@ -561,10 +561,10 @@ static void page_image(Ui *ui, float y)
     dw_cfg.smooth_60 = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.smooth_60);
     y += 50;
     {
-        static const char *const desenho_l[2][2] = { { "Placa de vídeo", "Processador" }, { "Graphics card", "Processor" } };
-        const char *const *desenho = desenho_l[dw_ui_en];
+        static const char *const render_l[2][2] = { { "Placa de vídeo", "Processador" }, { "Graphics card", "Processor" } };
+        const char *const *render_names = render_l[dw_ui_en];
         row(y, T("Desenho", "Rendering"), T("Placa de vídeo é bem mais rápida; processador se der problema", "Graphics card is much faster; use the processor if it has problems"));
-        dw_cfg.software_render = segmented(MAIN_X + MAIN_W, y + 10, desenho, 2, dw_cfg.software_render);
+        dw_cfg.software_render = segmented(MAIN_X + MAIN_W, y + 10, render_names, 2, dw_cfg.software_render);
     }
 }
 
@@ -584,7 +584,7 @@ static void page_sound(Ui *ui, float y)
     section(y, T("VÍDEOS", "MOVIES"), NULL, 0, ui);
     y += 12;
     row(y, T("Mostrar vídeos", "Show movies"), T("Abertura e finais (o START pula)", "Opening and endings (START skips)"));
-    dw_cfg.videos = segmented(MAIN_X + MAIN_W, y + 10, naosim, 2, dw_cfg.videos);
+    dw_cfg.videos = segmented(MAIN_X + MAIN_W, y + 10, noyes, 2, dw_cfg.videos);
 }
 
 static void chip(float x, float y, float w, const char *s, int active, int hv, double t)
@@ -728,7 +728,7 @@ static void page_about(Ui *ui, float y)
     text(F_REG, 11.5f, MAIN_X, y + 20, C_DIM, 0, T("Digimon World © Bandai. Fontes Poppins e Archivo Black (SIL Open Font License).", "Digimon World © Bandai. Poppins and Archivo Black fonts (SIL Open Font License)."));
 }
 
-/* ---------- quadro ---------- */
+/* ---------- frame ---------- */
 void ui_init(Ui *ui)
 {
     memset(ui, 0, sizeof *ui);
@@ -764,7 +764,7 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
         text(sel ? F_BOLD : F_MED, 15, 54, iy + 26, sel || hv ? C_TEXT : C_MUTED, 0, page_names[i]);
         if (hv && in->mclick) ui->page = i;
     }
-    /* cartoes do rodape lateral */
+    /* cards in the sidebar footer */
     {
         int hv = hover(10, 470, 200, 54);
         rrect(10, 470, 200, 54, 10, hv ? 0x1C5577 : 0x17496A, 255);
@@ -866,11 +866,11 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
     }
 }
 
-/* ---------- painel de trapacas ---------- */
+/* ---------- test panel ---------- */
 static int ch_group, ch_row, ch_top;
-static int ch_pick, ch_pg, ch_pi, ch_sel, ch_ptop;   /* seletor com busca */
+static int ch_pick, ch_pg, ch_pi, ch_sel, ch_ptop;   /* searchable picker */
 static char ch_q[40];
-static int ch_edit, ch_eg, ch_ei, ch_efresh;   /* edicao digitada de um valor numerico */
+static int ch_edit, ch_eg, ch_ei, ch_efresh;   /* typed editing of a numeric value */
 static char ch_eb[16];
 static unsigned ch_blink;
 static int ch_idx[512], ch_nidx;
@@ -917,7 +917,7 @@ int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
     int n, i, ng, k, act_g = -1, act_i = 0, act_dir = 0, act_big = 0;
     char label[64], value[96];
     const char *st;
-    if (ch_pick || ch_edit) {   /* o seletor / a edicao tem o foco: o resto do painel nao recebe entrada */
+    if (ch_pick || ch_edit) {   /* the picker / editor has focus: the rest of the panel receives no input */
         nin = *orig;
         nin.mclick = 0; nin.wheel = 0; nin.up = nin.down = nin.left = nin.right = nin.enter = nin.tab = nin.esc = 0;
         nin.mx = nin.my = -1000;
@@ -976,7 +976,7 @@ int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
             text(F_BOLD, 13, bx + bw / 2, y + 22, C_DARK, 1, value[0] ? value : "OK");
             if (clicked(bx, y + 4, bw, ROWH - 12)) { act_g = ch_group; act_i = r; act_dir = 0; ch_row = r; }
         } else if (kind == 0) {
-            float cx = X0 + w - 175, lx = cx - 150, rx = cx + 150;   /* setas nos extremos do valor */
+            float cx = X0 + w - 175, lx = cx - 150, rx = cx + 150;   /* arrows at the ends of the value */
             int hl = hover(lx - 14, y + 2, 28, ROWH - 8), hr = hover(rx - 14, y + 2, 28, ROWH - 8);
             tri(lx + 5, y + 10, lx + 5, y + 24, lx - 5, y + 17, hl ? C_YELLOW : C_MUTED);
             tri(rx - 5, y + 10, rx - 5, y + 24, rx + 5, y + 17, hr ? C_YELLOW : C_MUTED);
@@ -1009,13 +1009,13 @@ int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
             if (in->mclick && hv) ch_row = r;
         }
     }
-    if (n > ROWS) {   /* barra de rolagem */
+    if (n > ROWS) {   /* scroll bar */
         float th = (float)ROWS / (float)n * (ROWS * ROWH - 4);
         float ty = 60 + (float)ch_top / (float)n * (ROWS * ROWH - 4);
         rrect(CHEAT_W - 14, 60, 4, ROWS * ROWH - 4, 2, C_LINE, 255);
         rrect(CHEAT_W - 14, ty, 4, th, 2, C_MUTED, 255);
     }
-    if (act_g < 0) {   /* teclado na linha escolhida */
+    if (act_g < 0) {   /* keyboard on the chosen row */
         int kd = dwc_item(ch_group, ch_row, label, sizeof label, value, sizeof value);
         if (kd == 0 && (in->left || in->right)) { act_g = ch_group; act_i = ch_row; act_dir = in->right ? 1 : -1; act_big = in->shift; }
         else if (kd == 1 && in->enter) { act_g = ch_group; act_i = ch_row; act_dir = 0; }
@@ -1040,12 +1040,12 @@ int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
             for (t = o->text; *t; t++) if ((unsigned char)*t >= 32 && len < (int)sizeof ch_q - 1) { ch_q[len++] = *t; changed = 1; }
             ch_q[len] = 0;
         }
-        if (o->back && len > 0) {   /* apaga um caractere UTF-8 inteiro */
+        if (o->back && len > 0) {   /* deletes a whole UTF-8 character */
             do len--; while (len > 0 && ((unsigned char)ch_q[len] & 0xC0) == 0x80);
             ch_q[len] = 0; changed = 1;
         }
         pick_filter();
-        if (ch_sel < 0) {   /* primeira vez: destaca o valor atual */
+        if (ch_sel < 0) {   /* first time: highlights the current value */
             int cur = dwc_choice_get(ch_pg, ch_pi);
             ch_sel = 0;
             for (k = 0; k < ch_nidx; k++) if (ch_idx[k] == cur) ch_sel = k;
@@ -1054,11 +1054,11 @@ int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
         if (changed) { ch_sel = 0; ch_ptop = 0; }
         if (o->up && ch_sel > 0) ch_sel--;
         if (o->down && ch_sel < ch_nidx - 1) ch_sel++;
-        if (o->up || o->down || changed || o->back || was_pick == 0) {   /* teclado: a lista segue a selecao */
+        if (o->up || o->down || changed || o->back || was_pick == 0) {   /* keyboard: the list follows the selection */
             if (ch_sel < ch_ptop) ch_ptop = ch_sel;
             if (ch_sel >= ch_ptop + PROWS) ch_ptop = ch_sel - PROWS + 1;
         }
-        if (o->wheel != 0) ch_ptop += o->wheel > 0 ? -3 : 3;   /* roda: rola livre, a selecao fica onde esta */
+        if (o->wheel != 0) ch_ptop += o->wheel > 0 ? -3 : 3;   /* wheel: scrolls freely, the selection stays where it is */
         if (ch_ptop > ch_nidx - PROWS) ch_ptop = ch_nidx - PROWS;
         if (ch_ptop < 0) ch_ptop = 0;
         rrect(0, 0, CHEAT_W, CHEAT_H, 0, 0x000000, 170);

@@ -1,10 +1,10 @@
-/* Videos STR: streaming do CD (St*), decodificador MDEC (DecDCT*) e audio XA.
-   - O CD "le" 150 setores por segundo (velocidade dupla), avancando a cada VSync; os setores
-     de video formam quadros (cabecalho 0x0160/0x8001), os de audio (XA ADPCM) vao para um
-     buffer que e misturado na saida de som.
-   - DecDCTvlc2 converte o bitstream (versao 2 ou 3) para os codigos run-level do MDEC;
-     DecDCTout decodifica fatias de 16 pixels de largura (macroblocos em coluna), em RGB de
-     24 bits (ou 15 bits), e chama o callback do jogo como a interrupcao de DMA faria. */
+/* STR videos: CD streaming (St*), MDEC decoder (DecDCT*) and XA audio.
+   - The CD "reads" 150 sectors per second (double speed), advancing at every VSync; the video
+     sectors form frames (header 0x0160/0x8001), the audio ones (XA ADPCM) go to a
+     buffer that is mixed into the sound output.
+   - DecDCTvlc2 converts the bitstream (version 2 or 3) to the MDEC run-level codes;
+     DecDCTout decodes 16-pixel-wide slices (macroblocks in a column), in 24-bit
+     (or 15-bit) RGB, and calls the game's callback as the DMA interrupt would. */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,13 +22,13 @@ void dw_busy_poll(void);
 #define MAXQ 4
 #define FRAME_MAX (32 * 2048)
 typedef struct { uint8_t hdr[40]; uint8_t *data; uint32_t frame; int nchunks, got; uint32_t mask; } Frame;
-static Frame q[MAXQ];               /* quadros completos esperando o jogo */
+static Frame q[MAXQ];               /* complete frames waiting for the game */
 static int q_n;
-static Frame asm_;                  /* quadro em montagem */
+static Frame asm_;                  /* frame being assembled */
 static int streaming, ring_set;
 static uint32_t st_lba, st_start_lba, st_start_frame, st_end_frame, st_last_frame;
 static uint32_t sector_acc;
-static uint8_t *given;              /* quadro entregue ao jogo (liberado em StFreeRing) */
+static uint8_t *given;              /* frame handed to the game (released in StFreeRing) */
 
 int32_t StCdIntrFlag[4];
 void StCdInterrupt(void) {}
@@ -45,7 +45,7 @@ void StSetStream(u_long m, u_long s, u_long e, void (*f1)(), void (*f2)())
     q_n = 0; asm_.got = 0;
 }
 
-/* chamado pelo CdRead2 em modo stream */
+/* called by CdRead2 in stream mode */
 void dw_stream_start(uint32_t lba)
 {
     if (!ring_set) return;
@@ -71,7 +71,7 @@ static void read_one_sector(void)
     ch = d[4] | (d[5] << 8); nch = d[6] | (d[7] << 8);
     if (fr < st_start_frame || nch <= 0 || nch > 32 || ch >= nch) return;
     if (!asm_.data) asm_.data = malloc(FRAME_MAX);
-    if (asm_.got && asm_.frame != fr) asm_.got = 0;          /* quadro incompleto: descarta */
+    if (asm_.got && asm_.frame != fr) asm_.got = 0;          /* incomplete frame: discard */
     if (!asm_.got) { asm_.frame = fr; asm_.nchunks = nch; asm_.mask = 0; memcpy(asm_.hdr, d, 32); }
     if (!(asm_.mask & (1u << ch))) { asm_.mask |= 1u << ch; asm_.got++; }
     memcpy(asm_.data + (size_t)ch * 2016, d + 32, 2016);
@@ -80,21 +80,21 @@ static void read_one_sector(void)
             Frame *f = &q[q_n++];
             uint8_t *keep = f->data;
             *f = asm_;
-            {   /* posicao do quadro no CdlLOC do cabecalho (minuto/segundo/setor) */
+            {   /* position of the frame in the header's CdlLOC (minute/second/sector) */
                 uint32_t l = st_lba - 1 + 150;
                 f->hdr[32] = (uint8_t)(((l / 4500) / 10) << 4 | ((l / 4500) % 10));
                 f->hdr[33] = (uint8_t)((((l / 75) % 60) / 10) << 4 | (((l / 75) % 60) % 10));
                 f->hdr[34] = (uint8_t)(((l % 75) / 10) << 4 | ((l % 75) % 10));
                 f->hdr[35] = 0;
             }
-            asm_.data = keep;                                /* troca de buffers */
+            asm_.data = keep;                                /* swap buffers */
         }
         asm_.got = 0;
         st_last_frame = fr;
     }
 }
 
-/* a cada VSync: 150 setores/s */
+/* every VSync: 150 sectors/s */
 void dw_stream_vsync(void)
 {
     if (!streaming) return;
@@ -109,13 +109,13 @@ void dw_stream_vsync(void)
 u_long StGetNext(u_long **addr, u_long **header)
 {
     if (!q_n) { dw_busy_poll(); return 1; }
-    if (given) return 1;                                     /* o jogo ainda nao liberou o anterior */
+    if (given) return 1;                                     /* the game has not released the previous one yet */
     {
         static uint8_t hdr_out[40];
         static uint8_t *cur;
         Frame f = q[0];
         memmove(q, q + 1, sizeof q[0] * (size_t)(q_n - 1));
-        q[q_n - 1].data = cur;                               /* recicla o buffer antigo */
+        q[q_n - 1].data = cur;                               /* recycle the old buffer */
         q_n--;
         cur = f.data;
         given = cur;
@@ -132,15 +132,15 @@ int StGetBackloc(void *loc) { (void)loc; return -1; }
 /* ======================= audio XA ======================= */
 #define XA_RING 65536
 static int16_t *xa_ring;
-static uint32_t xa_w, xa_r;          /* em amostras estereo */
+static uint32_t xa_w, xa_r;          /* in stereo samples */
 static int32_t xa_hist[2][2];
-static uint32_t xa_pos;              /* fase de reamostragem (16.16) */
+static uint32_t xa_pos;              /* resampling phase (16.16) */
 static int16_t xa_last[2];
 
 static void xa_put(int l, int r)
 {
     if (!xa_ring && !(xa_ring = calloc(XA_RING * 2, sizeof(int16_t)))) return;
-    if (xa_w - xa_r >= XA_RING - 1) xa_r++;                  /* cheio: descarta o mais antigo */
+    if (xa_w - xa_r >= XA_RING - 1) xa_r++;                  /* full: drop the oldest */
     xa_ring[(xa_w % XA_RING) * 2] = (int16_t)l;
     xa_ring[(xa_w % XA_RING) * 2 + 1] = (int16_t)r;
     xa_w++;
@@ -153,7 +153,7 @@ static void xa_sector(const uint8_t *raw)
     int16_t out[2][4032];
     int n[2] = { 0, 0 }, g, u, j, c;
     const uint8_t *d = raw + 24;
-    if (bits8) return;                                       /* nao usado pelo jogo */
+    if (bits8) return;                                       /* not used by the game */
     for (g = 0; g < 18; g++) {
         const uint8_t *grp = d + g * 128;
         for (u = 0; u < 8; u++) {
@@ -170,7 +170,7 @@ static void xa_sector(const uint8_t *raw)
         }
     }
     if (!stereo) { memcpy(out[1], out[0], sizeof(int16_t) * (size_t)n[0]); n[1] = n[0]; }
-    /* reamostra para 44100 Hz (linear) */
+    /* resample to 44100 Hz (linear) */
     {
         uint32_t step = (uint32_t)(((uint64_t)rate << 16) / 44100);
         int cnt = n[0] < n[1] ? n[0] : n[1];
@@ -190,7 +190,7 @@ static void xa_sector(const uint8_t *raw)
     }
 }
 
-/* chamado por psx_snd.c antes de enviar o audio */
+/* called by psx_snd.c before sending the audio */
 void dw_xa_mix(int16_t *pcm, int frames)
 {
     int i;
@@ -224,7 +224,7 @@ static uint32_t peek(Bits *b, int n)
 }
 static uint32_t get(Bits *b, int n) { uint32_t v = peek(b, n); b->pos += (uint32_t)n; return v; }
 
-/* tabela B.14 do MPEG-1 (sem o bit de sinal): codigo, tamanho, run, level */
+/* MPEG-1 table B.14 (without the sign bit): code, size, run, level */
 static const struct { uint16_t code; uint8_t len, run, level; } ac_tab[] = {
     {0x3,2,0,1},{0x3,3,1,1},{0x4,4,0,2},{0x5,4,2,1},{0x5,5,0,3},{0x7,5,3,1},{0x6,5,4,1},
     {0x6,6,1,2},{0x7,6,5,1},{0x5,6,6,1},{0x4,6,7,1},{0x6,7,0,4},{0x4,7,2,2},{0x7,7,8,1},{0x5,7,9,1},
@@ -256,7 +256,7 @@ static void build_lut(void)
     }
 }
 
-/* tamanho do DC (versao 3) */
+/* DC size (version 3) */
 static int dc_size(Bits *b, int luma)
 {
     static const struct { uint8_t code, len, size; } yl[] = { {4,3,0},{0,2,1},{1,2,2},{5,3,3},{6,3,4},{14,4,5},{30,5,6},{62,6,7},{126,7,8} };
@@ -275,7 +275,7 @@ int DecDCTvlc2(u_long *bs, u_long *buf, void *table)
     uint16_t *out = (uint16_t *)buf + 4, *start = out;
     int qscale = h[2] & 63, ver = h[3], mbs, blk, i;
     int pred[3] = { 0, 0, 0 };
-    uint32_t total = (uint32_t)h[0] * 2;    /* codigos run-level do quadro (multiplo de 32) */
+    uint32_t total = (uint32_t)h[0] * 2;    /* run-level codes of the frame (multiple of 32) */
     Bits b;
     (void)table;
     build_lut();
@@ -300,7 +300,7 @@ int DecDCTvlc2(u_long *bs, u_long *buf, void *table)
             *out++ = (uint16_t)((qscale << 10) | (dc & 0x3FF));
             for (i = 0; i < 64; i++) {
                 uint32_t v = peek(&b, 16);
-                if ((v >> 14) == 2) { b.pos += 2; break; }                 /* fim de bloco */
+                if ((v >> 14) == 2) { b.pos += 2; break; }                 /* end of block */
                 if ((v >> 10) == 1) {                                     /* escape */
                     b.pos += 6;
                     *out++ = (uint16_t)get(&b, 16);
@@ -397,7 +397,7 @@ static void decode_block(float blk[64])
 
 static int clamp8(float v) { int i = (int)lrintf(v); return i < -128 ? -128 : (i > 127 ? 127 : i); }
 
-/* um macrobloco 16x16 em out (RGB 24 bits: 768 bytes; 15 bits: 512 bytes) */
+/* one 16x16 macroblock into out (24-bit RGB: 768 bytes; 15-bit: 512 bytes) */
 static void decode_mb(uint8_t *out, int rgb24)
 {
     float cr[64], cb[64], y[4][64];
@@ -420,7 +420,7 @@ static void decode_mb(uint8_t *out, int rgb24)
 void DecDCTout(u_long *buf, int size)
 {
     out_buf = buf; out_size = size; out_pending = 1;
-    if (in_cb) return;                                   /* chamado de dentro do callback */
+    if (in_cb) return;                                   /* called from inside the callback */
     while (out_pending) {
         int rgb24 = in_mode & 1, mbbytes = rgb24 ? 768 : 512, n = (out_size * 4) / mbbytes, i;
         uint8_t *o = (uint8_t *)out_buf;

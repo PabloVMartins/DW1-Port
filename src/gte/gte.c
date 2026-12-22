@@ -5,7 +5,7 @@
 
 DwGte dw_gte;
 
-/* ---- nomes dos registradores (indices em dr[] / cr[]) ---- */
+/* ---- register names (indices into dr[] / cr[]) ---- */
 enum {
     D_VXY0 = 0, D_VZ0, D_VXY1, D_VZ1, D_VXY2, D_VZ2, D_RGBC, D_OTZ,
     D_IR0, D_IR1, D_IR2, D_IR3, D_SXY0, D_SXY1, D_SXY2, D_SXYP,
@@ -17,7 +17,7 @@ enum {
     C_OFX = 24, C_OFY, C_H, C_DQA, C_DQB, C_ZSF3, C_ZSF4, C_FLAG
 };
 
-/* bits do FLAG */
+/* FLAG bits */
 #define FL_ERR_MASK 0x7F87E000u
 #define FL_IR0   12
 #define FL_SY    13
@@ -55,11 +55,11 @@ void dw_gte_reset(void)
     if (!unr_ready) init_unr();
 }
 
-/* ---------- helpers de decodificacao ---------- */
+/* ---------- decoding helpers ---------- */
 static int16_t lo16(int32_t v) { return (int16_t)(v & 0xFFFF); }
 static int16_t hi16(int32_t v) { return (int16_t)((uint32_t)v >> 16); }
 
-/* elemento (i,j) da matriz que comeca no registrador de controle base */
+/* element (i,j) of the matrix starting at control register base */
 static int16_t mat_elem(int base, int i, int j)
 {
     int idx = i * 3 + j;
@@ -72,7 +72,7 @@ static int16_t vec_elem(int v, int k) /* v: 0..2 = V0..V2, 3 = IR */
     return k == 0 ? lo16(G->dr[v * 2]) : k == 1 ? hi16(G->dr[v * 2]) : lo16(G->dr[v * 2 + 1]);
 }
 
-/* elemento da matriz selecionada por mx (0=RT, 1=L, 2=LC, 3=lixo documentado) */
+/* element of the matrix selected by mx (0=RT, 1=L, 2=LC, 3=documented garbage) */
 static int16_t sel_elem(int mx, int i, int j)
 {
     if (mx == 0) return mat_elem(C_RT, i, j);
@@ -86,8 +86,8 @@ static int16_t sel_elem(int mx, int i, int j)
     }
 }
 
-/* ---------- saturacao / checagem de overflow ---------- */
-/* i = 1..3. Soma de 44 bits com sinal; marca A1/A2/A3 (+ e -). */
+/* ---------- saturation / overflow checks ---------- */
+/* i = 1..3. Signed 44-bit sum; sets A1/A2/A3 (+ and -). */
 static int64_t chk44(int i, int64_t v)
 {
     if (v > 0x7FFFFFFFFFFLL) SETF(31 - i);
@@ -171,21 +171,21 @@ static void push_sxy(int32_t sx, int32_t sy, int ok, float fx, float fy, float f
     G->sxy_i[2] = G->dr[D_SXY2];
     G->sxy_id[2] = id;
     if (ok && dw_pgxp_enabled) {
-        /* cache por valor: todo poligono com este vertice inteiro usa a mesma posicao
-           precisa, mesmo quando o valor chegou a primitiva por um caminho nao rastreado
-           (evita frestas entre poligonos vizinhos) */
+        /* per-value cache: every polygon with this integer vertex uses the same precise
+           position, even when the value reached the primitive through an untracked path
+           (avoids gaps between neighbouring polygons) */
         extern void dw_pgxp_vcache_put(uint32_t v, float x, float y, float z, uint32_t id);
         dw_pgxp_vcache_put((uint32_t)G->dr[D_SXY2], fx, fy, fz, id);
     }
 }
 
-/* ---------- precisao de geometria: tabela endereco -> posicao com fracao ---------- */
+/* ---------- geometry precision: address -> position-with-fraction table ---------- */
 int dw_pgxp_enabled, dw_pgxp_draw;
 typedef struct { uint32_t addr, val; float x, y, z; uint32_t id; } PgxpEnt;
-uint32_t dw_pgxp_frame;   /* incrementado a cada quadro mostrado (+2) */
+uint32_t dw_pgxp_frame;   /* incremented for every frame shown (+2) */
 
-/* identidade de vertice: endereco de origem + quantas vezes ja foi projetado neste
-   quadro (o mesmo vertice de origem pode ser usado por varios objetos) */
+/* vertex identity: source address + how many times it was already projected in this
+   frame (the same source vertex can be used by several objects) */
 #define OCC_BITS 15
 static struct { uint32_t addr, stamp, n; } occ_tab[1 << OCC_BITS];
 static uint32_t vertex_id(uint32_t src)
@@ -193,7 +193,7 @@ static uint32_t vertex_id(uint32_t src)
     uint32_t h, i, n, stk;
     char here;
     if (!src) return 0;
-    /* origem na pilha (sombras, efeitos): marcada no bit 1 da identidade */
+    /* source on the stack (shadows, effects): marked in bit 1 of the identity */
     stk = (src + 0x10000u > (uint32_t)(uintptr_t)&here && src < (uint32_t)(uintptr_t)&here + 0x100000u) ? 2u : 0u;
     h = (src * 2654435761u) >> (32 - OCC_BITS);
     for (i = 0; i < 8; i++) {
@@ -213,8 +213,8 @@ void dw_gte_ldv(int reg, uintptr_t addr)
 {
     dw_gte_mtc2(reg, DW_LD32(addr));
     if (reg == 0 || reg == 2 || reg == 4) {
-        /* vertices montados na pilha (sombras, efeitos) tambem servem: a identidade usa
-           endereco + ordem de uso no quadro, que se repete de um quadro para o outro */
+        /* vertices built on the stack (shadows, effects) work too: the identity uses
+           address + order of use in the frame, which repeats from one frame to the next */
         G->vsrc[reg >> 1] = (uint32_t)addr;
     }
 }
@@ -288,7 +288,7 @@ int dw_pgxp_lookup(const void *addr, uint32_t val, float *fx, float *fy, float *
     return dw_pgxp_lookup_id(addr, val, fx, fy, fz, &id);
 }
 
-/* divisao de ponto fixo do GTE (Newton-Raphson com tabela UNR) */
+/* GTE fixed-point division (Newton-Raphson with the UNR table) */
 uint32_t dw_gte_divide(uint32_t h, uint32_t sz3)
 {
     if (h < sz3 * 2) {
@@ -310,7 +310,7 @@ uint32_t dw_gte_divide(uint32_t h, uint32_t sz3)
 
 /* ---------- comandos ---------- */
 
-/* MAC = (translacao<<12 + M*V) >> (sf*12), com as particularidades do FC. */
+/* MAC = (translation<<12 + M*V) >> (sf*12), with the FC particularities. */
 static void cmd_mvmva(int sf, int mx, int v, int cv, int lm)
 {
     int64_t acc[3];
@@ -319,7 +319,7 @@ static void cmd_mvmva(int sf, int mx, int v, int cv, int lm)
         int32_t tr = cv == 0 ? G->cr[C_TRX + i] : cv == 1 ? G->cr[C_RBK + i] : cv == 2 ? G->cr[C_RFC + i] : 0;
         int64_t a = (int64_t)tr << 12;
         if (cv == 2) {
-            /* bug do hardware: a 1a parcela so afeta as flags; o resultado usa as outras duas */
+            /* hardware bug: the 1st term only affects the flags; the result uses the other two */
             int64_t t = chk44(i + 1, a + (int64_t)sel_elem(mx, i, 0) * vec_elem(v, 0));
             (void)sat_ir(i + 1, (int32_t)(t >> (sf * 12)), 0);
             a = chk44(i + 1, (int64_t)sel_elem(mx, i, 1) * vec_elem(v, 1));
@@ -354,7 +354,7 @@ static void cmd_rtp(int n, int sf, int lm, int last)
     G->dr[D_MAC3] = (int32_t)(acc[2] >> (sf * 12));
     G->dr[D_IR1] = sat_ir(1, G->dr[D_MAC1], lm);
     G->dr[D_IR2] = sat_ir(2, G->dr[D_MAC2], lm);
-    /* IR3: a flag usa MAC3>>12 com limites fixos, o valor usa lm */
+    /* IR3: the flag uses MAC3>>12 with fixed limits, the value uses lm */
     ir3_flagval = (int32_t)(acc[2] >> 12);
     if (ir3_flagval > 0x7FFF || ir3_flagval < -0x8000) SETF(FL_IR3);
     {
@@ -378,14 +378,14 @@ static void cmd_rtp(int n, int sf, int lm, int last)
         sy = (int32_t)(m0 >> 16);
         if (sy > 0x3FF) { SETF(FL_SY); sy = 0x3FF; ok = 0; } else if (sy < -0x400) { SETF(FL_SY); sy = -0x400; ok = 0; }
         if (ok && dw_pgxp_enabled) {
-            /* mesma conta, mas com a coordenada de camera sem truncar (MAC com 12 bits
-               de fracao quando sf=0) e sem descartar a fracao da tela */
+            /* same computation, but with the camera coordinate untruncated (MAC with 12 fractional
+               bits when sf=0) and without discarding the screen fraction */
             double ix = (double)acc[0] / (sf ? 4096.0 : 1.0), iy = (double)acc[1] / (sf ? 4096.0 : 1.0);
             if (ix > 32767 || ix < -32768 || iy > 32767 || iy < -32768) ok = 0;
             else {
                 fx = (float)((div * ix + G->cr[C_OFX]) / 65536.0);
                 fy = (float)((div * iy + G->cr[C_OFY]) / 65536.0);
-                /* sanidade: tem de arredondar para baixo no mesmo pixel (ou vizinho) */
+                /* sanity: it must round down to the same pixel (or a neighbour) */
                 if (fx < sx - 1 || fx > sx + 2 || fy < sy - 1 || fy > sy + 2) ok = 0;
             }
         } else ok = 0;
@@ -450,7 +450,7 @@ static void cmd_avsz(int four)
     G->dr[D_OTZ] = (int32_t)v;
 }
 
-/* MAC += (FC - MAC) * IR0, na forma do hardware */
+/* MAC += (FC - MAC) * IR0, in the hardware's form */
 static void interpolate_fc(int64_t acc[3], int sf)
 {
     int i;
@@ -467,7 +467,7 @@ static void finish_color(int64_t acc[3], int sf, int lm)
     push_color_from_mac();
 }
 
-/* parte comum de NCS/NCCS/NCDS: luz + cor ambiente */
+/* common part of NCS/NCCS/NCDS: light + ambient colour */
 static void light_stage(int n, int sf, int lm)
 {
     int64_t acc[3];
@@ -495,7 +495,7 @@ static void cmd_ncs(int n, int sf, int lm)
 {
     light_stage(n, sf, lm);
     {
-        /* MAC ja esta deslocado por light_stage; a cor sai direto de MAC */
+        /* MAC is already shifted by light_stage; the colour comes straight from MAC */
         push_color_from_mac();
     }
 }
@@ -622,7 +622,7 @@ void dw_gte_cop2(uint32_t cmd)
     case 0x3F: cmd_nccs(0, sf, lm); cmd_nccs(1, sf, lm); cmd_nccs(2, sf, lm); break;
     default:
         G->unimplemented++;
-        fprintf(stderr, "GTE: comando 0x%02X nao implementado\n", (unsigned)(cmd & 0x3F));
+        fprintf(stderr, "GTE: command 0x%02X not implemented\n", (unsigned)(cmd & 0x3F));
         break;
     }
 }
@@ -662,7 +662,7 @@ void dw_gte_mtc2(int reg, uint32_t v)
         G->dr[D_IR2] = (int32_t)((v >> 5) & 0x1F) * 0x80;
         G->dr[D_IR3] = (int32_t)((v >> 10) & 0x1F) * 0x80;
         break;
-    case D_ORGB: case D_LZCR: break; /* somente leitura */
+    case D_ORGB: case D_LZCR: break; /* read-only */
     case D_LZCS: {
         uint32_t x = (int32_t)v < 0 ? ~v : v;
         int n = 0;

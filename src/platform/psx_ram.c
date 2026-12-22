@@ -1,7 +1,7 @@
-/* "Janela" com a RAM do PS1 em 0x80000000 (2 MB). O jogo usa enderecos fixos do console
-   (buffers em 0x80010000, OTs em 0x8008C000, area dos overlays...). Mapeando memoria real
-   exatamente ali, esses ponteiros funcionam sem alterar o codigo do decomp.
-   No Windows exige executavel de 32 bits "large address aware" rodando em Windows 64 bits. */
+/* "Window" with the PS1 RAM at 0x80000000 (2 MB). The game uses fixed console addresses
+   (buffers at 0x80010000, OTs at 0x8008C000, the overlay area...). By mapping real memory
+   exactly there, those pointers work without changing the decomp code.
+   On Windows it requires a 32-bit "large address aware" executable running on 64-bit Windows. */
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -26,8 +26,8 @@ int dw_psx_ram_init(void)
 #endif
     if (p != want) {
         fprintf(stderr,
-                "ERRO: nao consegui reservar a memoria do PS1 em 0x80000000.\n"
-                "No Windows isso exige um Windows de 64 bits (o executavel e de 32 bits).\n");
+                "ERROR: could not reserve the PS1 memory at 0x80000000.\n"
+                "On Windows this requires 64-bit Windows (the executable is 32-bit).\n");
         return -1;
     }
     memset(p, 0, DW_PSX_RAM_SIZE);

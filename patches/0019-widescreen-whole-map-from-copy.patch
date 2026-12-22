@@ -1,4 +1,4 @@
-# port: widescreen -- todos os ladrilhos do mapa saem da copia (a janela 4x3 da VRAM do jogo nao e mais usada)
+# port: widescreen -- all map tiles come from the copy (the game's 4x3 VRAM window is no longer used)
 --- a/src/main/map.c
 +++ b/src/main/map.c
 @@ -4188,6 +4188,12 @@
@@ -6,8 +6,8 @@
  	for (row = 0; row < 3; row++) {
  		for (col = 0; col < columns; col++) {
 +			{
-+				/* port: widescreen -- todos os ladrilhos saem da copia do mapa (bloco abaixo); a janela
-+				   4x3 da VRAM do jogo nao e usada, entao nao ha coluna velha nem lado diferente */
++				/* port: widescreen -- all tiles come from the map copy (block below); the game's 4x3
++				      VRAM window is not used, so there is no old column or different side */
 +				extern int dw_ws_margin_px(void);
 +				if (dw_ws_margin_px() > 0) continue;
 +			}

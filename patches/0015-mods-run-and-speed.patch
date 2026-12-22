@@ -1,11 +1,11 @@
-# port: correr no R1 e velocidade da batalha no R2 ligados pela aba Mods
+# port: run on R1 and battle speed on R2, turned on from the Mods page
 --- a/src/main/tamer.c
 +++ b/src/main/tamer.c
 @@ -478,6 +478,7 @@
  	tickAnimation(&TAMER_ENTITY.entity);
  }
  
-+extern int dw_mod_run; /* port: aba Mods */
++extern int dw_mod_run; /* port: Mods page */
  void tamerTickWalkingState(void)
  {
  	int16_t rotation;
@@ -14,7 +14,7 @@
  	    ((POLLED_INPUT & 0x8000) != 0) ||
  	    ((POLLED_INPUT & 0x2000) != 0)) {
 -		if (((POLLED_INPUT & 2) != 0) || /* MOD (run button): walking moves from R1 to R2, R1 runs (map.c) */
-+		if (((POLLED_INPUT & (dw_mod_run ? 2 : 8)) != 0) || /* MOD (run button): walking moves from R1 to R2, R1 runs (map.c); port: so com o mod ligado */
++		if (((POLLED_INPUT & (dw_mod_run ? 2 : 8)) != 0) || /* MOD (run button): walking moves from R1 to R2, R1 runs (map.c); port: only with the mod on */
  		    ((POLLED_INPUT & CANCEL_BUTTON) != 0)) {
  			if (TAMER_ENTITY.entity.anim.animId != 2) {
  				startAnimation(&TAMER_ENTITY.entity, 2);
@@ -24,7 +24,7 @@
  int32_t modRunBoost(Entity *entity)
  {
  	int32_t id;
-+	extern int dw_mod_run; /* port: aba Mods */
++	extern int dw_mod_run; /* port: Mods page */
 +
 +	if (!dw_mod_run) {
 +		return 0;
@@ -37,8 +37,8 @@
 @@ -1414,8 +1414,12 @@
  }
  
- /* port: a placa de velocidade (R2) na borda direita da tela larga */
-+extern int dw_mod_battle_speed; /* port: aba Mods */
+ /* port: the speed plate (R2) on the wide screen's right edge */
++extern int dw_mod_battle_speed; /* port: Mods page */
  void BTL_renderSpeedPlate(void)
  {
 +	if (!dw_mod_battle_speed) {

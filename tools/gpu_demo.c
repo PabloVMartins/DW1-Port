@@ -1,11 +1,11 @@
-/* gpu_demo: renderiza quadros de teste com a cadeia completa do port:
- *   GTE em software -> primitivas da Sony (POLY_G4, POLY_FT4...) -> lista ordenada
- *   -> DrawOTag -> GPU em software -> imagem.
+/* gpu_demo: renders test frames with the port's full chain:
+ *   software GTE -> Sony primitives (POLY_G4, POLY_FT4...) -> ordering list
+ *   -> DrawOTag -> software GPU -> image.
  *
- *   gpu_demo quadro.ppm [angulo_em_graus]
+ *   gpu_demo frame.ppm [angle_in_degrees]
  *
- * Precisa dos cabecalhos da Sony (-I) e de um executavel de 32 bits com base baixa
- * (as listas de primitivas guardam enderecos de 24 bits). */
+ * Needs Sony's headers (-I) and a 32-bit executable with a low base
+ * (the primitive lists store 24-bit addresses). */
 #include <libgpu.h>
 #include <libgte.h>
 
@@ -44,7 +44,7 @@ static const unsigned char face_col[6][3] = {
 static void set_rotation(double ax, double ay)
 {
     double cx = cos(ax), sx = sin(ax), cy = cos(ay), sy = sin(ay);
-    /* R = Rx * Ry, em ponto fixo 4.12 */
+    /* R = Rx * Ry, in 4.12 fixed point */
     double m[3][3] = {
         { cy, 0, sy },
         { sx * sy, cx, -sx * cy },
@@ -81,12 +81,12 @@ static DRAWENV g_draw;
 
 static int render(double deg)
 {
-    PutDrawEnv(&g_draw);   /* limpa o fundo (isbg) a cada quadro */
+    PutDrawEnv(&g_draw);   /* clears the background (isbg) every frame */
     int f, nface = 0, i, j;
     short sx[4], sy[4];
     ClearOTag(ot, OT_LEN);
 
-    /* GTE: projecao, plano de tela a 300 de distancia */
+    /* GTE: projection, screen plane at a distance of 300 */
     dw_gte_ctc2(26, 300);                          /* H */
     dw_gte_ctc2(5, 0); dw_gte_ctc2(6, 0); dw_gte_ctc2(7, 700);   /* translacao (0,0,700) */
     set_rotation(deg * 0.017453 * 0.7, deg * 0.017453);
@@ -106,7 +106,7 @@ static int render(double deg)
             sz_sum += sz3;
             sx[k] = (short)(sxy[k] & 0xFFFF); sy[k] = (short)(sxy[k] >> 16);
         }
-        /* descarte de faces de costas: area com sinal do triangulo 0,1,2 */
+        /* back-face culling: signed area of triangle 0,1,2 */
         area = (long)(sx[1] - sx[0]) * (sy[2] - sy[0]) - (long)(sx[2] - sx[0]) * (sy[1] - sy[0]);
         if (area <= 0) continue;
 
@@ -128,7 +128,7 @@ static int render(double deg)
         nface++;
     }
 
-    /* quadrado texturizado (xadrez com CLUT) a esquerda, na frente de tudo */
+    /* textured square (checkerboard with CLUT) on the left, in front of everything */
     SetPolyFT4(&ft4);
     ft4.r0 = ft4.g0 = ft4.b0 = 128;
     ft4.x0 = -150; ft4.y0 = -100; ft4.x1 = -86; ft4.y1 = -100;
@@ -139,7 +139,7 @@ static int render(double deg)
     ft4.tpage = GetTPage(0, 0, 320, 0);
     AddPrim(&ot[2], &ft4);
 
-    /* triangulo semitransparente (modo aditivo) sobre o cubo */
+    /* semi-transparent triangle (additive mode) over the cube */
     SetPolyF3(&tri);
     tri.r0 = 90; tri.g0 = 90; tri.b0 = 90;
     tri.x0 = 20; tri.y0 = 10; tri.x1 = 150; tri.y1 = 60; tri.x2 = 40; tri.y2 = 100;
@@ -152,7 +152,7 @@ static int render(double deg)
     AddPrim(&ot[1], &tri);
     AddPrim(&ot[1], &mode_semi);
 
-    /* moldura em linhas */
+    /* outline frame in lines */
     for (i = 0; i < 4; i++) {
         short x0 = (short)(i == 1 ? 155 : -155), x1 = (short)(i == 3 ? -155 : 155);
         short y0 = (short)(i == 0 ? -115 : 115), y1 = (short)(i == 2 ? -115 : 115);
@@ -174,13 +174,13 @@ static int render(double deg)
 int main(int argc, char **argv)
 {
     DISPENV disp;
-    int nface = 0, i, j, janela = argc > 1 && !strcmp(argv[1], "--window");
+    int nface = 0, i, j, windowed = argc > 1 && !strcmp(argv[1], "--window");
     double deg = argc > 2 ? atof(argv[2]) : 35.0;
     uint16_t tex[16 * 16 / 4], clut[16];
     RECT r;
 
-    if (argc < 2) { fprintf(stderr, "uso: %s quadro.ppm [graus]\n", argv[0]); return 2; }
-    if ((uintptr_t)ot > 0xFFFFFF) { fprintf(stderr, "executavel precisa de base baixa\n"); return 1; }
+    if (argc < 2) { fprintf(stderr, "usage: %s frame.ppm [degrees]\n", argv[0]); return 2; }
+    if ((uintptr_t)ot > 0xFFFFFF) { fprintf(stderr, "executable needs a low base\n"); return 1; }
 
     dw_gte_reset();
     ResetGraph(0);
@@ -191,7 +191,7 @@ int main(int argc, char **argv)
     g_draw.ofs[0] = 160; g_draw.ofs[1] = 120;
     g_draw.isbg = 1; g_draw.r0 = 20; g_draw.g0 = 24; g_draw.b0 = 48;
 
-    /* textura 4 bits 16x16 (xadrez) em (320,0) e CLUT em (0,480) */
+    /* 4-bit 16x16 texture (checkerboard) at (320,0) and CLUT at (0,480) */
     for (i = 0; i < 16 * 16 / 4; i++) tex[i] = 0;
     for (j = 0; j < 16; j++)
         for (i = 0; i < 16; i++) {
@@ -209,7 +209,7 @@ int main(int argc, char **argv)
 
     nface = render(deg);
 #ifdef DW_HAVE_SDL3
-    if (janela) {
+    if (windowed) {
         if (dw_present_init("Digimon World port - demo GPU", 3)) return 1;
         do {
             deg += 1.0;
@@ -220,7 +220,7 @@ int main(int argc, char **argv)
         return 0;
     }
 #endif
-    if (!janela) write_ppm(argv[1]);
+    if (!windowed) write_ppm(argv[1]);
     fprintf(stderr, "ok: %d faces visiveis, %u primitivas, %u desconhecidas, flag GTE=0x%08X\n",
             nface, dw_gpu.prims_drawn, dw_gpu.prims_unknown, dw_gte_cfc2(31));
     return 0;

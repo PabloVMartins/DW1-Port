@@ -1,4 +1,4 @@
-/* "libgte falsa" em C puro, compilada para MIPS, para testar a ferramenta dwverify. */
+/* "fake libgte" in plain C, compiled for MIPS, to test the dwverify tool. */
 typedef short s16; typedef unsigned int u32;
 typedef struct { s16 m[3][3]; int t[3]; } MATRIX;
 typedef struct { int vx, vy, vz, pad; } VECTOR;

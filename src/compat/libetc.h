@@ -1,4 +1,4 @@
-/* Envoltorio do libetc.h da Sony: o scratchpad (0x1F800000) vira um buffer do host. */
+/* Wrapper for Sony's libetc.h: the scratchpad (0x1F800000) becomes a host buffer. */
 #ifndef DW_COMPAT_LIBETC_H
 #define DW_COMPAT_LIBETC_H
 #include_next <libetc.h>

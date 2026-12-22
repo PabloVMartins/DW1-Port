@@ -1,7 +1,7 @@
-/* dwverify: compara as reimplementacoes em C das funcoes da libgte com o CODIGO ORIGINAL
-   da Sony que esta dentro do executavel do jogo, executado num interpretador MIPS.
-   Uso: dwverify "caminho\do\disco.bin" [iteracoes]
-   Nao altera nada; so le o disco. */
+/* dwverify: compares the C reimplementations of the libgte functions with the ORIGINAL CODE
+   of Sony that is inside the game executable, run in a MIPS interpreter.
+   Usage: dwverify "path\to\disc.bin" [iterations]
+   Changes nothing; only reads the disc. */
 #include "../src/disc/disc.h"
 #include "../src/psx/psx_mem.h"
 #include "../src/psx/mips.h"
@@ -165,9 +165,9 @@ static int run_one(const Func *f, int verbose)
                                 uintptr_t, uintptr_t, uintptr_t, uintptr_t))f->fn)(
         hargs[0], hargs[1], hargs[2], hargs[3], hargs[4], hargs[5], hargs[6], hargs[7], hargs[8], hargs[9], hargs[10]);
     for (i = 0; i < 8; i++) cr_mine[i] = dw_gte.cr[i];
-    /* o valor de retorno so conta se a funcao retorna algo (as void deixam lixo em v0) */
+    /* the return value only counts if the function returns something (voids leave garbage in v0) */
     if (strncmp(f->name, "Set", 3) && strncmp(f->name, "Normal", 6)) {
-        /* retorno que e ponteiro para um argumento: compara "qual argumento", nao o endereco */
+        /* return that is a pointer to an argument: compares "which argument", not the address */
         int j, isptr = 0;
         for (j = 0; j < n; j++)
             if (bufsize(f->sig[j]) && sret == sargs[j]) { isptr = 1; if (hret != (uint32_t)hargs[j]) ok = 0; }
@@ -176,7 +176,7 @@ static int run_one(const Func *f, int verbose)
     for (i = 0; i < n; i++) {
         int sz = bufsize(f->sig[i]);
         if (!sz) continue;
-        /* o byte de "pad" dos vetores nao e comparado */
+        /* the vectors' "pad" byte is not compared */
         if (memcmp(simout[i], hostbuf[i], sz)) {
             int j, bad = 0;
             for (j = 0; j < sz; j++) {
@@ -194,7 +194,7 @@ static int run_one(const Func *f, int verbose)
             int sz = bufsize(f->sig[i]);
             if (!sz) { printf("      arg%d = %d\n", i, (int)sargs[i]); continue; }
             printf("      arg%d (%c)\n", i, f->sig[i]);
-            hexdump("entrada ", before[i], sz);
+            hexdump("input   ", before[i], sz);
             hexdump("original", simout[i], sz);
             hexdump("nosso   ", hostbuf[i], sz);
         }
@@ -224,7 +224,7 @@ static int test_pushpop(void)
     return bad;
 }
 
-/* --dump disco.bin saida.txt : grava palavras de codigo/dados do exe (para engenharia reversa) */
+/* --dump disc.bin out.txt : writes code/data words of the exe (for reverse engineering) */
 static const struct { const char *name; uint32_t a, b; } dumps[] = {
     { "SquareRoot0", 0x8009A810, 0x8009A8A0 }, { "CompMatrix", 0x8009A9B0, 0x8009AB10 },
     { "ApplyMatrixLV", 0x8009AB10, 0x8009AC70 }, { "RotNclip3", 0x8009B544, 0x8009B5D4 },
@@ -260,7 +260,7 @@ int main(int argc, char **argv)
     int fromdump = argc > 2 && !strcmp(argv[1], "--fromdump");
     int exe_mode = 0;
 
-    if (argc < 2) { fprintf(stderr, "uso: %s disco.bin [iteracoes]\n", argv[0]); return 2; }
+    if (argc < 2) { fprintf(stderr, "usage: %s disc.bin [iterations]\n", argv[0]); return 2; }
     if (argc > 2 && !strcmp(argv[1], "--exe")) {
         /* executavel avulso (desenvolvimento) */
         FILE *fe = fopen(argv[2], "rb");
@@ -276,7 +276,7 @@ int main(int argc, char **argv)
         selftest = 0;
         exe_mode = 1;
     } else if (fromdump) {
-        /* RAM montada a partir de um dump (--dump) + tabela seno/cosseno gerada: so para desenvolvimento */
+        /* RAM built from a dump (--dump) + generated sine/cosine table: development only */
         FILE *fd = fopen(argv[2], "r");
         char line[128];
         unsigned a, wv;
@@ -298,10 +298,10 @@ int main(int argc, char **argv)
         }
         if (argc > 3) iters = atoi(argv[3]);
     } else if (selftest) {
-        /* autoteste do proprio verificador: programa MIPS "falso" + mapa nome->endereco */
+        /* self-test of the verifier itself: "fake" MIPS program + name->address map */
         FILE *fb = fopen(argv[2], "rb"), *fm = fopen(argv[3], "r");
         char nm[64]; unsigned ad;
-        if (!fb || !fm) { fprintf(stderr, "autoteste: arquivos ausentes\n"); return 1; }
+        if (!fb || !fm) { fprintf(stderr, "self-test: files missing\n"); return 1; }
         psx_init(&m);
         fread(m.ram + 0x100000, 1, 0x10000, fb);
         for (k = 0; k < sizeof funcs / sizeof funcs[0]; k++) override_addr[k] = 0;
@@ -311,10 +311,10 @@ int main(int argc, char **argv)
         if (argc > 4) iters = atoi(argv[4]);
     } else {
         if (argc > 2 && argv[2][0] != '-') iters = atoi(argv[2]);
-        if (disc_open(&d, argv[1]) != 0) { fprintf(stderr, "nao consegui abrir o disco\n"); return 1; }
+        if (disc_open(&d, argv[1]) != 0) { fprintf(stderr, "could not open the disc\n"); return 1; }
         exe = psx_read_disc_file(&d, "SLUS_010.32", &exe_size);
         if (!exe) exe = psx_read_disc_file(&d, "SLUS_010.32;1", &exe_size);
-        if (!exe) { fprintf(stderr, "SLUS_010.32 nao encontrado\n"); return 1; }
+        if (!exe) { fprintf(stderr, "SLUS_010.32 not found\n"); return 1; }
         psx_init(&m);
         if (psx_load_exe(&m, exe, exe_size, &info)) { fprintf(stderr, "exe invalido\n"); return 1; }
     }
@@ -323,7 +323,7 @@ int main(int argc, char **argv)
     dw_libgte_set_exe_ram(ram);
     mips_init(&mips, ram);
     if (!selftest && !exe_mode && argc > 3 && !strcmp(argv[2], "--dump")) { int r = do_dump(argv[3]); disc_close(&d); return r; }
-    printf("dwverify: comparando %d funcoes da libgte (%d casos cada)\n", (int)(sizeof funcs / sizeof funcs[0]), iters);
+    printf("dwverify: comparing %d libgte functions (%d cases each)\n", (int)(sizeof funcs / sizeof funcs[0]), iters);
 
     for (k = 0; k < sizeof funcs / sizeof funcs[0]; k++) {
         int i, good = 0, shown = 0, err = 0;
@@ -334,7 +334,7 @@ int main(int argc, char **argv)
             if (mips.err) { err++; if (err == 1) printf("      erro do interpretador: %s\n", mips.errmsg); }
             if (r) good++;
             else if (shown < 2 && !mips.err) {
-                if (shown == 0) printf("  %-24s exemplo de divergencia:\n", funcs[k].name);
+                if (shown == 0) printf("  %-24s example of divergence:\n", funcs[k].name);
                 shown++;
                 rs = s0; run_one(&funcs[k], 1);
             }

@@ -36,8 +36,8 @@ static uint32_t fnv(const uint8_t *p, int n)
 /* Strings that hold several labels side by side, drawn once and then cut into pieces at fixed
    pixel positions by the menu code. Each label of the translation is drawn at the position the
    original label had, and must not be wider than the room up to the next label.
-   '|' marks where a label starts; ja_cells is the size of the original (Japanese) text in 12 px cells. */
-typedef struct { const char *split; int ja_cells; } Comp;
+   '|' marks where a label starts; jp_cells is the size of the original (Japanese) text in 12 px cells. */
+typedef struct { const char *split; int jp_cells; } Comp;
 static const Comp COMPS[] = {
     { "Status  |Tech", 11 },
     { "      |Disc.      |Life  |Vir. |HP|MP|night", 21 },
@@ -73,7 +73,7 @@ static void comps_init(void)
     for (c = 0; c < N_COMPS; c++) {
         CompInfo *ci = &comp_info[c];
         const char *p;
-        int n = 1, o = 0, k, total, ja;
+        int n = 1, o = 0, k, total, jp_total;
         ci->start[0] = 0;
         for (p = COMPS[c].split; *p; p++) {
             if (*p == '|') {
@@ -87,9 +87,9 @@ static void comps_init(void)
         ci->n = n;
         ci->id = fnv((const uint8_t *)ci->orig, o);
         total = dwStringWidth(ci->orig);
-        ja = COMPS[c].ja_cells * 12;
+        jp_total = COMPS[c].jp_cells * 12;
         for (k = 0; k < n; k++) {
-            int end = k + 1 < n ? ci->start[k + 1] : (ja > total ? ja : total);
+            int end = k + 1 < n ? ci->start[k + 1] : (jp_total > total ? jp_total : total);
             ci->width[k] = end - ci->start[k];
         }
     }

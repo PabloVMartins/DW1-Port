@@ -1,11 +1,11 @@
 #!/bin/sh
-# Gera o instalador do Windows (NSIS) a partir do repositorio.
-# uso: tools/build_installer.sh <pasta_do_decomp> <sdl3_prefix_i686> <saida.exe> [icone.ico]
-# Sem icone, usa o icone do port (installer/DigimonWorld.ico, recorte da arte em installer/arte).
+# Builds the Windows installer (NSIS) from the repository.
+# usage: tools/build_installer.sh <decomp_folder> <sdl3_prefix_i686> <output.exe> [icon.ico]
+# Without an icon, uses the port's icon (installer/DigimonWorld.ico, cropped from the art in installer/art).
 set -e
 DECOMP=$1; SDL=$2; OUT=$3; ICON=${4:-$(cd "$(dirname "$0")/.." && pwd)/installer/DigimonWorld.ico}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-VNUM=$(sed -n 's/^#define DW_VERSAO "\(.*\)"/\1/p' "$ROOT/src/platform/version.h" | awk -F. '{printf "%d.%d.%d.0", $1, $2, $3}')
+VNUM=$(sed -n 's/^#define DW_VERSION "\(.*\)"/\1/p' "$ROOT/src/platform/version.h" | awk -F. '{printf "%d.%d.%d.0", $1, $2, $3}')
 WORK=$(mktemp -d)
 DW_ICON="$ICON" "$ROOT/tools/build_game.sh" "$DECOMP" auto "$WORK/DigimonWorld_full.exe" win "$SDL"
 mkdir -p "$WORK/stage"
@@ -13,8 +13,8 @@ cp "$WORK/DigimonWorld_full.exe" "$WORK/stage/DigimonWorld.exe"
 i686-w64-mingw32-strip "$WORK/stage/DigimonWorld.exe"
 cp "$ROOT/installer/README.pt-BR.txt" "$ROOT/installer/README.txt" "$ROOT/installer/LICENSE-dw1horizon.txt" "$WORK/stage/"
 if [ -n "$ICON" ]; then
-  makensis -V2 -DVERSAO_NUM="$VNUM" -DORIGEM="$WORK/stage" -DICONE="$ICON" -DSAIDA="$OUT" "$ROOT/installer/DigimonWorld.nsi"
+  makensis -V2 -DVERSION_NUM="$VNUM" -DSOURCE="$WORK/stage" -DICON="$ICON" -DOUT="$OUT" "$ROOT/installer/DigimonWorld.nsi"
 else
-  makensis -V2 -DVERSAO_NUM="$VNUM" -DORIGEM="$WORK/stage" -DSAIDA="$OUT" "$ROOT/installer/DigimonWorld.nsi"
+  makensis -V2 -DVERSION_NUM="$VNUM" -DSOURCE="$WORK/stage" -DOUT="$OUT" "$ROOT/installer/DigimonWorld.nsi"
 fi
-echo "instalador: $OUT"
+echo "installer: $OUT"

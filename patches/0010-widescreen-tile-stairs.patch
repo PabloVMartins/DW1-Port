@@ -1,4 +1,4 @@
-# port: widescreen -- escada de ladrilhos olhando a borda esquerda da tela larga
+# port: widescreen -- tile ladder looking at the wide screen's left edge
 --- a/src/main/map.c
 +++ b/src/main/map.c
 @@ -4803,8 +4803,34 @@
@@ -7,10 +7,10 @@
  
 +static void handleTileUpdateOriginal(int32_t input, int32_t force);
 +
-+/* port: widescreen -- a escada que escolhe as 4 colunas de ladrilhos na VRAM olha
-+   para a borda esquerda da tela larga (camera deslocada pela margem durante a
-+   escolha), entao a margem esquerda sempre vem da VRAM; a falta na direita (ate
-+   ~50 px) o port desenha da copia do mapa. Mesma ideia do psx-recomp-port. */
++/* port: widescreen -- the ladder that picks the 4 tile columns in the VRAM looks
++      at the wide screen's left edge (camera shifted by the margin during the
++      choice), so the left margin always comes from the VRAM; what is missing on the right (up to
++      ~50 px) the port draws from the map copy. Same idea as psx-recomp-port. */
  void handleTileUpdate(int32_t input, int32_t force)
  {
 +	extern int dw_ws_margin_px(void);

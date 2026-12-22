@@ -14,7 +14,7 @@ static PsxMachine mach;
 #define EMU_HEAP_LO 0x801C0000u
 #define EMU_HEAP_HI 0x801E8000u
 static uint32_t emu_next = EMU_HEAP_LO;
-/* arena do host em memoria estatica (fica abaixo de 16 MB no executavel de 32 bits) */
+/* host arena in static memory (stays below 16 MB in the 32-bit executable) */
 static uint8_t host_arena[0x40000] __attribute__((aligned(16)));
 static uint32_t host_next;
 typedef struct { uint32_t emu; uint8_t *host; uint32_t size; } Map;
@@ -82,7 +82,7 @@ OrBuf or_alloc(uint32_t size)
     OrBuf b;
     uint32_t sz = (size + 15) & ~15u;
     if (emu_next + sz > EMU_HEAP_HI || host_next + sz > sizeof host_arena || nmaps >= 512) {
-        fprintf(stderr, "oraculo: sem memoria\n"); exit(2);
+        fprintf(stderr, "oracle: out of memory\n"); exit(2);
     }
     b.emu = emu_next; b.host = host_arena + host_next; b.size = size;
     emu_next += sz; host_next += sz;
@@ -127,7 +127,7 @@ uint32_t or_call(uint32_t addr, int nargs, ...)
     for (i = 0; i < nargs && i < 16; i++) a[i] = va_arg(ap, uint32_t);
     va_end(ap);
     r = mips_call(&or_cpu, addr, a, nargs);
-    if (or_cpu.err) { fprintf(stderr, "oraculo: erro ao executar 0x%08X: %s\n", addr, or_cpu.errmsg); exit(3); }
+    if (or_cpu.err) { fprintf(stderr, "oracle: error executing 0x%08X: %s\n", addr, or_cpu.errmsg); exit(3); }
     return r;
 }
 
@@ -150,8 +150,8 @@ int or_cmp_bytes(const char *what, uint32_t emu, const void *host, uint32_t size
     return bad;
 }
 
-/* percorre uma lista a partir de uma entrada da OT; para ao chegar em outra entrada da OT
-   ou no terminador. Compara len e as palavras de cada primitiva. */
+/* walks a list from an OT entry; stops on reaching another OT entry
+   or the terminator. Compares len and the words of each primitive. */
 int or_cmp_ot(const char *what, uint32_t emu_ot, const void *host_ot, int n)
 {
     int i, bad = 0;
@@ -187,27 +187,27 @@ int or_cmp_ot(const char *what, uint32_t emu_ot, const void *host_ot, int n)
             }
             if ((et & 0xFFFFFF) == 0xFFFFFF || (ht & 0xFFFFFF) == 0xFFFFFF) {
                 if ((et & 0xFFFFFF) != 0xFFFFFF || (ht & 0xFFFFFF) != 0xFFFFFF) {
-                    if (or_verbose && bad < 3) printf("    %s: OT[%d] lista termina em lugares diferentes\n", what, i);
+                    if (or_verbose && bad < 3) printf("    %s: OT[%d] list ends in different places\n", what, i);
                     bad++;
                 }
                 break;
             }
             enext = 0x80000000u | (et & 0xFFFFFF);
             hnext = (const uint8_t *)(uintptr_t)(ht & 0xFFFFFF);
-            /* chegou em outra entrada da OT: confere que e a mesma */
+            /* reached another OT entry: checks that it is the same */
             {
                 int ein = enext >= emu_ot && enext < emu_ot + 4u * n;
                 int hin = hnext >= (const uint8_t *)host_ot && hnext < (const uint8_t *)host_ot + 4 * n;
                 if (ein || hin) {
                     if (!ein || !hin || (enext - emu_ot) != (uint32_t)(hnext - (const uint8_t *)host_ot)) {
-                        if (or_verbose && bad < 3) printf("    %s: OT[%d] encadeia para entradas diferentes\n", what, i);
+                        if (or_verbose && bad < 3) printf("    %s: OT[%d] chains to different entries\n", what, i);
                         bad++;
                     }
                     break;
                 }
             }
             ea = enext; hp = hnext; pos++;
-            if (++guard > 100000) { printf("    %s: laco infinito na OT\n", what); bad++; break; }
+            if (++guard > 100000) { printf("    %s: infinite loop in the OT\n", what); bad++; break; }
         }
     }
     return bad;

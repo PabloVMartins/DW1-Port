@@ -1,11 +1,11 @@
-# port: o menu Lab do Horizon (SELECT na pausa) fica escondido; DW_LAB=1 liga
+# port: Horizon's Lab menu (SELECT on pause) stays hidden; DW_LAB=1 turns it on
 --- a/src/main/utils2.c
 +++ b/src/main/utils2.c
 @@ -61,6 +61,7 @@
  void createPauseBox(void);
  void handlePause(void);
  void modLabMenu(uint32_t *input, uint32_t *previous); /* MOD: mod_lab.c */
-+int dw_lab_enabled(void); /* port: o menu Lab (trapacas) so com DW_LAB=1 */
++int dw_lab_enabled(void); /* port: the Lab (cheats) menu only with DW_LAB=1 */
  void renderPauseBox(int32_t instanceId);
  void setPosDataPolyFT4(POLY_FT4 *prim, int16_t posX, int16_t posY, int16_t width, int16_t height);
  void setUVDataPolyFT4(POLY_FT4 *prim, int16_t xPos, int16_t yPos, int16_t width, int16_t height);

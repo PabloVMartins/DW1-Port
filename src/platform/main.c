@@ -1,8 +1,8 @@
-/* dw_port: ponto de entrada do port nativo de Digimon World.
+/* dw_port: entry point of the native Digimon World port.
  *
- * Fase 1: abre o disco, le SYSTEM.CNF, localiza o executavel principal
- * (PS-X EXE) e mostra o cabecalho. Com SDL3 disponivel abre tambem uma
- * janela 320x240 (escalada) que sera o destino da camada de GPU.
+ * Phase 1: opens the disc, reads SYSTEM.CNF, locates the main executable
+ * (PS-X EXE) and shows its header. With SDL3 available it also opens a
+ * 320x240 window (scaled) that will be the target of the GPU layer.
  */
 #include <ctype.h>
 #include <stdio.h>
@@ -21,7 +21,7 @@ static uint32_t rd32(const uint8_t *p)
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
-/* Le um arquivo inteiro do disco para a memoria. */
+/* Reads a whole file from the disc into memory. */
 static uint8_t *load_file(Disc *d, const DiscFile *f, size_t *out_size)
 {
     FILE *tmp = tmpfile();
@@ -53,7 +53,7 @@ static int parse_boot_name(const char *cnf, char *out, size_t outsz)
     if (!p) return -1;
     p++;
     start = p;
-    /* pula ate depois do ultimo '\' ou ':' da linha */
+    /* skips to after the last '\' or ':' of the line */
     while (*p && *p != '\r' && *p != '\n') {
         if (*p == '\\' || *p == ':') start = p + 1;
         p++;
@@ -74,68 +74,68 @@ int main(int argc, char **argv)
     char boot[64];
 
     if (argc < 2) {
-        fprintf(stderr, "uso: %s <disco.bin|disco.iso>\n", argv[0]);
+        fprintf(stderr, "usage: %s <disc.bin|disc.iso>\n", argv[0]);
         return 2;
     }
     if (disc_open(&disc, argv[1]) != 0) {
-        fprintf(stderr, "erro: imagem de disco nao reconhecida: %s\n", argv[1]);
+        fprintf(stderr, "error: disc image not recognized: %s\n", argv[1]);
         return 1;
     }
 
     if (disc_find(&disc, "/SYSTEM.CNF", &f) != 0) {
-        fprintf(stderr, "erro: SYSTEM.CNF nao encontrado (e um disco de PS1?)\n");
+        fprintf(stderr, "error: SYSTEM.CNF not found (is it a PS1 disc?)\n");
         return 1;
     }
     cnf = load_file(&disc, &f, &cnf_size);
-    if (!cnf) { fprintf(stderr, "erro ao ler SYSTEM.CNF\n"); return 1; }
+    if (!cnf) { fprintf(stderr, "error reading SYSTEM.CNF\n"); return 1; }
     printf("--- SYSTEM.CNF ---\n%s\n------------------\n", (const char *)cnf);
 
     if (parse_boot_name((const char *)cnf, boot, sizeof(boot)) != 0) {
-        fprintf(stderr, "erro: linha BOOT nao encontrada\n");
+        fprintf(stderr, "error: BOOT line not found\n");
         return 1;
     }
     free(cnf);
-    printf("executavel principal: %s\n", boot);
+    printf("main executable: %s\n", boot);
 
     {
         char path[80];
         snprintf(path, sizeof(path), "/%s", boot);
         if (disc_find(&disc, path, &f) != 0) {
-            fprintf(stderr, "erro: %s nao encontrado no disco\n", boot);
+            fprintf(stderr, "error: %s not found on the disc\n", boot);
             return 1;
         }
     }
     exe = load_file(&disc, &f, &exe_size);
     if (!exe || exe_size < 0x800 || memcmp(exe, "PS-X EXE", 8) != 0) {
-        fprintf(stderr, "erro: %s nao e um PS-X EXE valido\n", boot);
+        fprintf(stderr, "error: %s is not a valid PS-X EXE\n", boot);
         return 1;
     }
-    printf("PS-X EXE: PC=0x%08X GP=0x%08X carga=0x%08X tamanho=%u SP=0x%08X\n",
+    printf("PS-X EXE: PC=0x%08X GP=0x%08X load=0x%08X size=%u SP=0x%08X\n",
            rd32(exe + 0x10), rd32(exe + 0x14), rd32(exe + 0x18), rd32(exe + 0x1C), rd32(exe + 0x30));
-    /* Fase 2: carrega o executavel e cada overlay na RAM emulada de 2 MB */
+    /* Phase 2: loads the executable and each overlay into the emulated 2 MB RAM */
     {
         PsxMachine m;
         PsxExeInfo info;
         size_t i, n;
         const PsxOverlayDef *t;
 
-        if (psx_init(&m) != 0) { fprintf(stderr, "erro: sem memoria\n"); return 1; }
+        if (psx_init(&m) != 0) { fprintf(stderr, "error: out of memory\n"); return 1; }
         if (psx_load_exe(&m, exe, exe_size, &info) != 0) {
-            fprintf(stderr, "erro: nao consegui carregar %s na RAM emulada\n", boot);
+            fprintf(stderr, "error: could not load %s into the emulated RAM\n", boot);
             return 1;
         }
-        printf("RAM: executavel em 0x%08X..0x%08X\n", info.load_addr, info.load_addr + info.size);
+        printf("RAM: executable at 0x%08X..0x%08X\n", info.load_addr, info.load_addr + info.size);
         t = psx_overlay_table(&n);
         for (i = 0; i < n; i++) {
             long sz;
             if (t[i].load_addr == 0) {
-                printf("overlay %-5s endereco desconhecido (ainda nao carregado)\n", t[i].name);
+                printf("overlay %-5s unknown address (not loaded yet)\n", t[i].name);
                 continue;
             }
-            /* cada overlay e testado numa RAM limpa de overlays: copia so a regiao */
+            /* each overlay is tested in an overlay-free RAM: copies only the region */
             sz = psx_load_overlay(&m, &disc, &t[i]);
             if (sz < 0)
-                printf("overlay %-5s FALHOU (nao cabe na RAM ou arquivo ausente)\n", t[i].name);
+                printf("overlay %-5s FAILED (does not fit in RAM or file missing)\n", t[i].name);
             else
                 printf("overlay %-5s 0x%08X..0x%08X (%ld bytes)%s\n", t[i].name, t[i].load_addr,
                        t[i].load_addr + (uint32_t)sz,
@@ -159,7 +159,7 @@ int main(int argc, char **argv)
         win = SDL_CreateWindow("Digimon World (port)", 960, 720, SDL_WINDOW_RESIZABLE);
         ren = win ? SDL_CreateRenderer(win, NULL) : NULL;
         if (!win || !ren) {
-            fprintf(stderr, "erro ao criar janela: %s\n", SDL_GetError());
+            fprintf(stderr, "error creating the window: %s\n", SDL_GetError());
             return 1;
         }
         SDL_SetRenderLogicalPresentation(ren, 320, 240, SDL_LOGICAL_PRESENTATION_LETTERBOX);
@@ -176,7 +176,7 @@ int main(int argc, char **argv)
         SDL_Quit();
     }
 #else
-    printf("(compilado sem SDL3: janela desativada)\n");
+    printf("(built without SDL3: window disabled)\n");
 #endif
     disc_close(&disc);
     return 0;

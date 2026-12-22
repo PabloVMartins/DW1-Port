@@ -1,4 +1,4 @@
-/* Testes da GPU em software, pixel a pixel. Sai com 0 se tudo passar. */
+/* Software GPU tests, pixel by pixel. Exits with 0 if everything passes. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,23 +36,23 @@ static void test_fill_and_vram(void)
     gp0(w, 3);
     CHECK_EQ(PX(16, 32), 0x001F);                   /* vermelho 5 bits */
     CHECK_EQ(PX(16 + 47, 32 + 7), 0x001F);
-    CHECK_EQ(PX(16 + 48, 32), 0);                   /* largura arredondada para multiplo de 16 */
+    CHECK_EQ(PX(16 + 48, 32), 0);                   /* width rounded to a multiple of 16 */
     CHECK_EQ(PX(16, 32 + 8), 0);
     CHECK_EQ(count_nonzero(0, 0, 1023, 511), 48 * 8);
 
-    /* carga/leitura de VRAM, com a volta nas bordas */
+    /* VRAM load/read, wrapping around the edges */
     for (i = 0; i < 6; i++) buf[i] = (uint16_t)(0x100 + i);
-    gpu_load_image(G, 1022, 510, 3, 2, buf);        /* da a volta em x e em y */
+    gpu_load_image(G, 1022, 510, 3, 2, buf);        /* wraps in x and y */
     CHECK_EQ(PX(1022, 510), 0x100); CHECK_EQ(PX(1023, 510), 0x101); CHECK_EQ(PX(0, 510), 0x102);
     CHECK_EQ(PX(1022, 511), 0x103); CHECK_EQ(PX(0, 511), 0x105);
     gpu_store_image(G, 1022, 510, 3, 2, out);
     CHECK(memcmp(buf, out, 6 * 2) == 0);
 
-    /* mover com sobreposicao nao corrompe */
+    /* moving with overlap does not corrupt */
     gpu_move_image(G, 1022, 510, 1023, 510, 3, 1);
     CHECK_EQ(PX(1023, 510), 0x100); CHECK_EQ(PX(0, 510), 0x101); CHECK_EQ(PX(1, 510), 0x102);
 
-    /* GP0 0x80: copia VRAM->VRAM */
+    /* GP0 0x80: VRAM->VRAM copy */
     fresh();
     PX(5, 5) = 0x1234; PX(6, 5) = 0x4321;
     { uint32_t c[4] = { 0x80000000u, XY(5, 5), XY(100, 200), (1u << 16) | 2 }; gp0(c, 4); }
@@ -77,14 +77,14 @@ static void test_flat(void)
     CHECK_EQ(PX(29, 29), 0x03E0);
     CHECK_EQ(PX(30, 25), 0);                        /* borda direita/inferior excluida */
     CHECK_EQ(PX(25, 30), 0);
-    CHECK_EQ(count_nonzero(20, 20, 40, 40), 100);   /* quadrilatero 10x10 sem furo na diagonal */
+    CHECK_EQ(count_nonzero(20, 20, 40, 40), 100);   /* 10x10 quad with no hole on the diagonal */
 
-    /* orientacao invertida desenha igual */
+    /* inverted orientation draws the same */
     fresh();
     { uint32_t t2[4] = { 0x20FFFFFFu, XY(0, 0), XY(0, 10), XY(10, 0) }; gp0(t2, 4); }
     CHECK_EQ(count_nonzero(0, 0, 40, 40), 55);
 
-    /* triangulo degenerado e grande demais nao desenham */
+    /* degenerate and too-large triangles do not draw */
     fresh();
     { uint32_t d[4] = { 0x20FFFFFFu, XY(0, 0), XY(5, 5), XY(10, 10) }; gp0(d, 4); }
     CHECK_EQ(count_nonzero(0, 0, 40, 40), 0);
@@ -94,7 +94,7 @@ static void test_flat(void)
 
 static void test_gouraud(void)
 {
-    /* quadrilatero 16x4 com gradiente horizontal preto -> branco */
+    /* 16x4 quad with a horizontal black -> white gradient */
     uint32_t q[9] = { 0x38000000u, XY(0, 0), 0x00FFFFFFu, XY(16, 0), 0x00000000u, XY(0, 4), 0x00FFFFFFu, XY(16, 4) };
     int r8, g8, b8;
     uint16_t p;
@@ -114,7 +114,7 @@ static void setup_tex4(void)
     cmd1(0xE1000000u);                               /* pagina (0,0), 4 bits, abr 0 */
     PX(0, 500) = 0x0000;                             /* CLUT: indice 0 = transparente */
     PX(1, 500) = 0x03E0;                             /* indice 1 = verde */
-    PX(2, 500) = 0x8001;                             /* indice 2 = vermelho com bit STP */
+    PX(2, 500) = 0x8001;                             /* index 2 = red with STP bit */
     PX(0, 0) = 0x1111;                               /* v=0: u=0..3 -> indice 1 */
     PX(0, 1) = 0x0000;                               /* v=1: transparente */
     PX(1, 0) = 0x2222;                               /* u=4..7 -> indice 2 */
@@ -127,7 +127,7 @@ static void test_textured(void)
 
     fresh(); setup_tex4();
     s[0] = 0x65808080u; s[1] = XY(100, 100); s[2] = clut | 0x0000; s[3] = (2u << 16) | 4;  /* raw */
-    PX(100, 101) = 0x7FFF;                           /* fundo nao nulo */
+    PX(100, 101) = 0x7FFF;                           /* non-zero background */
     gp0(s, 4);
     CHECK_EQ(PX(100, 100), 0x03E0);
     CHECK_EQ(PX(103, 100), 0x03E0);
@@ -135,22 +135,22 @@ static void test_textured(void)
     CHECK_EQ(PX(100, 101), 0x7FFF);                  /* texel 0 = transparente: fundo intacto */
 
     fresh(); setup_tex4();
-    s[0] = 0x64808080u;                              /* modulado por 0x80 = identidade */
+    s[0] = 0x64808080u;                              /* modulated by 0x80 = identity */
     gp0(s, 4);
     CHECK_EQ(PX(100, 100), 0x03E0);
 
     fresh(); setup_tex4();
-    s[0] = 0x64404040u;                              /* metade da cor: 31*64>>7 = 15 */
+    s[0] = 0x64404040u;                              /* half the colour: 31*64>>7 = 15 */
     gp0(s, 4);
     CHECK_EQ(PX(100, 100), 15 << 5);
 
-    /* bit STP do texel e preservado no VRAM */
+    /* the texel's STP bit is preserved in the VRAM */
     fresh(); setup_tex4();
     s[0] = 0x65808080u; s[2] = clut | 0x0004; s[3] = (1u << 16) | 1;                       /* u=4 -> indice 2 */
     gp0(s, 4);
     CHECK_EQ(PX(100, 100), 0x8001);
 
-    /* poligono texturizado: quadrado 8x1 com o mesmo mapeamento 1:1 */
+    /* textured polygon: 8x1 square with the same 1:1 mapping */
     fresh(); setup_tex4();
     {
         uint32_t q[9] = { 0x2D808080u, XY(50, 50), clut | 0x0000, XY(54, 50), (0u << 16) | 0x0004,
@@ -160,7 +160,7 @@ static void test_textured(void)
         CHECK_EQ(PX(50, 50), 0x03E0);
         CHECK_EQ(PX(53, 50), 0x03E0);
         CHECK_EQ(PX(54, 50), 0);
-        CHECK_EQ(PX(50, 51), 0);                     /* ainda a linha transparente */
+        CHECK_EQ(PX(50, 51), 0);                     /* still the transparent row */
     }
 }
 
@@ -169,7 +169,7 @@ static void test_textured_more(void)
     uint32_t clut = (uint32_t)((500 << 6) | 0) << 16;
     uint32_t s[4];
 
-    /* modulacao nos 3 canais: texel branco (31,31,31) * cor (0x40,0x20,0x60)/128 */
+    /* modulation on the 3 channels: white texel (31,31,31) * colour (0x40,0x20,0x60)/128 */
     fresh(); setup_tex4();
     PX(3, 500) = 0x7FFF;
     PX(2, 0) = 0x3333;                               /* u=8..11 -> indice 3 */
@@ -178,24 +178,24 @@ static void test_textured_more(void)
     CHECK_EQ(PX(10, 10) & 31, (31 * 0x20) >> 7);            /* R = 7  */
     CHECK_EQ((PX(10, 10) >> 5) & 31, (31 * 0x40) >> 7);     /* G = 15 */
     CHECK_EQ((PX(10, 10) >> 10) & 31, (31 * 0x60) >> 7);    /* B = 23 */
-    /* modulacao satura em 31 */
+    /* modulation saturates at 31 */
     s[0] = 0x64FFFFFFu; s[1] = XY(11, 10);
     gp0(s, 4);
     CHECK_EQ(PX(11, 10), 0x7FFF);
 
-    /* poligono: texel 0 e transparente, e o deslocamento de desenho vale para poligonos */
+    /* polygon: texel 0 is transparent, and the draw offset applies to polygons */
     fresh(); setup_tex4();
     cmd1(0xE5000000u | (3u << 11) | 2u);             /* deslocamento (2,3) */
     {
         uint32_t q[9] = { 0x2D808080u, XY(50, 50), clut | 0x0000, XY(54, 50), 0x0004,
                           XY(50, 52), 0x0200, XY(54, 52), 0x0204 };   /* 4x2: v=0 verde, v=1 transparente */
-        PX(52, 54) = 0x7FFF; PX(55, 54) = 0x7FFF;      /* fundo nao nulo: transparente nao pode escurecer */
+        PX(52, 54) = 0x7FFF; PX(55, 54) = 0x7FFF;      /* non-zero background: transparent must not darken */
         gp0(q, 9);
         CHECK_EQ(PX(52, 53), 0x03E0);                /* (50,50) + (2,3) */
         CHECK_EQ(PX(55, 53), 0x03E0);
         CHECK_EQ(PX(52, 54), 0x7FFF);                /* linha v=1: transparente, fundo intacto */
         CHECK_EQ(PX(55, 54), 0x7FFF);
-        CHECK_EQ(PX(50, 50), 0);                     /* sem deslocamento, nada */
+        CHECK_EQ(PX(50, 50), 0);                     /* without offset, nothing */
     }
 }
 
@@ -217,7 +217,7 @@ static void test_semitrans(void)
         CHECK_EQ((PX(50, 50) >> 5) & 31, expect[mode]);
         CHECK_EQ((PX(50, 50) >> 10) & 31, expect[mode]);
     }
-    /* sem a flag de semitransparencia, substitui */
+    /* without the semi-transparency flag, it replaces */
     fresh(); PX(50, 50) = back;
     { uint32_t o[2] = { 0x68202020u, XY(50, 50) }; gp0(o, 2); }              /* 0x68 = 1x1 opaco */
     CHECK_EQ(PX(50, 50) & 31, 4);
@@ -247,22 +247,22 @@ static void test_clip_offset_mask(void)
     cmd1(0xE6000001u);                               /* set_mask */
     { uint32_t r[2] = { 0x68FF0000u, XY(3, 3) }; gp0(r, 2); }
     CHECK_EQ(PX(3, 3) >> 15, 1);
-    cmd1(0xE6000002u);                               /* check_mask: nao sobrescreve pixels marcados */
+    cmd1(0xE6000002u);                               /* check_mask: does not overwrite marked pixels */
     { uint32_t r[2] = { 0x680000FFu, XY(3, 3) }; gp0(r, 2); }
-    CHECK_EQ(PX(3, 3) & 0x7FFF, 31 << 10);          /* continua azul: o 2o desenho (vermelho) foi bloqueado */
+    CHECK_EQ(PX(3, 3) & 0x7FFF, 31 << 10);          /* stays blue: the 2nd draw (red) was blocked */
     CHECK_EQ(PX(3, 3) >> 15, 1);
 }
 
 static void test_cpu_to_vram(void)
 {
-    /* cabecalho + 3 palavras = 6 pixels de uma imagem 3x2 em (7,9) */
+    /* header + 3 words = 6 pixels of a 3x2 image at (7,9) */
     uint32_t p[6] = { 0xA0000000u, XY(7, 9), (2u << 16) | 3, 0x00020001u, 0x00040003u, 0x00060005u };
     fresh();
     gp0(p, 6);
     CHECK_EQ(PX(7, 9), 1); CHECK_EQ(PX(8, 9), 2); CHECK_EQ(PX(9, 9), 3);
     CHECK_EQ(PX(7, 10), 4); CHECK_EQ(PX(8, 10), 5); CHECK_EQ(PX(9, 10), 6);
     CHECK_EQ(PX(10, 9), 0);
-    /* pacote curto: so grava o que veio */
+    /* short packet: only writes what came */
     fresh();
     gp0(p, 4);
     CHECK_EQ(PX(7, 9), 1); CHECK_EQ(PX(8, 9), 2); CHECK_EQ(PX(9, 9), 0);
@@ -280,7 +280,7 @@ static void test_lines(void)
     gp0(d, 3);
     CHECK_EQ(PX(0, 5), 0x7FFF); CHECK_EQ(PX(9, 14), 0x7FFF); CHECK_EQ(PX(4, 9), 0x7FFF);
 
-    /* linha em polilinha com terminador */
+    /* polyline with terminator */
     fresh();
     { uint32_t p[6] = { 0x48FFFFFFu, XY(0, 0), XY(4, 0), XY(4, 4), 0x55555555u, 0 };
       gp0(p, 6);
@@ -300,12 +300,12 @@ static void test_display(void)
     PX(103, 50) = 0x7FFF;
     gpu_display_rgba(G, out, 16, 4, &w, &h);
     CHECK_EQ(w, 4); CHECK_EQ(h, 2);
-    CHECK_EQ(out[0], 0xFF0000FFu);                   /* RGBA em memoria: R no byte baixo */
+    CHECK_EQ(out[0], 0xFF0000FFu);                   /* RGBA in memory: R in the low byte */
     CHECK_EQ(out[1], 0xFF00FF00u);
     CHECK_EQ(out[2], 0xFFFF0000u);
     CHECK_EQ(out[3], 0xFFFFFFFFu);
 
-    /* modo 24 bits: pixels de 3 bytes (R,G,B) em sequencia */
+    /* 24-bit mode: 3-byte pixels (R,G,B) in sequence */
     fresh();
     G->disp_x = 0; G->disp_y = 0; G->disp_w = 2; G->disp_h = 1; G->disp_rgb24 = 1;
     PX(0, 0) = 0x2211;                               /* bytes 0x11, 0x22 */
@@ -334,7 +334,7 @@ int main(void)
     test_cpu_to_vram();
     test_lines();
     test_display();
-    printf(fails ? "gpu: HOUVE %d FALHAS\n" : "gpu: todos os testes passaram\n", fails);
+    printf(fails ? "gpu: %d FAILURES\n" : "gpu: all tests passed\n", fails);
     free(G);
     return fails ? 1 : 0;
 }

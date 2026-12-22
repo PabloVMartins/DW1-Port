@@ -1,7 +1,7 @@
-/* model_demo: desenha um Digimon do disco usando a libgs reimplementada.
- *   model_demo disco.bin [numero_do_digimon] [--png arquivo.ppm] [--window]
- * Monta o modelo como o jogo faz (loadMMD + initializeDigimonObject + renderDigimon):
- * esqueleto, nomes e contagem de ossos vem do SLUS_010.32 dentro do disco. */
+/* model_demo: draws a Digimon from the disc using the reimplemented libgs.
+ *   model_demo disc.bin [digimon_number] [--png file.ppm] [--window]
+ * Builds the model as the game does (loadMMD + initializeDigimonObject + renderDigimon):
+ * skeleton, names and bone count come from the SLUS_010.32 inside the disc. */
 #include "../src/gs/gs_internal.h"
 #include "../src/disc/disc.h"
 #include "../src/psx/psx_mem.h"
@@ -21,10 +21,10 @@ FN(GsTMDfastTG3L); FN(GsTMDfastTG3NL); FN(GsTMDfastTNG3); FN(GsTMDfastF4L); FN(G
 FN(GsTMDfastTF4NL); FN(GsTMDfastTNF4); FN(GsTMDfastG4L); FN(GsTMDfastTG4L); FN(GsTMDfastTG4NL);
 FN(GsTMDfastTNG4); FN(GsTMDfastF4NL); FN(GsTMDfastNF4);
 
-/* enderecos de dados no exe (config/us/symbols.txt do decomp) */
+/* data addresses in the exe (config/us/symbols.txt of the decomp) */
 #define A_DIGIMON_SKELETONS      0x8011CE60u
 #define A_PTR_DIGIMON_FILE_NAMES 0x8011D19Cu
-#define A_DIGIMON_DATA           0x8012CEB4u  /* 180 x 0x34 bytes, boneCount em +20 */
+#define A_DIGIMON_DATA           0x8012CEB4u  /* 180 x 0x34 bytes, boneCount at +20 */
 
 typedef struct { signed char objIndex, parentIndex; } SkeletonBone;
 typedef struct {
@@ -40,7 +40,7 @@ static u_long scratch[256];
 static Bone bones[64];
 static uint8_t *ram;
 
-/* le do disco ou, se argv[1] for uma pasta com arquivos extraidos, da pasta */
+/* reads from the disc or, if argv[1] is a folder with extracted files, from the folder */
 static Disc *g_disc;
 static const char *g_dir;
 static uint8_t *read_any(const char *path, size_t *n)
@@ -87,7 +87,7 @@ static void init_fcall(void)
     GsFCALL4.nf4[GsDivMODE_NDIV] = GsTMDfastNF4;
 }
 
-/* graphics.c: updateTMDTextureData (copia do decomp) */
+/* graphics.c: updateTMDTextureData (copy from the decomp) */
 static void update_tmd_texture(int32_t *tmd, int32_t clutX, int32_t x, int32_t y, int32_t tpage)
 {
     int32_t i, j, nobj, clut = (y << 8) + x, tpages = tpage << 16, clutXs = clutX << 16;
@@ -142,7 +142,7 @@ int main(int argc, char **argv)
     PsxExeInfo info;
     size_t n, tn;
     uint8_t *exe, *mmd, *alltim;
-    int type = 0, nb, i, frame, janela = 0;
+    int type = 0, nb, i, frame, windowed = 0;
     const char *ppm = NULL;
     char name[16], path[64];
     uint32_t mmd0, mmd1, tmd_off, skel;
@@ -153,20 +153,20 @@ int main(int argc, char **argv)
 
     for (i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "--png") && i + 1 < argc) ppm = argv[++i];
-        else if (!strcmp(argv[i], "--window")) janela = 1;
+        else if (!strcmp(argv[i], "--window")) windowed = 1;
         else type = atoi(argv[i]);
     }
-    if (argc < 2) { fprintf(stderr, "uso: model_demo disco.bin [n] [--png f.ppm] [--window]\n"); return 2; }
+    if (argc < 2) { fprintf(stderr, "usage: model_demo disc.bin [n] [--png f.ppm] [--window]\n"); return 2; }
     if (disc_open(&d, argv[1]) == 0) g_disc = &d; else g_dir = argv[1];
-    if ((uintptr_t)mmd_buf > 0xFFFFFF) { fprintf(stderr, "executavel precisa de base baixa\n"); return 1; }
+    if ((uintptr_t)mmd_buf > 0xFFFFFF) { fprintf(stderr, "executable needs a low base\n"); return 1; }
     exe = read_any("SLUS_010.32", &n);
     psx_init(&m);
-    if (!exe || psx_load_exe(&m, exe, n, &info)) { fprintf(stderr, "exe nao encontrado\n"); return 1; }
+    if (!exe || psx_load_exe(&m, exe, n, &info)) { fprintf(stderr, "exe not found\n"); return 1; }
     ram = m.ram;
     dw_libgte_set_exe_ram(ram);
     if (type < 0 || type >= 180) type = 0;
 
-    /* nome do arquivo, ossos e esqueleto a partir das tabelas do exe */
+    /* file name, bones and skeleton from the exe tables */
     strncpy(name, (const char *)ram + (r32(A_PTR_DIGIMON_FILE_NAMES + 4 * type) & 0x1FFFFF), 15);
     name[15] = 0;
     nb = (int)r32(A_DIGIMON_DATA + 0x34 * type + 20);
@@ -174,7 +174,7 @@ int main(int argc, char **argv)
     snprintf(path, sizeof path, "CHDAT/MMD%d/%s.MMD", type / 30, name);
     printf("digimon %d: %s (%s), %d ossos\n", type, (const char *)ram + ((A_DIGIMON_DATA + 0x34 * type) & 0x1FFFFF), path, nb);
     mmd = read_any(path, &n);
-    if (!mmd || n > sizeof mmd_buf || nb <= 0 || nb > 64) { fprintf(stderr, "modelo nao encontrado: %s\n", path); return 1; }
+    if (!mmd || n > sizeof mmd_buf || nb <= 0 || nb > 64) { fprintf(stderr, "model not found: %s\n", path); return 1; }
     memcpy(mmd_buf, mmd, n);
     mmd0 = mmd_buf[0]; mmd1 = mmd_buf[1];
     tmd_off = mmd0;
@@ -186,7 +186,7 @@ int main(int argc, char **argv)
     init_fcall();
     for (i = 0; i < 2; i++) { ot[i].length = 10; ot[i].org = (GsOT_TAG *)ot_tags[i]; }
 
-    /* textura: ALLTIM.TIM, 9 setores por digimon (loadDigimonTexture) */
+    /* texture: ALLTIM.TIM, 9 sectors per digimon (loadDigimonTexture) */
     alltim = read_any("CHDAT/ALLTIM.TIM", &tn);
     if (alltim && (size_t)(type * 9 + 9) * 2048 <= tn) {
         GsIMAGE img;
@@ -239,7 +239,7 @@ int main(int argc, char **argv)
     GsSetLightMode(0);
 
 #ifdef DW_HAVE_SDL3
-    if (janela && dw_present_init("Digimon World port - modelo", 3)) return 1;
+    if (windowed && dw_present_init("Digimon World port - model", 3)) return 1;
 #endif
     for (frame = 0;; frame++) {
         int buf = GsGetActiveBuff();
@@ -261,7 +261,7 @@ int main(int argc, char **argv)
         GsSortClear(30, 40, 70, &ot[buf]);
         GsDrawOt(&ot[buf]);
 #ifdef DW_HAVE_SDL3
-        if (janela) { if (!dw_present_frame()) break; continue; }
+        if (windowed) { if (!dw_present_frame()) break; continue; }
 #endif
         if (frame == 2) {
             if (ppm) write_ppm(ppm);
@@ -280,6 +280,6 @@ int main(int argc, char **argv)
         }
     }
     printf("disp: en=%d x=%d y=%d w=%d h=%d; PSDIDX=%d\n", dw_gpu.disp_enabled, dw_gpu.disp_x, dw_gpu.disp_y, dw_gpu.disp_w, dw_gpu.disp_h, PSDIDX);
-    printf("primitivas desenhadas: %u, desconhecidas: %u\n", dw_gpu.prims_drawn, dw_gpu.prims_unknown);
+    printf("primitives drawn: %u, unknown: %u\n", dw_gpu.prims_drawn, dw_gpu.prims_unknown);
     return 0;
 }

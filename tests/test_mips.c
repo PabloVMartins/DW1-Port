@@ -1,4 +1,4 @@
-/* Testes do interpretador MIPS com programas montados a mao. */
+/* MIPS interpreter tests with hand-assembled programs. */
 #include "../src/psx/mips.h"
 #include "../src/gte/gte.h"
 #include <stdio.h>
@@ -22,7 +22,7 @@ int main(void)
     uint32_t a[4], r;
     mips_init(&m, ram);
 
-    /* soma 1..a0 com laco e delay slot: v0 = 0; do { v0 += a0; a0--; } while (a0 != 0) */
+    /* sums 1..a0 with a loop and delay slot: v0 = 0; do { v0 += a0; a0--; } while (a0 != 0) */
     {
         uint32_t p[] = {
             R(0, 0, 2, 0, 0x21),            /* addu v0,zero,zero */
@@ -34,40 +34,40 @@ int main(void)
         put(0x80100000, p, 7);
         a[0] = 100;
         r = mips_call(&m, 0x80100000, a, 1);
-        CHECK(!m.err && r == 5050, "laco de soma");
+        CHECK(!m.err && r == 5050, "sum loop");
     }
-    /* delay slot de branch executa mesmo quando tomado */
+    /* branch delay slot executes even when taken */
     {
         uint32_t p[] = {
             I(9, 0, 2, 1),                  /* addiu v0,zero,1 */
-            I(4, 0, 0, 2),                  /* beq zero,zero,+2 (pula 1 instrucao apos o slot) */
+            I(4, 0, 0, 2),                  /* beq zero,zero,+2 (skips 1 instruction after the slot) */
             I(9, 2, 2, 10),                 /* delay: addiu v0,v0,10 */
             I(9, 2, 2, 100),                /* pulada */
             JR_RA, NOP };
         put(0x80100100, p, 6);
         r = mips_call(&m, 0x80100100, a, 0);
-        CHECK(!m.err && r == 11, "delay slot de branch");
+        CHECK(!m.err && r == 11, "branch delay slot");
     }
-    /* atraso de load: a instrucao seguinte ve o valor ANTIGO */
+    /* load delay: the next instruction sees the OLD value */
     {
         uint32_t p[] = {
             I(0x23, 4, 2, 0),               /* lw v0,0(a0) */
-            R(2, 0, 3, 0, 0x21),            /* addu v1,v0,zero  (ve v0 antigo = 7) */
-            R(2, 0, 5, 0, 0x21),            /* addu a1,v0,zero  (ve o valor carregado) */
+            R(2, 0, 3, 0, 0x21),            /* addu v1,v0,zero  (sees the old v0 = 7) */
+            R(2, 0, 5, 0, 0x21),            /* addu a1,v0,zero  (sees the loaded value) */
             R(0, 3, 2, 0, 0x21),            /* v0 = v1 ... */
             JR_RA, NOP };
         put(0x80100200, p, 6);
         mips_wr32(&m, 0x80110000, 1234);
         a[0] = 0x80110000;
         m.r[2] = 7;
-        /* mips_call zera registradores; usamos a pilha para injetar v0 antigo via programa */
+        /* mips_call zeroes the registers; we use the stack to inject the old v0 through the program */
         uint32_t q[] = { I(9, 0, 2, 7), I(0x23, 4, 2, 0), R(2, 0, 3, 0, 0x21), R(2, 0, 5, 0, 0x21),
                          R(3, 5, 6, 0, 0x21), JR_RA, R(3, 0, 2, 0, 0x21) };
         (void)p;
         put(0x80100300, q, 7);
         r = mips_call(&m, 0x80100300, a, 1);
-        CHECK(!m.err && r == 7, "atraso de load (v1 deve ser o valor antigo 7)");
-        CHECK(m.r[5] == 1234, "apos o atraso o valor carregado aparece");
+        CHECK(!m.err && r == 7, "load delay (v1 must be the old value 7)");
+        CHECK(m.r[5] == 1234, "after the delay the loaded value shows up");
     }
     /* mult/div/hi/lo, signed e unsigned */
     {
@@ -82,10 +82,10 @@ int main(void)
         put(0x80100400, p, 8);
         a[0] = (uint32_t)-7; a[1] = 2;
         mips_call(&m, 0x80100400, a, 2);
-        CHECK(m.r[2] == (uint32_t)-14 && m.r[3] == 0xFFFFFFFFu, "mult com sinal");
-        CHECK((int32_t)m.r[6] == -3 && (int32_t)m.r[7] == -1, "div com sinal (trunca para zero)");
+        CHECK(m.r[2] == (uint32_t)-14 && m.r[3] == 0xFFFFFFFFu, "signed mult");
+        CHECK((int32_t)m.r[6] == -3 && (int32_t)m.r[7] == -1, "signed div (truncates toward zero)");
     }
-    /* lwl/lwr: leitura nao alinhada de 0x80110011 */
+    /* lwl/lwr: unaligned read of 0x80110011 */
     {
         uint32_t p[] = {
             I(0x22, 4, 2, 3),               /* lwl v0,3(a0) */
@@ -97,7 +97,7 @@ int main(void)
         put(0x80100500, p, 5);
         a[0] = 0x80110011;
         r = mips_call(&m, 0x80100500, a, 1);
-        CHECK(!m.err && r == 0x14131211u, "lwl/lwr nao alinhado");
+        CHECK(!m.err && r == 0x14131211u, "unaligned lwl/lwr");
     }
     /* swl/swr */
     {
@@ -108,9 +108,9 @@ int main(void)
         a[0] = 0x80110021; a[1] = 0xAABBCCDD;
         mips_call(&m, 0x80100600, a, 2);
         CHECK(b[1] == 0xDD && b[2] == 0xCC && b[3] == 0xBB && b[4] == 0xAA && b[0] == 0xEE && b[5] == 0xEE,
-              "swl/swr nao alinhado");
+              "unaligned swl/swr");
     }
-    /* argumentos na pilha (5o argumento) e chamada via jal/jr */
+    /* arguments on the stack (5th argument) and call via jal/jr */
     {
         uint32_t p[] = {
             I(0x23, 29, 2, 16),             /* lw v0,16(sp) */
@@ -120,12 +120,12 @@ int main(void)
         put(0x80100700, p, 4);
         a[0] = 3; a[1] = 0; a[2] = 0; a[3] = 0;
         { uint32_t args[5] = { 3, 0, 0, 0, 39 }; r = mips_call(&m, 0x80100700, args, 5); }
-        CHECK(r == 42, "5o argumento na pilha");
+        CHECK(r == 42, "5th argument on the stack");
     }
-    /* GTE: mtc2 / mfc2 e comando (SQR) */
+    /* GTE: mtc2 / mfc2 and command (SQR) */
     {
         uint32_t p[] = {
-            R(4, 0, 0, 0, 0) | 0,           /* placeholder substituido abaixo */
+            R(4, 0, 0, 0, 0) | 0,           /* placeholder replaced below */
             JR_RA, NOP };
         (void)p;
         uint32_t q[] = {
@@ -139,7 +139,7 @@ int main(void)
         dw_gte_reset();
         a[0] = 5; a[1] = 6; a[2] = 7;
         r = mips_call(&m, 0x80100800, a, 3);
-        CHECK(!m.err && r == 25, "GTE: SQR(5)=25 em MAC1");
+        CHECK(!m.err && r == 25, "GTE: SQR(5)=25 in MAC1");
     }
     /* acesso invalido deve ser detectado */
     {
@@ -147,9 +147,9 @@ int main(void)
         put(0x80100900, p, 4);
         a[0] = 0x40000000;
         mips_call(&m, 0x80100900, a, 1);
-        CHECK(m.err, "acesso fora da RAM gera erro");
+        CHECK(m.err, "access outside RAM raises an error");
     }
     if (fails) { printf("mips: %d falha(s)\n", fails); return 1; }
-    printf("mips: todos os testes passaram\n");
+    printf("mips: all tests passed\n");
     return 0;
 }

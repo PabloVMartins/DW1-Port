@@ -47,7 +47,7 @@ int disc_open(Disc *d, const char *path)
     size = DW_FTELL(d->fp);
     if (size <= 0) goto fail;
 
-    /* 1) ISO simples de 2048 bytes por setor */
+    /* 1) plain ISO with 2048 bytes per sector */
     if (read_at(d, (int64_t)PVD_LBA * 2048, hdr, 6) == 0 && has_cd001(hdr)) {
         d->fmt = DISC_FMT_ISO2048;
         d->data_off = 0;
@@ -96,7 +96,7 @@ int disc_read_user_data(Disc *d, uint32_t lba, uint8_t *out)
         memcpy(out, tmp, USER_FORM1);
         return USER_FORM1;
     }
-    /* So MODE2 tem subheader; bit 5 do submode (byte 18) = Form 2 */
+    /* Only MODE2 has a subheader; submode bit 5 (byte 18) = Form 2 */
     if (d->data_off == 24 && (tmp[18] & 0x20)) n = USER_FORM2;
     memcpy(out, tmp + d->data_off, (size_t)n);
     return n;
@@ -151,7 +151,7 @@ static int walk_dir(Disc *d, uint32_t lba, uint32_t size, const char *parent,
             DiscFile f;
             size_t i, k;
 
-            if (len == 0) break;               /* resto do setor e padding */
+            if (len == 0) break;               /* rest of the sector is padding */
             if (pos + len > USER_FORM1 || len < 34) break;
             nlen = rec[32];
             if (33u + nlen > len) break;
@@ -187,7 +187,7 @@ int disc_walk(Disc *d, DiscWalkFn fn, void *user)
 
     if (disc_read_user_data(d, PVD_LBA, pvd) < 0) return -1;
     if (!has_cd001(pvd)) return -1;
-    /* Registro do diretorio raiz: bytes 156..189 do PVD */
+    /* Root directory record: bytes 156..189 of the PVD */
     return walk_dir(d, rd32le(pvd + 156 + 2), rd32le(pvd + 156 + 10), "", fn, user, 0) < 0 ? -1 : 0;
 }
 
@@ -218,7 +218,7 @@ int disc_find(Disc *d, const char *path, DiscFile *out)
     char norm[1024];
     FindCtx c;
 
-    /* aceita com ou sem '/' inicial e com ou sem ";1" */
+    /* accepts with or without a leading '/' and with or without ";1" */
     snprintf(norm, sizeof(norm), "%s%s", path[0] == '/' ? "" : "/", path);
     {
         char *semi = strchr(norm, ';');
@@ -250,8 +250,8 @@ long disc_extract(Disc *d, const DiscFile *f, FILE *fp, int raw)
             size_t w;
             if (n < 0) return -1;
             w = (size_t)n;
-            /* Form 1: ultimo setor so ate o tamanho real. Form 2 (video/audio)
-               guarda sempre 2324 bytes por setor. */
+            /* Form 1: the last sector only up to the real size. Form 2 (video/audio)
+               always holds 2324 bytes per sector. */
             if (n == USER_FORM1 && remaining < (uint32_t)n) w = remaining;
             if (fwrite(sec, 1, w, fp) != w) return -1;
             written += (long)w;

@@ -1,6 +1,6 @@
-/* Mensagem de erro na abertura: no console e, no Windows, numa janela
-   (pelo atalho do menu Iniciar nao ha console). Arquivo separado porque windows.h
-   conflita com os tipos da Sony (RECT etc.). */
+/* Startup error message: on the console and, on Windows, in a window
+   (there is no console when started from the Start menu shortcut). Separate file because windows.h
+   conflicts with the Sony types (RECT etc.). */
 #include <stdio.h>
 #include <stdlib.h>
 #ifdef _WIN32
@@ -14,7 +14,7 @@ void dw_fatal(const char *msg)
 #endif
 }
 
-/* Shift apertado ao abrir: mostra o menu inicial mesmo se foi desativado */
+/* Shift held at startup: shows the launcher even if it was turned off */
 int dw_launcher_shift(void)
 {
 #ifdef _WIN32
@@ -24,7 +24,7 @@ int dw_launcher_shift(void)
 #endif
 }
 
-/* numero de processadores logicos (para as threads da GPU) */
+/* number of logical processors (for the GPU threads) */
 #ifndef _WIN32
 #include <unistd.h>
 #endif
@@ -40,7 +40,7 @@ int dw_cpu_count(void)
 #endif
 }
 
-/* relogio monotonico em nanossegundos */
+/* monotonic clock in nanoseconds */
 #include <stdint.h>
 #ifndef _WIN32
 #include <time.h>
@@ -60,7 +60,7 @@ uint64_t dw_now_ns(void)
 #endif
 }
 
-/* menu Lab do Horizon (trapacas, SELECT na pausa): escondido, DW_LAB=1 mostra */
+/* Horizon Lab menu (cheats, SELECT on pause): hidden, DW_LAB=1 shows it */
 int dw_lab_enabled(void)
 {
     static int v = -1;

@@ -7,9 +7,9 @@
 #include <string.h>
 
 Gpu dw_gpu;
-long dw_pgxp_cnt[2];   /* depuracao: vertices de poligono / com posicao precisa */
+long dw_pgxp_cnt[2];   /* debug: polygon vertices / with precise position */
 
-typedef struct { int x, y, r, g, b, u, v; int hp; float fx, fy, fz; uint32_t id; } Vtx;  /* id: vertice vindo do GTE (mundo 3D) */
+typedef struct { int x, y, r, g, b, u, v; int hp; float fx, fy, fz; uint32_t id; } Vtx;  /* id: vertex coming from the GTE (3D world) */
 
 static int s11(int v) { return (int)((uint32_t)v << 21) >> 21; }
 static int imin(int a, int b) { return a < b ? a : b; }
@@ -30,8 +30,8 @@ void gpu_reset(Gpu *g)
 
 /* ---------- VRAM ---------- */
 static void h_from_native(Gpu *g, int x, int y, int w, int h);
-float dw_hz_frac[4];   /* fracao da camera interpolada do Horizon (patch 0007): fundo x,y, mundo 3D x,y */
-/* variaveis de ambiente de depuracao: lidas uma vez (getenv no Windows e lento) */
+float dw_hz_frac[4];   /* Horizon's interpolated camera fraction (patch 0007): background x,y, 3D world x,y */
+/* debug environment variables: read once (getenv is slow on Windows) */
 static const char *dbg_env(const char *name)
 {
     static struct { const char *name, *val; } tab[24];
@@ -42,7 +42,7 @@ static const char *dbg_env(const char *name)
     return getenv(name);
 }
 static int h_vram_copy;   /* ver hvp */
-/* desenho na placa de video (gpu_gl.inc) */
+/* drawing on the graphics card (gpu_gl.inc) */
 extern int ggl_on;
 static void ggl_from_native(Gpu *g, int x, int y, int w, int h);
 static void ggl_move(Gpu *g, int sx, int sy, int dx, int dy, int w, int h);
@@ -53,7 +53,7 @@ static void ggl_setup(int S, int M);
 int ggl_is_ready(void);
 static inline uint16_t *hvp(const Gpu *g, int X, int Y);
 #define HV(g, X, Y) (*hvp((g), (X), (Y)))
-#define WS_X0 0      /* area de tela do jogo na VRAM (dois buffers de 320x240 empilhados) */
+#define WS_X0 0      /* game screen area in the VRAM (two stacked 320x240 buffers) */
 #define WS_W 320
 #define WS_H 480
 static uint16_t *hv_run(const Gpu *g, int X, int Y, int n);
@@ -81,7 +81,7 @@ void gpu_move_image(Gpu *g, int sx, int sy, int dx, int dy, int w, int h)
     if (w <= 0 || h <= 0) return;
     tmp = (uint16_t *)malloc((size_t)w * h * 2);
     if (!tmp) return;
-    {   /* copia na VRAM original e, preservando o detalhe, na de alta resolucao */
+    {   /* copies in the original VRAM and, preserving the detail, in the high-resolution one */
         int i, j;
         for (j = 0; j < h; j++)
             for (i = 0; i < w; i++)
@@ -109,29 +109,29 @@ void gpu_move_image(Gpu *g, int sx, int sy, int dx, int dy, int w, int h)
     }
 }
 
-/* ---- widescreen: interface presa as bordas (relogio, barras, HUD da batalha) ----
-   O codigo do jogo marca (patch 0011) o trecho da area de pacotes em que monta essas
-   primitivas; ao desenhar a lista, o que cai nesse trecho anda a margem para o lado. */
+/* ---- widescreen: interface pinned to the edges (clock, bars, battle HUD) ----
+   The game code marks (patch 0011) the stretch of the packet area where it builds those
+   primitives; when drawing the list, whatever falls in that stretch moves by the margin to the side. */
 static struct { const uint8_t *a, *b; int side; int rx0, ry0, rx1, ry1; } hud_r[64];
 static int hud_n, hud_sp;
 static struct { const uint8_t *a; int side; int rx0, ry0, rx1, ry1; } hud_st[8];
-int dw_hud_rx0, dw_hud_ry0, dw_hud_rx1, dw_hud_ry1;   /* modo 3: retangulo sem mascara */
-int dw_hud_cur;   /* lado (-1/+1) da primitiva sendo desenhada, 0 = nenhum; 2 = mundo; 3 = sem teste de mascara */
+int dw_hud_rx0, dw_hud_ry0, dw_hud_rx1, dw_hud_ry1;   /* mode 3: rectangle without mask */
+int dw_hud_cur;   /* side (-1/+1) of the primitive being drawn, 0 = none; 2 = world; 3 = no mask test */
 extern unsigned char *GsGetWorkBase(void);
 void dw_hud_begin(int side)
 {
     const uint8_t *now = GsGetWorkBase();
     int i;
-    /* a area de pacotes recomecou (quadro novo, ou um quadro desenhado e descartado pela
-       velocidade x2 da batalha): os trechos antigos nao valem mais */
+    /* the packet area restarted (new frame, or a frame drawn and discarded by the
+       battle's x2 speed): the old stretches no longer apply */
     for (i = 0; i < hud_n; i++)
         if (now < hud_r[i].b) { hud_n = 0; break; }
     if (hud_sp < 8) { hud_st[hud_sp].a = GsGetWorkBase(); hud_st[hud_sp].side = side; hud_st[hud_sp].rx0 = hud_st[hud_sp].ry0 = -4096; hud_st[hud_sp].rx1 = hud_st[hud_sp].ry1 = 4096; }
     hud_sp++;
 }
-/* modo 3 com retangulo (coordenadas das primitivas, antes do deslocamento de desenho): dentro
-   dele o modelo ignora a mascara do cenario (como a figura 2D que ele substitui); fora, a
-   mascara vale e o cenario da frente (braco do sofa) cobre o modelo */
+/* mode 3 with rectangle (primitive coordinates, before the draw offset): inside
+   it the model ignores the scenery mask (like the 2D figure it replaces); outside, the
+   mask applies and the foreground scenery (sofa arm) covers the model */
 void dw_hud_begin_rect(int x, int y, int w, int h)
 {
     dw_hud_begin(3);
@@ -148,7 +148,7 @@ void dw_hud_end(void)
         if (hud_r[hud_n].b > hud_r[hud_n].a) hud_n++;
     }
 }
-/* chamado pelo DrawOTag para cada pacote; os trechos internos foram gravados antes */
+/* called by DrawOTag for each packet; the inner stretches were recorded before */
 void dw_hud_packet(const void *p)
 {
     int i;
@@ -162,15 +162,15 @@ void dw_hud_packet(const void *p)
 }
 void dw_hud_frame_end(void) { hud_n = 0; dw_hud_cur = 0; }
 
-/* ---- widescreen: ladrilhos de mapa das margens (vindos do patch do map.c) ---- */
+/* ---- widescreen: map tiles of the margins (from the map.c patch) ---- */
 typedef struct { const uint8_t *img; int black, x, y; } WsTile;
 static WsTile ws_tiles[256];
 static int ws_ntiles;
 void dw_ws_dbg(int a, int b, int c) { if (dbg_env("DW_WS_STAT")) fprintf(stderr, "[ws] camera %d lim %d margem %d\n", a, b, c); }
-void dw_ws_dbg2(int a, int b, int c, int d, int e, int f) { if (dbg_env("DW_WS_STAT")) fprintf(stderr, "[ws] t %d,%d em %d,%d janela %d,%d\n", a, b, c, d, e, f); }
+void dw_ws_dbg2(int a, int b, int c, int d, int e, int f) { if (dbg_env("DW_WS_STAT")) fprintf(stderr, "[ws] t %d,%d at %d,%d window %d,%d\n", a, b, c, d, e, f); }
 int dw_ws_margin_px(void) { extern Gpu dw_gpu; return dw_gpu.wsb ? dw_gpu.ws_m : 0; }
-/* copia do arquivo de ladrilhos do mapa (readMapTFS, patch 0009): a imagem original fica
-   num buffer geral que a batalha, a evolucao etc. reaproveitam */
+/* copy of the map tile file (readMapTFS, patch 0009): the original image stays
+   in a general buffer that the battle, evolution etc. reuse */
 static uint8_t *ws_tfs;
 static const uint8_t *ws_tfs_base;
 static size_t ws_tfs_len;
@@ -179,7 +179,7 @@ void dw_ws_tfs_copy(const void *buf)
     extern uint8_t *dw_psx_ram;
     const uint8_t *p = (const uint8_t *)buf, *end = dw_psx_ram + 0x200000;
     size_t n = (p >= dw_psx_ram && p < end) ? (size_t)(end - p) : 0;
-    if (n > 0x200000) n = 0x200000;   /* mapas grandes passam de 1 MB de ladrilhos */
+    if (n > 0x200000) n = 0x200000;   /* big maps go past 1 MB of tiles */
     if (!ws_tfs) ws_tfs = (uint8_t *)malloc(0x200000);
     if (!ws_tfs || !n) { ws_tfs_len = 0; return; }
     memcpy(ws_tfs, p, n);
@@ -187,10 +187,10 @@ void dw_ws_tfs_copy(const void *buf)
 }
 void dw_ws_tile(void *img, int black, int x, int y)
 {
-    if (img && ws_tfs_len) {   /* le da copia (a memoria do jogo pode ter outra coisa agora) */
+    if (img && ws_tfs_len) {   /* reads from the copy (the game memory may hold something else now) */
         const uint8_t *q = (const uint8_t *)img;
         if (q >= ws_tfs_base && q + 128 * 128 <= ws_tfs_base + ws_tfs_len) img = ws_tfs + (q - ws_tfs_base);
-        else { static int warned; if (warned++ < 8) fprintf(stderr, "[ws] ladrilho fora da copia do mapa (%p, copia %p +%zu)\n", (const void *)q, (const void *)ws_tfs_base, ws_tfs_len); }
+        else { static int warned; if (warned++ < 8) fprintf(stderr, "[ws] tile outside the map copy (%p, copy %p +%zu)\n", (const void *)q, (const void *)ws_tfs_base, ws_tfs_len); }
     }
     if (dbg_env("DW_WS_STAT")) fprintf(stderr, "[ws] ladrilho %d,%d preto=%d\n", x, y, black);
     if (ws_ntiles < 256) { ws_tiles[ws_ntiles].img = (const uint8_t *)img; ws_tiles[ws_ntiles].black = black || !img; ws_tiles[ws_ntiles].x = x; ws_tiles[ws_ntiles].y = y; ws_ntiles++; }
@@ -208,7 +208,7 @@ void gpu_fill_rect(Gpu *g, int x, int y, int w, int h, uint8_t r, uint8_t gr, ui
     if (g->hv) {
         h_from_native(g, x, y, w, h);
         if (g->wsb && x <= WS_X0 && x + w >= WS_X0 + WS_W && y >= 0 && y + h <= WS_H) {
-            /* limpeza da tela inteira: limpa tambem as margens do widescreen */
+            /* full-screen clear: also clears the widescreen margins */
             int S = g->hs, M = g->ws_m, X, Y;
             if (ggl_on) ggl_fill_margins(g, y, h, c);
             else
@@ -217,8 +217,8 @@ void gpu_fill_rect(Gpu *g, int x, int y, int w, int h, uint8_t r, uint8_t gr, ui
                 for (X = (WS_X0 + WS_W) * S; X < (WS_X0 + WS_W + M) * S; X++) HV(g, X, Y) = c;
             }
         }
-        /* a limpeza e o primeiro comando do quadro (fica na tabela de ordenacao, depois do
-           renderMap): os ladrilhos das margens entram logo depois dela */
+        /* the clear is the first command of the frame (it sits in the ordering table, after
+           renderMap): the margin tiles come right after it */
         if (g->wsb && ws_ntiles && x <= WS_X0 && x + w >= WS_X0 + WS_W && y >= 0 && y + h <= WS_H) ws_emit_tiles(g);
     }
 }
@@ -257,7 +257,7 @@ static int blend(int mode, int b, int f)
     }
 }
 
-/* Escreve um pixel ja com cor (r,g,b 0..255) e, se istex, o texel de 16 bits (nunca 0). */
+/* Writes a pixel already coloured (r,g,b 0..255) and, if textured, the 16-bit texel (never 0). */
 static void put(Gpu *g, int x, int y, int r, int gr, int b, int istex, int texel, int semi, int raw)
 {
     uint16_t back;
@@ -293,7 +293,7 @@ static int64_t edge(int x0, int y0, int x1, int y1, int px, int py)
     return (int64_t)(x1 - x0) * (py - y0) - (int64_t)(y1 - y0) * (px - x0);
 }
 
-/* aresta (p0->p1) e "superior ou esquerda" para triangulo de area positiva */
+/* edge (p0->p1) is "top or left" for a triangle of positive area */
 static int top_left(int x0, int y0, int x1, int y1)
 {
     int dx = x1 - x0, dy = y1 - y0;
@@ -335,7 +335,7 @@ static void tri(Gpu *g, Vtx a, Vtx b, Vtx c, int tex, int semi, int raw, int clu
                 u = (int)((w0 * a.u + w1 * b.u + w2 * c.u) / area);
                 v = (int)((w0 * a.v + w1 * b.v + w2 * c.v) / area);
                 texel = fetch_tex(g, u, v, clutx, cluty);
-                if (texel == 0) continue; /* totalmente transparente */
+                if (texel == 0) continue; /* fully transparent */
             }
             put(g, x, y, r, gr, bl, tex, texel, semi, raw);
         }
@@ -357,15 +357,15 @@ static void line(Gpu *g, Vtx a, Vtx b, int semi)
     }
 }
 
-/* ================= resolucao interna maior =================
-   Cada pixel da VRAM original vira um bloco hs x hs em g->hv. Os vertices sao multiplicados
-   por hs e as amostras ficam nos cantos dos subpixels: o subpixel (x*hs, y*hs) coincide com o
-   pixel (x, y) original. Cores e coordenadas de textura sao interpoladas por subpixel
-   (planos incrementais); as texturas vem sempre da VRAM original.
-   Os comandos de alta resolucao entram numa fila (com o estado da GPU no momento) e sao
-   executados em lote por varias threads, cada uma numa faixa de linhas: como cada faixa
-   executa todos os comandos na ordem, o resultado e identico ao sequencial. O lote e
-   executado antes de qualquer transferencia na VRAM e antes de mostrar a imagem. */
+/* ================= higher internal resolution =================
+   Each pixel of the original VRAM becomes an hs x hs block in g->hv. The vertices are multiplied
+   by hs and the samples sit at the corners of the subpixels: subpixel (x*hs, y*hs) coincides with
+   original pixel (x, y). Colours and texture coordinates are interpolated per subpixel
+   (incremental planes); textures always come from the original VRAM.
+   The high-resolution commands go into a queue (with the GPU state at the time) and are
+   run in batch by several threads, each on a band of rows: since each band
+   runs all the commands in order, the result is identical to the sequential one. The batch is
+   run before any VRAM transfer and before showing the image. */
 #include <pthread.h>
 
 typedef struct {
@@ -376,12 +376,12 @@ typedef struct {
 } HState;
 typedef struct { const Gpu *g; HState st; int y0, y1; } HCtx;
 
-/* posicao na VRAM grande, dando a volta nas bordas (3x nao e potencia de 2: usa resto) */
+/* position in the big VRAM, wrapping around the edges (3x is not a power of 2: uses a remainder) */
 int gpu_ws_margin;
 float gpu_display_aspect = 4.0f / 3.0f;
-/* copias de VRAM (LoadImage, MoveImage, StoreImage) usam a VRAM de verdade: as colunas
-   ao lado da tela (x 320.. na VRAM, texturas) nao podem cair nas margens do widescreen,
-   senao a textura enviada aparece como faixa/lixo na lateral da tela */
+/* VRAM copies (LoadImage, MoveImage, StoreImage) use the real VRAM: the columns
+   beside the screen (x 320.. in the VRAM, textures) must not land in the widescreen margins,
+   otherwise the uploaded texture shows up as a strip/garbage on the side of the screen */
 static inline uint16_t *hvp(const Gpu *g, int X, int Y)
 {
     int W = GPU_VRAM_W * g->hs, H = GPU_VRAM_H * g->hs;
@@ -462,8 +462,8 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
     area = edge(a.x, a.y, b.x, b.y, c.x, c.y);
     if (area == 0) return;
     if (area < 0) { Vtx t = b; b = c; c = t; area = -area; }
-    /* com geometria precisa, poligonos opacos crescem um pouco para fechar frestas
-       entre pecas que o arredondamento do original escondia */
+    /* with precise geometry, opaque polygons grow a little to close gaps
+       between pieces that the original's rounding hid */
     grow = (!semi && (a.hp == 1 || b.hp == 1 || c.hp == 1)) ? 1 : 0;
     minx = imax(imin(a.x, imin(b.x, c.x)) - grow, st->clip_x1 * S);
     maxx = imin(imax(a.x, imax(b.x, c.x)) + grow, st->clip_x2 * S + S - 1);
@@ -480,11 +480,11 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
     e0r = edge(b.x, b.y, c.x, c.y, minx, miny);
     e1r = edge(c.x, c.y, a.x, a.y, minx, miny);
     e2r = edge(a.x, a.y, b.x, b.y, minx, miny);
-    /* planos dos atributos (r, g, b, u, v) */
+    /* attribute planes (r, g, b, u, v) */
     ia = 1.0 / (double)area;
-    /* texturas com perspectiva correta quando os tres vertices tem profundidade
+    /* perspective-correct textures when the three vertices have depth
        (geometria precisa): interpola u/z, v/z e 1/z */
-    persp = 0;   /* perspectiva nas texturas: desligada (ficou pior no teste do usuario) */
+    persp = 0;   /* texture perspective: off (it looked worse in the user's test) */
     {
         double qa = persp ? 1.0 / a.fz : 1, qb = persp ? 1.0 / b.fz : 1, qc = persp ? 1.0 / c.fz : 1;
         double va[6] = { a.r, a.g, a.b, a.u * qa, a.v * qa, qa }, vb[6] = { b.r, b.g, b.b, b.u * qb, b.v * qb, qb };
@@ -495,14 +495,14 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
             dAy[k] = ((double)d0y * va[k] + (double)d1y * vb[k] + (double)d2y * vc[k]) * ia;
         }
     }
-    if (grow) {   /* ~0,75 subpixel para fora em cada aresta (valor da aresta = distancia * comprimento) */
+    if (grow) {   /* ~0.75 subpixel outwards on each edge (edge value = distance * length) */
         e0r += (int64_t)ceil(0.75 * sqrt((double)d0x * d0x + (double)d0y * d0y));
         e1r += (int64_t)ceil(0.75 * sqrt((double)d1x * d1x + (double)d1y * d1y));
         e2r += (int64_t)ceil(0.75 * sqrt((double)d2x * d2x + (double)d2y * d2y));
     }
-    /* limites de UV do poligono: entre as amostras do original, a interpolacao pode cair no
-       texel vizinho de fora da regiao (ex.: olhos/bocas trocados por MoveImage); o
-       original nunca le fora do intervalo dos vertices, entao limitamos a ele */
+    /* UV limits of the polygon: between the original's samples, interpolation may fall on the
+       neighbouring texel outside the region (e.g. eyes/mouths swapped by MoveImage); the
+       original never reads outside the vertices' range, so we clamp to it */
     {
         double ulo = imin(a.u, imin(b.u, c.u)), uhi = imax(a.u, imax(b.u, c.u));
         double vlo = imin(a.v, imin(b.v, c.v)), vhi = imax(a.v, imax(b.v, c.v));
@@ -512,18 +512,18 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
         int gour = !(a.r == b.r && b.r == c.r && a.g == b.g && b.g == c.g && a.b == b.b && b.b == c.b);
         int cr = a.r, cg = a.g, cb = a.b;
         for (y = miny; y <= maxy; y++) {
-            /* trecho [xs, xe] da linha onde as tres arestas sao >= 0 */
+            /* span [xs, xe] of the row where the three edges are >= 0 */
             int64_t ee[3] = { e0r, e1r, e2r }, dd[3] = { d0x, d1x, d2x };
             int xs = minx, xe = maxx, n0;
             for (k = 0; k < 3 && xs <= xe; k++) {
-                if (dd[k] > 0) {            /* cresce com x: x >= minx + ceil(-e/d) */
+                if (dd[k] > 0) {            /* grows with x: x >= minx + ceil(-e/d) */
                     if (ee[k] < 0) { int64_t t = (-ee[k] + dd[k] - 1) / dd[k]; if (minx + t > xs) xs = (int)(minx + t > maxx + 1 ? maxx + 1 : minx + t); }
                 } else if (dd[k] < 0) {     /* decresce: x <= minx + floor(e/-d) */
                     if (ee[k] < 0) xe = xs - 1;
                     else { int64_t t = ee[k] / -dd[k]; if (minx + t < xe) xe = (int)(minx + t); }
                 } else if (ee[k] < 0) xe = xs - 1;
             }
-            /* empates exatos na borda (regra superior-esquerda): ajusta as pontas do trecho */
+            /* exact ties on the border (top-left rule): adjusts the span ends */
             {
                 int tl[3] = { tl0, tl1, tl2 };
                 for (k = 0; k < 3 && xs <= xe; k++) {
@@ -537,14 +537,14 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
                 double rr = A[0] + dAx[0] * n0, rg = A[1] + dAx[1] * n0, rb = A[2] + dAx[2] * n0;
                 double ru = A[3] + dAx[3] * n0, rv = A[4] + dAx[4] * n0, rq = A[5] + dAx[5] * n0;
                 uint16_t *dst = hv_run(g, xs, y, xe - xs + 1);
-                if (!dst) goto slow;   /* trecho atravessa a borda do buffer: pixel a pixel */
+                if (!dst) goto slow;   /* span crosses the buffer edge: pixel by pixel */
                 if (tex && !semi && !st->check_mask && !st->tw_mask_x && !st->tw_mask_y) {
-                    /* caminho rapido: textura opaca (com ou sem iluminacao), leitura direta */
+                    /* fast path: opaque texture (with or without lighting), direct read */
                     const uint16_t *clut = g->vram[cluty & 511];
                     uint16_t setm = (uint16_t)(st->set_mask ? 0x8000 : 0);
                     int depth = st->tp_depth, tpx = st->tp_x, tpy = st->tp_y;
                     int plain = raw || (!gour && cr == 0x80 && cg == 0x80 && cb == 0x80);
-                    /* u, v em ponto fixo 16.16 (o mesmo arredondamento da versao em double) */
+                    /* u, v in 16.16 fixed point (the same rounding as the double version) */
                     int32_t fu = (int32_t)floor(ru * 65536.0 + 0.0655), fv = (int32_t)floor(rv * 65536.0 + 0.0655);
                     int32_t dfu = (int32_t)floor(dAx[3] * 65536.0 + 0.5), dfv = (int32_t)floor(dAx[4] * 65536.0 + 0.5);
                     int32_t flo = (int32_t)ulo << 16, fhi = (int32_t)uhi << 16, glo = (int32_t)vlo << 16, ghi = (int32_t)vhi << 16;
@@ -572,8 +572,8 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
                         if (gour) { rr += dAx[0]; rg += dAx[1]; rb += dAx[2]; }
                     }
                 } else if (!st->tw_mask_x && !st->tw_mask_y) {
-                    /* caminho rapido geral: semitransparente e/ou sem textura (fades, sombras,
-                       escurecer a tela); mesmo resultado de h_fetch + h_put, sem as chamadas */
+                    /* general fast path: semi-transparent and/or untextured (fades, shadows,
+                       screen darkening); same result as h_fetch + h_put, without the calls */
                     const uint16_t *clut = g->vram[cluty & 511];
                     uint16_t setm = (uint16_t)(st->set_mask ? 0x8000 : 0);
                     int depth = st->tp_depth, tpx = st->tp_x, tpy = st->tp_y, abr = st->tp_abr, chk = st->check_mask;
@@ -582,7 +582,7 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
                         int pr, pg, pb, stp = 0, doblend = semi;
                         if (gour) { cr = (int)(rr + 1e-6); cg = (int)(rg + 1e-6); cb = (int)(rb + 1e-6); }
                         if (tex) {
-                            /* u, v como no caminho lento (double acumulado): sem costuras nas bordas */
+                            /* u, v as in the slow path (accumulated double): no seams at the edges */
                             int u = UCL(ru) & 0xFF, v = VCL(rv) & 0xFF, texel;
                             const uint16_t *trow = g->vram[(tpy + v) & 511];
                             ru += dAx[3]; rv += dAx[4];
@@ -655,7 +655,7 @@ static void h_block(const HCtx *cx, int X, int Y, int r, int gr, int b, int semi
         }
 }
 
-/* linha com a mesma espessura visual do original (1 pixel = hs subpixels) */
+/* line with the same visual thickness as the original (1 pixel = hs subpixels) */
 static void h_line(const HCtx *cx, Vtx a, Vtx b, int semi)
 {
     int S = cx->g->hs, dx = b.x - a.x, dy = b.y - a.y, n, i, X0, Y0, last_x = 1 << 30, last_y = 1 << 30;
@@ -669,7 +669,7 @@ static void h_line(const HCtx *cx, Vtx a, Vtx b, int semi)
         int gr = n ? a.g + (b.g - a.g) * i / n : a.g;
         int bl = n ? a.b + (b.b - a.b) * i / n : a.b;
         if (X == last_x && Y == last_y) continue;
-        if (semi && (i % S) && i != n) continue;   /* semitransparente: um bloco por pixel original */
+        if (semi && (i % S) && i != n) continue;   /* semi-transparent: one block per original pixel */
         h_block(cx, X, Y, r, gr, bl, semi);
         last_x = X; last_y = Y;
     }
@@ -687,7 +687,7 @@ static void h_rect(const HCtx *cx, float fx, float fy, int rw, int rh, int u0, i
     for (Y = imax(Y0, cy1); Y < imin(Y0 + rh * S, cy2 + 1); Y++) {
         uint16_t *dst = (st->tw_mask_x || st->tw_mask_y) ? NULL : hv_run(cx->g, xa, Y, xb - xa);
         if (dst) {
-            /* caminho rapido por linha (mesmo resultado do pixel a pixel abaixo) */
+            /* fast per-row path (same result as the pixel-by-pixel one below) */
             const Gpu *g = cx->g;
             const uint16_t *clut = g->vram[cluty & 511];
             uint16_t setm = (uint16_t)(st->set_mask ? 0x8000 : 0);
@@ -739,7 +739,7 @@ static void h_rect(const HCtx *cx, float fx, float fy, int rw, int rh, int u0, i
         }
         for (X = xa; X < xb; X++) {
             int texel = 0;
-            if (ram) {   /* ladrilho da memoria (margem do widescreen) */
+            if (ram) {   /* tile from memory (widescreen margin) */
                 int idx;
                 if (ram == ws_black) { HV(cx->g, X, Y) = 0x8000; continue; }
                 idx = ram[(((Y - Y0) / S) & 127) * 128 + (((X - X0) / S) & 127)];
@@ -754,17 +754,17 @@ static void h_rect(const HCtx *cx, float fx, float fy, int rw, int rh, int u0, i
     }
 }
 
-/* ---------- fila e threads ---------- */
+/* ---------- queue and threads ---------- */
 enum { HC_TRI, HC_RECT, HC_LINE, HC_FILL, HC_LOAD };
 typedef struct {
     uint8_t type, tex, semi, raw;
     int clutx, cluty;
     Vtx v[3];
     int x, y, w, h, u0, v0, r, gr, b;
-    float rfx, rfy;        /* origem do retangulo (pode ter fracao na interpolacao) */
-    const uint8_t *ram;    /* ladrilho de mapa lido da memoria (widescreen), 128x128 8 bits */
-    uint8_t hud;           /* interface presa a uma borda da tela larga (pode ir para a margem) */
-    int ox, oy;            /* deslocamento de desenho quando foi gravado */
+    float rfx, rfy;        /* rectangle origin (may have a fraction in the interpolation) */
+    const uint8_t *ram;    /* map tile read from memory (widescreen), 128x128 8 bits */
+    uint8_t hud;           /* interface pinned to an edge of the wide screen (may go to the margin) */
+    int ox, oy;            /* draw offset when it was recorded */
     HState st;
 } HCmd;
 static HCmd *hq;
@@ -795,14 +795,14 @@ static HCmd *h_push(Gpu *g, int type)
         else { hq_cap = hq_cap ? hq_cap * 2 : 1024; hq = (HCmd *)realloc(hq, sizeof *hq * (size_t)hq_cap); }
     }
     c = &hq[hq_n++];
-    memset(c, 0, sizeof *c);   /* campos que o comando nao usa ficam zerados (ex.: linhas) */
+    memset(c, 0, sizeof *c);   /* fields the command does not use stay zeroed (e.g. lines) */
     c->type = (uint8_t)type;
     c->st = h_state(g);
     c->ox = g->ofs_x; c->oy = g->ofs_y;
     return c;
 }
 
-/* widescreen: o que pode aparecer nas margens (mundo 3D, ladrilhos, camadas de tela cheia) */
+/* widescreen: what may appear in the margins (3D world, tiles, full-screen layers) */
 static int ws_world(const HCmd *c)
 {
     int w, h;
@@ -813,14 +813,14 @@ static int ws_world(const HCmd *c)
         return c->w >= 300 || (c->tex && c->w >= 64 && c->h >= 64);
     }
     if (c->type != HC_TRI) return 0;
-    if (c->v[0].id || c->v[1].id || c->v[2].id) return 1;     /* projetado pelo GTE: mundo 3D */
-    /* camadas do cenario (cachoeira, telhados, placas): textura nas paginas de mapa
-       (x 384..1023, y 0) com paleta das linhas de mapa (468..500) */
+    if (c->v[0].id || c->v[1].id || c->v[2].id) return 1;     /* projected by the GTE: 3D world */
+    /* scenery layers (waterfall, roofs, signs): texture in the map pages
+       (x 384..1023, y 0) with the palette of the map rows (468..500) */
     if (c->tex && c->st.tp_y == 0 && c->st.tp_x >= 384 && c->cluty >= 468 && c->cluty <= 500) return 1;
     w = imax(c->v[0].x, imax(c->v[1].x, c->v[2].x)) - imin(c->v[0].x, imin(c->v[1].x, c->v[2].x));
     h = imax(c->v[0].y, imax(c->v[1].y, c->v[2].y)) - imin(c->v[0].y, imin(c->v[1].y, c->v[2].y));
-    if (w >= 300) return 1;                                     /* camada de tela cheia */
-    return c->tex && w >= 64 && h >= 64;                        /* ladrilho de cenario */
+    if (w >= 300) return 1;                                     /* full-screen layer */
+    return c->tex && w >= 64 && h >= 64;                        /* scenery tile */
 }
 
 static void h_run_band(Gpu *g, int band)
@@ -836,19 +836,19 @@ static void h_run_band(Gpu *g, int band)
         cx.st = c->st;
         if (g->wsb && cx.st.clip_x1 <= WS_X0 && cx.st.clip_x2 >= WS_X0 + WS_W - 1 && cx.st.clip_y1 >= 0 && cx.st.clip_y2 < WS_H
             && ws_world(c)) {
-            /* desenho do mundo na tela inteira: libera as margens do widescreen (a interface
-               continua cortada nos 320 do original -- o jogo esconde coisas fora da tela) */
+            /* full-screen world drawing: frees the widescreen margins (the interface
+               stays cut at the original's 320 -- the game hides things off screen) */
             int bx1 = cx.st.clip_x1, bx2 = cx.st.clip_x2;
             cx.st.clip_x1 = WS_X0 - g->ws_m; cx.st.clip_x2 = WS_X0 + WS_W - 1 + g->ws_m;
             int flat = !c->tex;
             if (c->tex && c->type == HC_TRI) {
-                /* textura de cor unica (o fade do jogo usa 2x2 texels): pode esticar */
+                /* single-colour texture (the game's fade uses 2x2 texels): may stretch */
                 int du = imax(c->v[0].u, imax(c->v[1].u, c->v[2].u)) - imin(c->v[0].u, imin(c->v[1].u, c->v[2].u));
                 int dv = imax(c->v[0].v, imax(c->v[1].v, c->v[2].v)) - imin(c->v[0].v, imin(c->v[1].v, c->v[2].v));
                 flat = du <= 4 && dv <= 4;
             }
             if (flat && (c->type == HC_TRI || c->type == HC_RECT)) {
-                /* camada de cor unica que cobre a largura toda (escurecer, fade): estica ate
+                /* single-colour layer covering the full width (darkening, fade): stretches up to
                    as margens */
                 HCmd e = *c;
                 int k, mn, mx;
@@ -907,13 +907,13 @@ void gpu_set_threads(int n)
     int i;
     if (n < 1) n = 1;
     if (n > 16) n = 16;
-    if (h_nthreads > 1 || n == 1) { if (h_nthreads == 1) h_nthreads = n; return; }  /* so configura uma vez */
+    if (h_nthreads > 1 || n == 1) { if (h_nthreads == 1) h_nthreads = n; return; }  /* configures only once */
     for (i = 1; i < n; i++)
         if (pthread_create(&h_th[i - 1], NULL, h_worker, (void *)(intptr_t)i)) { n = i; break; }
     h_nthreads = n;
 }
 
-/* executa a fila de alta resolucao */
+/* runs the high-resolution queue */
 #include "gpu_gl.inc"
 
 void gpu_hflush(Gpu *g)
@@ -922,7 +922,7 @@ void gpu_hflush(Gpu *g)
     int64_t work = 0;
     if (!hq_n) return;
     if (ggl_on) { ggl_exec(g); hq_n = 0; return; }
-    /* faixa de linhas usada pelo lote (recortes dos comandos) */
+    /* band of rows used by the batch (command clips) */
     h_by0 = 1 << 30; h_by1 = 0;
     for (i = 0; i < hq_n; i++) {
         const HCmd *c = &hq[i];
@@ -941,8 +941,8 @@ void gpu_hflush(Gpu *g)
     }
     h_g = g;
     h_nbands = h_nthreads;
-    /* lote pequeno: acordar as threads custa mais que desenhar (no Windows, bem mais) */
-    /* poucos comandos mas muita area (fade de tela cheia, titulo): vale dividir */
+    /* small batch: waking the threads costs more than drawing (on Windows, much more) */
+    /* few commands but a large area (full-screen fade, title): worth splitting */
     if (h_nthreads <= 1 || h_by1 - h_by0 < 64 || (hq_n < 48 && work < 12000)) {
         h_nbands = 1;
         h_run_band(g, 0);
@@ -960,8 +960,8 @@ void gpu_hflush(Gpu *g)
     hq_n = 0;
 }
 
-/* ponteiro para n pixels seguidos da imagem grande a partir de (X, Y), se forem
-   contiguos na memoria (senao NULL: usar HV pixel a pixel) */
+/* pointer to n consecutive pixels of the big image starting at (X, Y), if they are
+   contiguous in memory (otherwise NULL: use HV pixel by pixel) */
 static uint16_t *hv_run(const Gpu *g, int X, int Y, int n)
 {
     int S = g->hs, W = GPU_VRAM_W * S, H = GPU_VRAM_H * S;
@@ -969,7 +969,7 @@ static uint16_t *hv_run(const Gpu *g, int X, int Y, int n)
     if (g->wsb && Y >= 0 && Y < WS_H * S) {
         int M = h_vram_copy ? 0 : g->ws_m, x0 = (WS_X0 - M) * S, x1 = (WS_X0 + WS_W + M) * S;
         if (X >= x0 && X + n <= x1) return hvp(g, X, Y);
-        if (X < x1 && X + n > x0) return NULL;          /* atravessa a borda do buffer largo */
+        if (X < x1 && X + n > x0) return NULL;          /* crosses the edge of the wide buffer */
     }
     if (X < 0 || X + n > W) return NULL;
     return hvp(g, X, Y);
@@ -1038,13 +1038,13 @@ static void ws_emit_tiles(Gpu *g)
         c->x = ws_tiles[i].x + g->ofs_x; c->y = ws_tiles[i].y + g->ofs_y;
         c->rfx = (float)c->x - dw_hz_frac[0]; c->rfy = (float)c->y - dw_hz_frac[1];
         c->w = 128; c->h = 128; c->tex = 1; c->raw = 1;
-        c->clutx = 0; c->cluty = 480;      /* paleta dos ladrilhos do mapa (GetClut(0, 480)) */
+        c->clutx = 0; c->cluty = 480;      /* map tile palette (GetClut(0, 480)) */
         c->ram = ws_tiles[i].black ? ws_black : ws_tiles[i].img;
     }
     ws_ntiles = 0;
 }
 
-/* ---------- decodificacao de pacotes ---------- */
+/* ---------- packet decoding ---------- */
 static void set_texpage(Gpu *g, uint32_t tp)
 {
     g->tp_x = (int)(tp & 0xF) * 64;
@@ -1078,16 +1078,16 @@ static void poly(Gpu *g, const uint32_t *w, int n)
             v[k].fx += (float)g->ofs_x; v[k].fy += (float)g->ofs_y; v[k].hp = dw_pgxp_draw;
             { extern long dw_pgxp_cnt[2]; dw_pgxp_cnt[1]++; }
         } else { xys[k] = xy; v[k].hp = 0; }
-        /* vertice montado na pilha: so as sombras (semitransparentes) usam essa identidade;
-           pecas de cenario montadas assim casariam errado entre quadros e tremeriam */
+        /* vertex built on the stack: only the (semi-transparent) shadows use this identity;
+           scenery pieces built like that would mismatch between frames and shake */
         if ((v[k].id & 2u) && !semi) v[k].id = 0;
         v[k].r = (int)(col & 0xFF); v[k].g = (int)((col >> 8) & 0xFF); v[k].b = (int)((col >> 16) & 0xFF);
         v[k].u = (int)(tc & 0xFF); v[k].v = (int)((tc >> 8) & 0xFF);
         if (tex && k == 0) { clutx = (int)((tc >> 16) & 0x3F) * 16; cluty = (int)((tc >> 22) & 0x1FF); }
         if (tex && k == 1) set_texpage(g, tc >> 16);
     }
-    /* vertices sem rastro por endereco: so num poligono que ja e 3D (algum vertice
-       rastreado), busca pelo valor -- fecha frestas sem mexer na interface 2D */
+    /* vertices with no per-address trace: only in a polygon that is already 3D (some vertex
+       traced), look up by value -- closes gaps without touching the 2D interface */
     if (g->hv && dw_pgxp_enabled && (v[0].id || v[1].id || v[2].id || (quad && v[3].id))) {
         for (k = 0; k < nv; k++)
             if (!v[k].id && dw_pgxp_vcache_get(xys[k], &v[k].fx, &v[k].fy, &v[k].fz, &v[k].id)) {
@@ -1098,8 +1098,8 @@ static void poly(Gpu *g, const uint32_t *w, int n)
     tri(g, v[0], v[1], v[2], tex, semi, raw, clutx, cluty);
     if (quad) tri(g, v[1], v[2], v[3], tex, semi, raw, clutx, cluty);
     if (g->hv && (dw_hz_frac[0] != 0 || dw_hz_frac[1] != 0 || dw_hz_frac[2] != 0 || dw_hz_frac[3] != 0)) {
-        /* 60 fps do Horizon: a camera interpolada tem fracao; o original desenha em
-           pixels inteiros, aqui o mundo 3D e o cenario andam entre eles */
+        /* Horizon 60 fps: the interpolated camera has a fraction; the original draws in
+           whole pixels, here the 3D world and the scenery move between them */
         int any3d = v[0].id || v[1].id || v[2].id || (quad && v[3].id);
         int scen = !any3d && tex && ((g->tp_x >= 768 && cluty == 480) || (g->tp_y == 0 && g->tp_x >= 384 && cluty >= 468 && cluty <= 500));
         if (any3d || scen) {
@@ -1111,7 +1111,7 @@ static void poly(Gpu *g, const uint32_t *w, int n)
         }
     }
     if (g->hv && g->wsb && dw_hud_cur) {   /* interface presa a borda: anda a margem */
-        int d = (dw_hud_cur == 1 || dw_hud_cur == -1) ? dw_hud_cur * g->ws_m : 0;   /* 2 = mundo: so libera as margens */
+        int d = (dw_hud_cur == 1 || dw_hud_cur == -1) ? dw_hud_cur * g->ws_m : 0;   /* 2 = world: only frees the margins */
         for (k = 0; k < nv; k++) { v[k].x += d; if (v[k].hp) v[k].fx += (float)d; }
     }
     if (g->hv) {
@@ -1120,21 +1120,21 @@ static void poly(Gpu *g, const uint32_t *w, int n)
             HCmd *c = h_push(g, HC_TRI);
             c->hud = (uint8_t)(g->wsb && dw_hud_cur);
             if (dw_hud_cur == 3) {
-                if (pass == 0) {   /* 3 = modelo no lugar de figura 2D: sem mascara so no retangulo dela */
+                if (pass == 0) {   /* 3 = model in place of a 2D figure: no mask only inside its rectangle */
                     c->st.check_mask = 0;
-                    int m = g->wsb ? g->ws_m : 0;   /* a figura pode estar na margem do widescreen */
+                    int m = g->wsb ? g->ws_m : 0;   /* the figure may be in the widescreen margin */
                     c->st.clip_x1 = imax(c->st.clip_x1 - m, dw_hud_rx0 + g->ofs_x);
                     c->st.clip_x2 = imin(c->st.clip_x2 + m, dw_hud_rx1 + g->ofs_x);
                     c->st.clip_y1 = imax(c->st.clip_y1, dw_hud_ry0 + g->ofs_y);
                     c->st.clip_y2 = imin(c->st.clip_y2, dw_hud_ry1 + g->ofs_y);
                 } else {
-                    c->hud = 0;   /* resto: mascara normal, o cenario da frente cobre */
+                    c->hud = 0;   /* rest: normal mask, the foreground scenery covers it */
                 }
             }
             c->tex = (uint8_t)tex; c->semi = (uint8_t)semi; c->raw = (uint8_t)raw; c->clutx = clutx; c->cluty = cluty;
             c->v[0] = v[0]; c->v[1] = v[1]; c->v[2] = v[2];
             if (quad) {
-                /* copia antes de pedir a vaga: h_push pode realocar a fila e deixar c invalido */
+                /* copy before asking for the slot: h_push may reallocate the queue and invalidate c */
                 HCmd tmp = *c;
                 HCmd *c2 = h_push(g, HC_TRI);
                 *c2 = tmp;
@@ -1222,13 +1222,13 @@ static void rect(Gpu *g, const uint32_t *w, int n)
         if ((dw_hz_frac[0] != 0 || dw_hz_frac[1] != 0) && tex
             && ((g->tp_x >= 768 && cluty == 480 && rw >= 120 && rh >= 120)
                 || (g->tp_y == 0 && g->tp_x >= 384 && cluty >= 468 && cluty <= 500))) {
-            /* 60 fps do Horizon: cenario na posicao fracionaria da camera */
+            /* Horizon 60 fps: scenery at the camera's fractional position */
             c->rfx -= dw_hz_frac[0]; c->rfy -= dw_hz_frac[1];
         }
     }
 }
 
-/* quantas palavras o comando GP0 em w[0] ocupa (no maximo n) */
+/* how many words the GP0 command in w[0] takes (at most n) */
 static int gp0_cmd_words(const uint32_t *w, int n)
 {
     uint32_t cmd = w[0] >> 24;
@@ -1239,10 +1239,10 @@ static int gp0_cmd_words(const uint32_t *w, int n)
         k = 1 + nv * (1 + tex) + (gour ? nv - 1 : 0);
     } else if (cmd >= 0x40 && cmd <= 0x5F) {
         int gour = (cmd >> 4) & 1;
-        if (cmd & 0x08) {                      /* polilinha: ate o terminador 0x5xxx5xxx */
+        if (cmd & 0x08) {                      /* polyline: up to the 0x5xxx5xxx terminator */
             int i = 1, nvtx = 0;
             for (;;) {
-                if (nvtx && gour) {               /* cor do proximo vertice (ou terminador) */
+                if (nvtx && gour) {               /* colour of the next vertex (or terminator) */
                     if (i >= n) break;
                     if (nvtx >= 2 && (w[i] & 0xF000F000u) == 0x50005000u) { i++; break; }
                     i++;
@@ -1265,12 +1265,12 @@ static int gp0_cmd_words(const uint32_t *w, int n)
 
 static void gp0_one(Gpu *g, const uint32_t *w, int n);
 
-/* um pacote pode trazer varios comandos seguidos (ex.: GsSortBoxFill = E1 + TILE) */
+/* one packet may carry several commands in a row (e.g. GsSortBoxFill = E1 + TILE) */
 void gpu_gp0(Gpu *g, const uint32_t *w, int n)
 {
     while (n > 0) {
         int k = gp0_cmd_words(w, n);
-        if (ggl_on) {   /* desenho na VRAM original: a copia na placa precisa ser atualizada */
+        if (ggl_on) {   /* drawing in the original VRAM: the copy on the card must be updated */
             unsigned op = w[0] >> 24;
             if (op >= 0x20 && op < 0x80) ggl_dirty(g->clip_x1, g->clip_y1, g->clip_x2 - g->clip_x1 + 1, g->clip_y2 - g->clip_y1 + 1);
         }
@@ -1286,7 +1286,7 @@ static void gp0_one(Gpu *g, const uint32_t *w, int n)
     cmd = w[0] >> 24;
 
     if (cmd == 0x00 || cmd == 0x01) return;
-    if (cmd == 0x02) { /* preencher retangulo: ignora area de desenho e deslocamento */
+    if (cmd == 0x02) { /* fill rectangle: ignores the draw area and offset */
         int x, y, fw, fh;
         if (n < 3) return;
         x = (int)(w[1] & 0x3F0);
@@ -1306,7 +1306,7 @@ static void gp0_one(Gpu *g, const uint32_t *w, int n)
         gpu_move_image(g, (int)(w[1] & 0x3FF), (int)((w[1] >> 16) & 0x1FF),
                        (int)(w[2] & 0x3FF), (int)((w[2] >> 16) & 0x1FF),
                        (int)(((w[3] & 0xFFFF) - 1) & 0x3FF) + 1, (int)((((w[3] >> 16) & 0xFFFF) - 1) & 0x1FF) + 1);
-    } else if (cmd == 0xA0) { /* CPU -> VRAM: palavras de dados logo depois do cabecalho */
+    } else if (cmd == 0xA0) { /* CPU -> VRAM: data words right after the header */
         int x, y, iw, ih, avail;
         if (n < 3) return;
         x = (int)(w[1] & 0x3FF); y = (int)((w[1] >> 16) & 0x1FF);
@@ -1357,7 +1357,7 @@ static uint32_t rgb15_to_rgba_slow(uint16_t p)
 void gpu_display_rgba(const Gpu *g, uint32_t *out, int max_w, int max_h, int *w, int *h)
 {
     int ww = imin(g->disp_w, max_w), hh = imin(g->disp_h, max_h), x, y;
-    if (g->hv && !g->disp_rgb24 && g->disp_enabled) {      /* resolucao interna maior */
+    if (g->hv && !g->disp_rgb24 && g->disp_enabled) {      /* higher internal resolution */
         int S;
         gpu_hflush((Gpu *)g);
         if (ggl_on && ggl_read_display(g, out, max_w, max_h, w, h)) return;
@@ -1375,7 +1375,7 @@ void gpu_display_rgba(const Gpu *g, uint32_t *out, int max_w, int max_h, int *w,
                 for (x = 0; x < W; x++) o[x] = rgb15_to_rgba(row[x]);
                 continue;
             }
-            if (X0 + W <= GPU_VRAM_W * S) {          /* linha sem dar a volta: ponteiro direto */
+            if (X0 + W <= GPU_VRAM_W * S) {          /* row without wrapping: direct pointer */
                 const uint16_t *row = hvp(g, X0, g->disp_y * S + y);
                 uint32_t *o = &out[y * W];
                 for (x = 0; x < W; x++) o[x] = rgb15_to_rgba(row[x]);

@@ -1,12 +1,12 @@
-# port: mod Bonus Try com super ajuda (Vicen04/Dw1DataAndPatches), ligado pelo menu
+# port: Bonus Try super help mod (Vicen04/Dw1DataAndPatches), turned on from the launcher
 --- a/src/trn/trn_slots.c
 +++ b/src/trn/trn_slots.c
 @@ -262,6 +262,10 @@
  void TRN_chooseReelStop(int16_t i, SlotMachine *p)
  {
  	int32_t j;
-+	/* port: mod "Bonus Try com super ajuda" (Vicen04): a ajuda procura o simbolo na volta
-+	   toda da roleta (13 posicoes) em vez de so 2 a frente */
++	/* port: "Bonus Try super help" mod (Vicen04): the help looks for the symbol around
++	      the whole reel (13 positions) instead of only 2 ahead */
 +	extern int dw_mod_bonus_super;
 +	int32_t dwReelScan = dw_mod_bonus_super ? 14 : 3;
  
@@ -63,8 +63,8 @@
  void TRN2_chooseReelStop(int16_t i, SlotMachine *p)
  {
  	int32_t j;
-+	/* port: mod "Bonus Try com super ajuda" (Vicen04): a ajuda procura o simbolo na volta
-+	   toda da roleta (13 posicoes) em vez de so 2 a frente */
++	/* port: "Bonus Try super help" mod (Vicen04): the help looks for the symbol around
++	      the whole reel (13 positions) instead of only 2 ahead */
 +	extern int dw_mod_bonus_super;
 +	int32_t dwReelScan = dw_mod_bonus_super ? 14 : 3;
  

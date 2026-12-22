@@ -1,2 +1,2 @@
-/* Substitui o inline_n.h do PsyQ/decomp: as macros GTE chamam o emulador em software. */
+/* Replaces PsyQ/decomp's inline_n.h: the GTE macros call the software emulator. */
 #include "../gte/gte_macros.h"

@@ -1,4 +1,4 @@
-# Horizon: fracao da camera interpolada para o port desenhar o cenario entre os pixels
+# Horizon: fraction of the interpolated camera so the port draws the scenery between pixels
 --- a/src/main/main.c
 +++ b/src/main/main.c
 @@ -4822,6 +4822,10 @@
@@ -17,8 +17,8 @@
  		POSITION.offx = ox;
  		POSITION.offy = oy;
 +		{
-+			/* port: a parte fracionaria da camera interpolada (o PS1 so desenha em
-+			   pixels inteiros; com resolucao maior o port desenha entre eles) */
++			/* port: the fractional part of the interpolated camera (the PS1 only draws in
++			      whole pixels; with higher resolution the port draws between them) */
 +			extern float dw_hz_frac[4];
 +			double a = alpha / 4096.0;
 +			double bx = (modCamPrev.cx + modCamPrev.dx - modCamPrev.ox) + ((modCamCur.cx + modCamCur.dx - modCamCur.ox) - (modCamPrev.cx + modCamPrev.dx - modCamPrev.ox)) * a;

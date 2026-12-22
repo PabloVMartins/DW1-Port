@@ -1,4 +1,4 @@
-# port: grade da aba Chart lia uma 62a caixa alem do fim da tabela EVO_CHART_BOXES (61 entradas) e desenhava um quadrado cinza no canto da tela
+# port: the Chart page grid read a 62nd box past the end of the EVO_CHART_BOXES table (61 entries) and drew a grey square in the screen corner
 --- a/src/main/game_menu.c
 +++ b/src/main/game_menu.c
 @@ -1777,7 +1777,7 @@

@@ -7,7 +7,7 @@ static void fail(Mips *m, const char *what, uint32_t a)
 {
     if (!m->err) {
         m->err = 1;
-        snprintf(m->errmsg, sizeof m->errmsg, "%s em 0x%08X (pc=0x%08X)", what, a, m->pc);
+        snprintf(m->errmsg, sizeof m->errmsg, "%s at 0x%08X (pc=0x%08X)", what, a, m->pc);
     }
 }
 
@@ -16,7 +16,7 @@ static uint8_t *mem(Mips *m, uint32_t a, int n)
     uint32_t p = a & 0x1FFFFFFFu, seg = a >> 29;
     if ((seg == 4 || seg == 5 || (seg == 0 && !m->host_ptrs)) && p + n <= 0x200000u) return m->ram + p;
     if ((seg == 0 || seg == 4) && p >= 0x1F800000u && p + n <= 0x1F800400u) return m->scratch + (p - 0x1F800000u);
-    if (m->host_ptrs) {   /* port: o resto e memoria do proprio programa (pilha, globais, heap) */
+    if (m->host_ptrs) {   /* port: the rest is the program's own memory (stack, globals, heap) */
         if (a >= 0x10000u && (uint64_t)a + n <= 0x100000000ull) return (uint8_t *)(uintptr_t)a;
     }
     fail(m, "acesso a memoria invalido", a);
@@ -162,7 +162,7 @@ static void step(Mips *m)
     case 58: wr(m, m->r[rs] + simm, dw_gte_mfc2(rt), 4); break;
     default: fail(m, "opcode desconhecido", ins);
     }
-    /* aplica o load atrasado da instrucao anterior, salvo se esta escreveu o mesmo registrador */
+    /* applies the previous instruction's delayed load, unless this one wrote the same register */
     if (pend > 0 && wrote != pend) m->r[pend] = pval;
     m->r[0] = 0;
     m->steps++;
@@ -200,7 +200,7 @@ uint32_t mips_call(Mips *m, uint32_t addr, const uint32_t *args, int nargs)
     for (i = 4; i < nargs; i++) mips_wr32(m, sp + 16 + 4 * (i - 4), args[i]);
     m->pc = addr; m->npc = addr + 4;
     while (!m->err && m->pc != MIPS_SENTINEL) {
-        if (m->steps > 20000000) { fail(m, "limite de passos", m->pc); break; }
+        if (m->steps > 20000000) { fail(m, "step limit", m->pc); break; }
         if (m->nhooks && run_hook(m)) continue;
         step(m);
     }

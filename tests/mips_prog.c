@@ -1,4 +1,4 @@
-/* Programa de teste compilado para MIPS I (e tambem para o host) para validar o interpretador. */
+/* Test program compiled for MIPS I (and also for the host) to validate the interpreter. */
 typedef unsigned char u8; typedef signed char s8; typedef unsigned short u16; typedef short s16;
 typedef unsigned int u32;
 

@@ -1,4 +1,4 @@
-# port: copia dos ladrilhos do mapa para as margens do widescreen
+# port: copy of the map tiles for the widescreen margins
 --- a/src/main/map.c
 +++ b/src/main/map.c
 @@ -4365,6 +4365,12 @@
@@ -6,8 +6,8 @@
  	buildMapPath(path, MAP_ENTRIES[mapId].filename, MAP_FILE_EXT_TFS, mapId);
  	readFile(path, GENERAL_BUFFER_PTR);
 +	{
-+		/* port: widescreen -- guarda uma copia dos ladrilhos do mapa; a original na
-+		   memoria vira area de batalha/evolucao e as margens mostrariam lixo */
++		/* port: widescreen -- keeps a copy of the map tiles; the original in
++		      memory becomes a battle/evolution area and the margins would show garbage */
 +		extern void dw_ws_tfs_copy(const void *buf);
 +		dw_ws_tfs_copy(GENERAL_BUFFER_PTR);
 +	}

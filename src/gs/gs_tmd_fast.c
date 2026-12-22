@@ -1,13 +1,13 @@
-/* libgs: rotinas "fast" de desenho de TMD (sem subdivisao) chamadas por GsSortObject4J.
-   Cada uma espelha o assembly original (endereco indicado): mesma ordem de comandos do
-   GTE, mesmas escritas no pacote (inclusive as feitas antes de um descarte tardio) e mesma
-   insercao na OT. Conferidas por tools/oracle/verify_gs_tmd.c.
+/* libgs: "fast" TMD drawing routines (no subdivision) called by GsSortObject4J.
+   Each mirrors the original assembly (address given): same GTE command order,
+   same writes to the packet (including those made before a late discard) and same
+   OT insertion. Checked by tools/oracle/verify_gs_tmd.c.
 
-   Convencoes: p = primitiva atual (passo fixo por tipo), pk = pacote de saida.
-   Variantes "N" (sem luz) nao recebem a tabela de normais. */
+   Conventions: p = current primitive (fixed stride per type), pk = output packet.
+   "N" variants (no light) do not receive the normals table. */
 #include "gs_internal.h"
 
-/* comandos do GTE (palavra de 25 bits) */
+/* GTE commands (25-bit word) */
 #define C_RTPS  0x0180001
 #define C_RTPT  0x0280030
 #define C_NCLIP 0x1400006
@@ -15,7 +15,7 @@
 #define C_AVSZ4 0x168002E
 #define C_NCCS  0x108041B
 #define C_NCCT  0x118043F
-/* registradores do GTE */
+/* GTE registers */
 #define R_RGBC 6
 #define R_OTZ  7
 #define R_SXY0 12
@@ -33,7 +33,7 @@
 #define SW(pk, o, v) DW_ST32((uintptr_t)(pk) + (o), (uint32_t)(v))
 #define SWC2(pk, o, r) do { if ((r) >= 12 && (r) <= 14) dw_pgxp_st((uintptr_t)(pk) + (o), (r)); else SW(pk, o, G_MFC2(r)); } while (0)
 
-/* carrega o vetor de indice idx (SVECTOR de 8 bytes) em V0/V1/V2 (reg = 0, 2, 4) */
+/* loads the index vector idx (8-byte SVECTOR) into V0/V1/V2 (reg = 0, 2, 4) */
 static inline void ldv(int reg, const void *tab, uint32_t idx)
 {
     uintptr_t a = (uintptr_t)tab + idx * 8u;
@@ -44,12 +44,12 @@ static inline void ldv(int reg, const void *tab, uint32_t idx)
 static inline int flag_neg(void) { return (int32_t)G_CFC2(R_FLAG) < 0; }
 static inline int nclip_ok(void) { G_CMD(C_NCLIP); return (int32_t)G_MFC2(R_MAC0) > 0; }
 static inline uint32_t ton25(void) { return (uint32_t)GsTON << 25; }
-/* codigo do pacote a partir do byte de modo (lb, com sinal) e GsTON */
+/* packet code from the mode byte (lb, signed) and GsTON */
 static inline uint32_t code_hi(const void *p) { return (LB(p, 3) | (uint32_t)GsTON << 1) << 24; }
 static inline uint32_t code_hi_odd(const void *p) { return ((LB(p, 3) | (uint32_t)GsTON << 1) >> 1) << 25; }
 static inline uint32_t code_gnl(const void *p) { return (((uint32_t)GsTON << 1) | (LB(p, 3) & 2)) << 24; }
 
-/* insere o pacote na OT: indice = ((otz - offset) >> shift) & 0xFFFF */
+/* inserts the packet into the OT: index = ((otz - offset) >> shift) & 0xFFFF */
 static inline void ot_link(GsOT *ot, uint32_t otz, int shift, void *pk, uint32_t len)
 {
     uint32_t idx = ((otz - (uint32_t)ot->offset) >> (shift & 31)) & 0xFFFF;
@@ -59,7 +59,7 @@ static inline void ot_link(GsOT *ot, uint32_t otz, int shift, void *pk, uint32_t
     DW_ST32(e, (t & 0xFF000000u) | DW_ADDR24(pk));
 }
 
-/* ---------------- sem textura ---------------- */
+/* ---------------- no texture ---------------- */
 
 /* 0x8009BFB4 */
 PACKET *GsTMDfastF3L(u_long *prim, SVECTOR *vert, SVECTOR *norm, PACKET *pk, int n,
@@ -321,7 +321,7 @@ PACKET *GsTMDfastTF3L(u_long *prim, SVECTOR *vert, SVECTOR *norm, PACKET *pk, in
 
 /* ---------------- texturizadas, quadrilateros ---------------- */
 
-/* copia as 4 palavras de UV da primitiva q para o POLY_FT4/GT4 (passo st entre elas) */
+/* copies the 4 UV words of primitive q into POLY_FT4/GT4 (stride st between them) */
 static inline void copy_uv4(void *pk, const void *q, int base, int st)
 {
     SW(pk, base, LW(q, 4)); SW(pk, base + st, LW(q, 8));
@@ -459,7 +459,7 @@ PACKET *GsTMDfastTG3NL(u_long *prim, SVECTOR *vert, SVECTOR *norm, PACKET *pk, i
     for (c = (uint32_t)n; c; c--) {
         ldv(0, vert, LHU(p, 18)); ldv(2, vert, LHU(p, 22)); ldv(4, vert, LHU(p, 26));
         G_CMD(C_RTPT);
-        /* as palavras de UV passam pela fila RGB do GTE (efeito colateral do original) */
+        /* the UV words go through the GTE's RGB FIFO (side effect of the original) */
         G_MTC2(R_RGB0, LW(p, 4)); G_MTC2(R_RGB1, LW(p, 8)); G_MTC2(R_RGB2, LW(p, 12));
         SW(pk, 4, 0x25808080u | code_gnl(p));
         p += 28;

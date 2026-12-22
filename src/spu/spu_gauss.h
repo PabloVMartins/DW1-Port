@@ -1,4 +1,4 @@
-/* Tabela de interpolacao gaussiana do SPU do PS1 (512 valores), da documentacao
+/* Gaussian interpolation table of the PS1 SPU (512 values), from the documentation
    publica do hardware psx-spx, secao "4-Point Gaussian Interpolation". */
 static const int16_t gauss[512] = {
     -1, -1, -1, -1, -1, -1, -1, -1,

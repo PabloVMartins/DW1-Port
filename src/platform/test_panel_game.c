@@ -362,12 +362,12 @@ void dwc_choice_set(int g, int i, int idx)
 	else if (g == G_ITEM && i == I_SEL) sel_item = idx;
 }
 
-/* test hook: DW_CHEAT_TEST="frame:group:item:dir[:big];..." runs actions at given frames */
+/* test hook: DW_TEST_PANEL_TEST="frame:group:item:dir[:big];..." runs actions at given frames */
 void dwc_frame(long frame)
 {
 	static const char *spec;
 	static int init;
-	if (!init) { init = 1; spec = getenv("DW_CHEAT_TEST"); }
+	if (!init) { init = 1; spec = getenv("DW_TEST_PANEL_TEST"); }
 	if (!spec) return;
 	{
 		const char *p = spec;

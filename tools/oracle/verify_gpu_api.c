@@ -1,4 +1,4 @@
-/* Verificador da libgpu (funcoes de montagem de primitivas e ambientes) contra o original. */
+/* libgpu verifier (primitive and environment building functions) against the original. */
 #include "oracle.h"
 #include <sys/types.h>
 #include <libgpu.h>
@@ -12,7 +12,7 @@ static uint32_t rs = 12345;
 static uint32_t rnd(void) { rs ^= rs << 13; rs ^= rs >> 17; rs ^= rs << 5; return rs; }
 
 #define N 2000
-/* setter de 1 argumento: buffer aleatorio de 64 bytes */
+/* 1-argument setter: random 64-byte buffer */
 static int t_set1(const char *name, void (*fn)(void *))
 {
     int i, bad = 0;
@@ -22,7 +22,7 @@ static int t_set1(const char *name, void (*fn)(void *))
         or_reset_heaps(); b = or_alloc_copy(init, 64);
         or_call(or_sym(name), 1, b.emu);
         fn(b.host);
-        /* o campo de enderecos (3 bytes do tag) nao e tocado por nenhum dos dois */
+        /* the address field (3 bytes of the tag) is not touched by either one */
         bad += or_cmp_bytes(name, b.emu, b.host, 64);
     }
     return bad;

@@ -1,15 +1,15 @@
-/* libgs: GsSortObject4J. Despacha os grupos de primitivas de um TMD "empacotado" para as
-   rotinas de desenho da tabela GsFCALL4. Espelha o codigo original (endereco indicado) e e
+/* libgs: GsSortObject4J. Dispatches the primitive groups of a "packed" TMD to the
+   drawing routines of the GsFCALL4 table. Mirrors the original code (address given) and is
    conferida pelo verificador tools/oracle/verify_gs_tmd.c.
 
-   Layout esperado (TMD ja relocado por GsMapModelingData, objp->tmd aponta para o objeto):
+   Expected layout (TMD already relocated by GsMapModelingData, objp->tmd points to the object):
      obj[0] = vert_top, obj[2] = normal_top, obj[4] = primitive_top, obj[5] = n_primitive.
-   As primitivas vem em grupos do mesmo tipo; no cabecalho da 1a primitiva do grupo a meia
+   The primitives come in groups of the same type; in the header of the group's 1st primitive the half
    palavra 0 (olen/ilen) guarda a quantidade do grupo, byte 2 = flag, byte 3 = mode. */
 #include "gs_internal.h"
 #include <stdio.h>
 
-/* rotinas sem iluminacao (sem tabela de normais) */
+/* routines without lighting (no normals table) */
 typedef PACKET *(*GsTmdNFn)(u_long *prim, SVECTOR *vert, PACKET *pk, int n, int shift,
                             GsOT *ot, u_long *scratch);
 
@@ -36,7 +36,7 @@ void GsSortObject4J(GsDOBJ2 *objp, GsOT *otp, int shift, u_long *scratch)
         scratch[2] = VWD0;
         div = 1;
     }
-    /* modo de luz: 0 normal, 1 neblina, 2 sem luz */
+    /* light mode: 0 normal, 1 fog, 2 no light */
     if (GsLIOFF == 1) lm = 2;
     else if (GsLIGNR == 0) lm = GsLIGHT_MODE & 1;
     else lm = GsLMODE & 1;
@@ -77,11 +77,11 @@ void GsSortObject4J(GsDOBJ2 *objp, GsOT *otp, int shift, u_long *scratch)
         case 0x3C: GsOUT_PACKET_P = CALL_L(GsFCALL4.tg4[div][lm]); sz = 36; break;
         case 0x3D: GsOUT_PACKET_P = CALL_N(GsFCALL4.ntg4[div]); sz = 44; break;
         default:
-            /* o original imprime e fica em laco infinito (nao avanca); aqui so sai */
+            /* the original prints and loops forever (does not advance); here it just returns */
             printf("non supported code %x %x\n", mode, (u_int)(uintptr_t)p);
             return;
         }
-        cnt = DW_LD16((uintptr_t)p); /* o original rele a quantidade apos a chamada */
+        cnt = DW_LD16((uintptr_t)p); /* the original rereads the count after the call */
         left -= cnt;
         p += cnt * sz;
     } while (left != 0);
@@ -89,7 +89,7 @@ void GsSortObject4J(GsDOBJ2 *objp, GsOT *otp, int shift, u_long *scratch)
 #undef CALL_N
 }
 
-/* o decomp mais novo chama a variante sem a tabela de saltos J; no port as duas desenham igual */
+/* the newer decomp calls the variant without the J jump table; in the port both draw the same */
 void GsSortObject4(GsDOBJ2 *objp, GsOT *otp, int shift, u_long *scratch)
 {
     GsSortObject4J(objp, otp, shift, scratch);

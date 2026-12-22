@@ -1,8 +1,8 @@
-# gerado na compilacao (a partir do decomp)
+# generated at build time (from the decomp)
 src/gte/gte_macros.h
 *.obj/
 build/
-# nunca versionar nada do jogo nem do usuario
+# never commit anything from the game or from the user
 *.bin
 *.cue
 *.iso
@@ -17,3 +17,5 @@ SLUS_*
 *.wav
 log.txt
 inputs.txt
+dialogues*.txt
+menus*.txt

@@ -1,8 +1,8 @@
 #ifndef DW_MIPS_H
 #define DW_MIPS_H
-/* Interpretador minimo de MIPS I (R3000A) + COP2 (GTE). Serve para executar as
-   funcoes originais da Sony que estao dentro do executavel do jogo e comparar com as
-   reimplementacoes em C do port (ferramenta dwverify). Nao e um emulador de PS1 completo. */
+/* Minimal MIPS I (R3000A) + COP2 (GTE) interpreter. It runs the original
+   Sony functions that are inside the game executable and compares them with the
+   port's C reimplementations (dwverify tool). It is not a full PS1 emulator. */
 #include <stdint.h>
 #ifdef __cplusplus
 extern "C" {
@@ -20,14 +20,14 @@ typedef struct Mips {
     uint64_t steps;
     int err;               /* != 0: acesso invalido / instrucao desconhecida */
     char errmsg[96];
-    int ld_reg;            /* load pendente (atraso de 1 instrucao) */
+    int ld_reg;            /* pending load (1-instruction delay) */
     uint32_t ld_val;
     int nhooks;
     uint32_t hook_addr[64];
     MipsHook hook_fn[64];
-    /* opcionais (port nativo): registradores de hardware 0x1F801000-0x1F802FFF,
-       ponteiros do proprio programa (fora da RAM/scratchpad/IO do PS1: acesso direto),
-       valores iniciais de $gp/$sp em mips_call e syscall tratado como nop */
+    /* optional (native port): hardware registers 0x1F801000-0x1F802FFF,
+       the program's own pointers (outside the PS1 RAM/scratchpad/IO: direct access),
+       initial $gp/$sp values in mips_call and syscall handled as a nop */
     uint32_t (*io_rd)(uint32_t a, int n);
     void (*io_wr)(uint32_t a, uint32_t v, int n);
     int host_ptrs;
@@ -36,10 +36,10 @@ typedef struct Mips {
 } Mips;
 
 void mips_init(Mips *m, uint8_t *ram);
-/* Ganchos "HLE": quando o PC chega em addr, executa fn em C (que le a0..a3 e grava v0)
-   e retorna para ra. Usado para funcoes que mexem em hardware (DMA, GPU). */
+/* "HLE" hooks: when the PC reaches addr, runs fn in C (which reads a0..a3 and writes v0)
+   and returns to ra. Used for functions that touch hardware (DMA, GPU). */
 void mips_hook(Mips *m, uint32_t addr, MipsHook fn);
-/* Chama a funcao em addr com ate 4 args em registradores e o resto na pilha (ABI o32).
+/* Calls the function at addr with up to 4 args in registers and the rest on the stack (o32 ABI).
    Devolve v0; m->err indica falha. */
 uint32_t mips_call(Mips *m, uint32_t addr, const uint32_t *args, int nargs);
 

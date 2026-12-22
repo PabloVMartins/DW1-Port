@@ -1,5 +1,5 @@
-/* Gera imagens (PPM) das telas do menu inicial, para conferencia sem Windows.
-   uso: ui_preview <prefixo> [escala] */
+/* Generates images (PPM) of the launcher screens, to check without Windows.
+   usage: ui_preview <prefix> [scale] */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

@@ -1,6 +1,6 @@
-/* Envolve o libgpu.h da Sony: reaproveita as estruturas e macros, mas faz toda
- * gravacao de endereco em primitiva passar por uma checagem de 24 bits.
- * Este diretorio precisa vir ANTES do diretorio dos cabecalhos da Sony no -I. */
+/* Wraps Sony's libgpu.h: reuses the structures and macros, but makes every
+ * address write into a primitive go through a 24-bit check.
+ * This directory must come BEFORE the Sony headers directory in -I. */
 #ifndef DW_COMPAT_LIBGPU_H
 #define DW_COMPAT_LIBGPU_H
 

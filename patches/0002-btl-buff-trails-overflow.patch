@@ -5,9 +5,9 @@
  	 * observable effect.
  	 */
 -	for (i = 0; i < 8; i++) {
-+	/* port: no PS1 as escritas com i >= 3 caem depois da imagem do overlay e nao
-+	   afetam nada; aqui cairiam em outras variaveis (BTL_COMMAND_LABEL_W, que estragava
-+	   o fundo dos icones de comando). Mantem i = 0..2, como no original. */
++	/* port: on the PS1 writes with i >= 3 land after the overlay image and affect
++	      nothing; here they would land on other variables (BTL_COMMAND_LABEL_W, which broke
++	      the background of the command icons). Keeps i = 0..2, as in the original. */
 +	for (i = 0; i < 3; i++) {
  		BTL_BUFF_TRAILS[i].frame = -1;
  	}
