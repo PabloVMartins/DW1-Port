@@ -4,7 +4,10 @@
 #include <SDL3/SDL.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include "config.h"
+#include "trapacas.h"
+#include "../ui/ui.h"
 extern int dw_debug;
 
 static SDL_Window *win;
@@ -24,6 +27,61 @@ static void *gl_proc(const char *name) { return (void *)SDL_GL_GetProcAddress(na
 void ggl_present(const Gpu *g, int ow, int oh, float dx, float dy, float dw, float dh, int linear,
                  const uint32_t *rgba, int rw, int rh);
 int ggl_display_size(const Gpu *g, int *w, int *h);
+void ggl_overlay(int ow, int oh, float dx, float dy, float dw, float dh, const uint32_t *rgba, int rw, int rh);
+
+/* ---- painel de trapacas (F1) ---- */
+static CheatIn ch_in;
+static uint32_t *ch_fb, *ch_rgba;   /* fora do .bss (limite de 16 MB de dados) */
+static SDL_Texture *ch_tex;
+static float ch_x, ch_y, ch_k = 1;      /* retangulo do painel na janela */
+static void cheat_rect(int ow, int oh)
+{
+    float k = (float)ow * 0.94f / CHEAT_W, k2 = (float)oh * 0.94f / CHEAT_H;
+    ch_k = k < k2 ? k : k2;
+    ch_x = ((float)ow - CHEAT_W * ch_k) / 2; ch_y = ((float)oh - CHEAT_H * ch_k) / 2;
+}
+static void cheat_event(const SDL_Event *e)
+{
+    if (e->type == SDL_EVENT_MOUSE_MOTION) { ch_in.mx = (e->motion.x - ch_x) / ch_k; ch_in.my = (e->motion.y - ch_y) / ch_k; }
+    else if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN && e->button.button == SDL_BUTTON_LEFT) {
+        ch_in.mx = (e->button.x - ch_x) / ch_k; ch_in.my = (e->button.y - ch_y) / ch_k; ch_in.mclick = 1;
+    } else if (e->type == SDL_EVENT_MOUSE_WHEEL) ch_in.wheel += e->wheel.y;
+    else if (e->type == SDL_EVENT_TEXT_INPUT) {
+        size_t l = strlen(ch_in.text), n = strlen(e->text.text);
+        if (l + n < sizeof ch_in.text) memcpy(ch_in.text + l, e->text.text, n + 1);
+    } else if (e->type == SDL_EVENT_KEY_DOWN) {
+        switch (e->key.key) {
+        case SDLK_UP: ch_in.up = 1; break;
+        case SDLK_DOWN: ch_in.down = 1; break;
+        case SDLK_LEFT: ch_in.left = 1; break;
+        case SDLK_RIGHT: ch_in.right = 1; break;
+        case SDLK_RETURN: case SDLK_KP_ENTER: ch_in.enter = 1; break;
+        case SDLK_BACKSPACE: ch_in.back = 1; break;
+        case SDLK_TAB: ch_in.tab = 1; break;
+        case SDLK_ESCAPE: ch_in.esc = 1; break;
+        default: break;
+        }
+        ch_in.shift = (e->key.mod & SDL_KMOD_SHIFT) != 0;
+    }
+}
+/* desenha o painel (se aberto) e devolve os pixels RGBA (bytes R,G,B,A) */
+static const uint32_t *cheat_draw(int ow, int oh)
+{
+    int i;
+    if (!dwc_open) return NULL;
+    if (!ch_fb) { ch_fb = SDL_malloc(CHEAT_W * CHEAT_H * 4); ch_rgba = SDL_malloc(CHEAT_W * CHEAT_H * 4); }
+    if (!ch_fb || !ch_rgba) return NULL;
+    cheat_rect(ow, oh);
+    if (SDL_GetModState() & SDL_KMOD_SHIFT) ch_in.shift = 1;
+    if (ui_cheat_frame(ch_fb, &ch_in)) { dwc_open = 0; SDL_StopTextInput(win); }
+    ch_in.text[0] = 0; ch_in.back = ch_in.esc = 0;
+    ch_in.mclick = 0; ch_in.wheel = 0; ch_in.up = ch_in.down = ch_in.left = ch_in.right = ch_in.enter = ch_in.tab = ch_in.shift = 0;
+    for (i = 0; i < CHEAT_W * CHEAT_H; i++) {
+        uint32_t c = ch_fb[i];
+        ch_rgba[i] = (c & 0xFF00FF00u) | ((c >> 16) & 0xFF) | ((c & 0xFF) << 16);
+    }
+    return ch_rgba;
+}
 
 static SDL_AudioStream *audio;
 static void audio_sink(const int16_t *pcm, int frames)
@@ -145,7 +203,17 @@ int dw_present_frame(void)
     SDL_Event e;
     int w = 0, h = 0, running = 1;
     while (SDL_PollEvent(&e))
-        if (e.type == SDL_EVENT_QUIT) running = 0;
+        if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_F1 && !e.key.repeat) {
+            dwc_open = !dwc_open;
+            if (dwc_open) SDL_StartTextInput(win); else SDL_StopTextInput(win);
+            ch_in.mclick = 0;
+            if (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) { if (dwc_open) SDL_ShowCursor(); else SDL_HideCursor(); }
+        }
+        else if (dwc_open && (e.type == SDL_EVENT_MOUSE_MOTION || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+                              e.type == SDL_EVENT_MOUSE_WHEEL || e.type == SDL_EVENT_TEXT_INPUT ||
+                              (e.type == SDL_EVENT_KEY_DOWN && e.key.key != SDLK_F12 && e.key.key != SDLK_F10 &&
+                               e.key.key != SDLK_F11 && !(e.key.mod & SDL_KMOD_ALT)))) cheat_event(&e);
+        else if (e.type == SDL_EVENT_QUIT) running = 0;
         else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_F12 && !e.key.repeat) dw_present_snapshot();
         else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_F10 && !e.key.repeat) {
             perf_show = !perf_show;
@@ -179,6 +247,10 @@ int dw_present_frame(void)
         dw = tw * k; dh = th * k;
         ggl_present(&dw_gpu, ow, oh, ((float)ow - dw) / 2, ((float)oh - dh) / 2, dw, dh,
                     dw_cfg.suavizar || (float)w > dw + 0.5f, hires ? NULL : px, w, h);
+        {
+            const uint32_t *ov = cheat_draw(ow, oh);
+            if (ov) ggl_overlay(ow, oh, ch_x, ch_y, CHEAT_W * ch_k, CHEAT_H * ch_k, ov, CHEAT_W, CHEAT_H);
+        }
         SDL_GL_SwapWindow(win);
         return running;
     }
@@ -213,6 +285,22 @@ int dw_present_frame(void)
         /* imagem maior que a area na tela (resolucao interna alta): reduz com filtro linear */
         SDL_SetTextureScaleMode(tex, (dw_cfg.suavizar || (float)tex_w > dst.w + 0.5f) ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
         SDL_RenderTexture(ren, tex, NULL, &dst);
+    }
+    {
+        int ow = 0, oh = 0;
+        SDL_GetRenderOutputSize(ren, &ow, &oh);
+        if (cheat_draw(ow, oh)) {
+            SDL_FRect dst;
+            if (!ch_tex) {
+                ch_tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, CHEAT_W, CHEAT_H);
+                if (ch_tex) SDL_SetTextureScaleMode(ch_tex, SDL_SCALEMODE_LINEAR);
+            }
+            if (ch_tex) {
+                dst.x = ch_x; dst.y = ch_y; dst.w = CHEAT_W * ch_k; dst.h = CHEAT_H * ch_k;
+                SDL_UpdateTexture(ch_tex, NULL, ch_rgba, CHEAT_W * 4);
+                SDL_RenderTexture(ren, ch_tex, NULL, &dst);
+            }
+        }
     }
     SDL_RenderPresent(ren);
     return running;

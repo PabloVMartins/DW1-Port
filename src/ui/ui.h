@@ -41,6 +41,18 @@ void ui_init(Ui *ui);
 /* desenha um quadro em fb (fw x fh pixels, escala = pixels por unidade logica) e trata a entrada */
 void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *in);
 
+/* Painel de trapacas (F1 no jogo): desenhado por cima da imagem do jogo */
+#define CHEAT_W 900
+#define CHEAT_H 540
+typedef struct {
+    float mx, my;        /* mouse em coordenadas do painel */
+    int mclick;
+    float wheel;
+    int up, down, left, right, enter, tab, shift, back, esc;   /* teclas (inclui repeticao) */
+    char text[32];       /* texto digitado neste quadro (UTF-8) */
+} CheatIn;
+int ui_cheat_frame(uint32_t *fb, const CheatIn *in);   /* devolve 1 = fechar o painel */   /* fb: CHEAT_W x CHEAT_H, 0xFFRRGGBB */
+
 extern int dw_ui_en;   /* launcher language: 0 = pt-BR, 1 = English */
 
 #endif

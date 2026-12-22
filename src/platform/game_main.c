@@ -1,3 +1,4 @@
+#include "trapacas.h"
 #include <time.h>
 /* Ponto de entrada do port: prepara disco, memoria, janela e chama o main() do jogo
    (compilado como dw_game_main).
@@ -101,6 +102,7 @@ static void on_vsync_body(void)
                 for (j = 0; j < sizeof names / sizeof names[0]; j++) if (!strcmp(nm, names[j].n)) dw_pad_script |= names[j].b;
         }
     }
+    dwc_frame(frames);
 #ifdef DW_HAVE_SDL3
     if (windowed) {
         if (!dw_present_frame()) exit(0);

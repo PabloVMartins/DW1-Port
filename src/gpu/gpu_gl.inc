@@ -812,6 +812,33 @@ void ggl_present(const Gpu *g, int ow, int oh, float dx, float dy, float dw, flo
     p_glActiveTexture(GL_TEXTURE0);
     (void)sx; (void)sy; (void)sw; (void)sh;
 }
+/* painel por cima da imagem ja desenhada (framebuffer 0): rgba de cima para baixo, opaco */
+void ggl_overlay(int ow, int oh, float dx, float dy, float dw, float dh, const uint32_t *rgba, int rw, int rh)
+{
+    static GLuint otex;
+    static int ow_, oh_;
+    float nx, ny, nw, nh;
+    if (!ggl_ready || !rgba) return;
+    if (!otex || rw != ow_ || rh != oh_) {
+        otex = ggl_newtex(rw, rh, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR);
+        ow_ = rw; oh_ = rh;
+    }
+    p_glActiveTexture(GL_TEXTURE0 + 2);
+    p_glBindTexture(GL_TEXTURE_2D, otex);
+    p_glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, rw, rh, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    p_glViewport(0, 0, ow, oh);
+    p_glDisable(GL_SCISSOR_TEST);
+    p_glDisable(GL_BLEND);
+    p_glUseProgram(ggl_pprog);
+    nx = dx / ow * 2 - 1; ny = 1 - (dy + dh) / oh * 2; nw = dw / ow * 2; nh = dh / oh * 2;
+    p_glUniform4f(ggl_pu_rect, nx, ny, nw, nh);
+    p_glUniform4f(p_glGetUniformLocation(ggl_pprog, "uSrc"), 0, 1, 1, -1);
+    p_glBindVertexArray(ggl_pvao);
+    p_glDrawArrays(5 /* GL_TRIANGLE_STRIP */, 0, 4);
+    p_glActiveTexture(GL_TEXTURE0);
+    b_fb = (GLuint)-1;
+}
 int ggl_is_ready(void) { return ggl_ready; }
 /* tamanho da imagem exibida quando ela vem do framebuffer da placa (0 = nao vem) */
 int ggl_display_size(const Gpu *g, int *w, int *h)

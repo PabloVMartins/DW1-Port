@@ -2,6 +2,7 @@
    caixas de texto, ciano das bordas, amarelo/laranja do logo, verde da grade da tela titulo. */
 #include "ui.h"
 #include "../platform/config.h"
+#include "../platform/trapacas.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -759,4 +760,247 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
         if (in->key_enter || in->pad_start) ui->action = UI_PLAY;
         if (in->key_esc) ui->action = UI_QUIT;
     }
+}
+
+/* ---------- painel de trapacas ---------- */
+static int ch_group, ch_row, ch_top;
+static int ch_pick, ch_pg, ch_pi, ch_sel, ch_ptop;   /* seletor com busca */
+static char ch_q[40];
+static int ch_edit, ch_eg, ch_ei, ch_efresh;   /* edicao digitada de um valor numerico */
+static char ch_eb[16];
+static unsigned ch_blink;
+static int ch_idx[512], ch_nidx;
+
+static int ci_find(const char *h, const char *nd)
+{
+    size_t n = strlen(nd), i, j;
+    if (!n) return 1;
+    for (i = 0; h[i]; i++) {
+        for (j = 0; j < n && h[i + j]; j++) {
+            char a = h[i + j], b = nd[j];
+            if (a >= 'A' && a <= 'Z') a = (char)(a + 32);
+            if (b >= 'A' && b <= 'Z') b = (char)(b + 32);
+            if (a != b) break;
+        }
+        if (j == n) return 1;
+    }
+    return 0;
+}
+static void pick_open(int g, int i)
+{
+    ch_pick = 1; ch_pg = g; ch_pi = i; ch_q[0] = 0; ch_sel = -1; ch_ptop = 0;
+}
+static void pick_filter(void)
+{
+    int cnt = dwc_choice_count(ch_pg, ch_pi), k;
+    char nm[80];
+    ch_nidx = 0;
+    for (k = 0; k < cnt && ch_nidx < 512; k++) {
+        dwc_choice_name(ch_pg, ch_pi, k, nm, sizeof nm);
+        if (nm[0] && ci_find(nm, ch_q)) ch_idx[ch_nidx++] = k;
+    }
+}
+
+int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
+{
+    CheatIn nin;
+    const CheatIn *in = orig;
+    int want_close = 0, was_pick = ch_pick, was_edit = ch_edit;
+    static const CheatIn blank = { -1000, -1000 };
+    ch_blink++;
+    enum { ROWH = 36, X0 = 236, ROWS = 11 };
+    UiInput ui_in;
+    int n, i, ng, k, act_g = -1, act_i = 0, act_dir = 0, act_big = 0;
+    char label[64], value[96];
+    const char *st;
+    if (ch_pick || ch_edit) {   /* o seletor / a edicao tem o foco: o resto do painel nao recebe entrada */
+        nin = *orig;
+        nin.mclick = 0; nin.wheel = 0; nin.up = nin.down = nin.left = nin.right = nin.enter = nin.tab = nin.esc = 0;
+        nin.mx = nin.my = -1000;
+        in = &nin;
+    }
+    fonts_init();
+    FB = fb; FW = CHEAT_W; FH = CHEAT_H; S = 1.0f;
+    clip_y0 = 0; clip_y1 = 1e9f;
+    memset(&ui_in, 0, sizeof ui_in);
+    ui_in.mx = in->mx; ui_in.my = in->my; ui_in.mclick = in->mclick;
+    IN = &ui_in;
+    dwc_en = dw_ui_en;
+    for (i = 0; i < CHEAT_W * CHEAT_H; i++) fb[i] = 0xFF000000u | C_BG;
+    rrect(0, 0, 220, CHEAT_H, 0, C_SIDE, 255);
+    text(F_BOLD, 20, 20, 40, C_YELLOW, 0, T("Painel de testes", "Test panel"));
+    text(F_REG, 12, 20, 60, C_MUTED, 0, T("F1 ou Esc fecha", "F1 or Esc closes"));
+    ng = dwc_ngroups();
+    if (ch_group >= ng) ch_group = 0;
+    if (in->tab) { ch_group = (ch_group + (in->shift ? ng - 1 : 1)) % ng; ch_row = ch_top = 0; }
+    for (i = 0; i < ng; i++) {
+        float iy = 90 + (float)i * 46;
+        int sel = ch_group == i, hv = hover(10, iy, 200, 40);
+        if (sel) rrect(10, iy, 200, 40, 9, C_PANEL, 255);
+        else if (hv) rrect(10, iy, 200, 40, 9, 0x112438, 255);
+        text(sel ? F_BOLD : F_MED, 14.5f, 24, iy + 25, sel || hv ? C_TEXT : C_MUTED, 0, dwc_group_name(i));
+        if (hv && in->mclick) { ch_group = i; ch_row = ch_top = 0; }
+    }
+    text(F_REG, 11.5f, 20, CHEAT_H - 100, C_DIM, 0, T("↑ ↓ escolhe a linha", "↑ ↓ pick a row"));
+    text(F_REG, 11.5f, 20, CHEAT_H - 82, C_DIM, 0, T("← → muda; clique digita", "← → change; click to type"));
+    text(F_REG, 11.5f, 20, CHEAT_H - 64, C_DIM, 0, T("Shift: passo grande", "Shift: big step"));
+    text(F_REG, 11.5f, 20, CHEAT_H - 46, C_DIM, 0, T("Enter: ação / editar", "Enter: action / edit"));
+    text(F_REG, 11.5f, 20, CHEAT_H - 28, C_DIM, 0, T("Tab: troca de grupo", "Tab: change group"));
+
+    text(F_BOLD, 22, X0, 40, C_TEXT, 0, dwc_group_name(ch_group));
+    n = dwc_nitems(ch_group);
+    if (in->up) ch_row = (ch_row + n - 1) % n;
+    if (in->down) ch_row = (ch_row + 1) % n;
+    if (ch_row < ch_top) ch_top = ch_row;
+    if (ch_row >= ch_top + ROWS) ch_top = ch_row - ROWS + 1;
+    if (in->wheel != 0 && hover(X0, 60, CHEAT_W - X0, ROWS * ROWH)) {
+        ch_top += in->wheel > 0 ? -1 : 1;
+        if (ch_top > n - ROWS) ch_top = n - ROWS;
+        if (ch_top < 0) ch_top = 0;
+    }
+    for (k = 0; k < ROWS && ch_top + k < n; k++) {
+        int r = ch_top + k, kind = dwc_item(ch_group, r, label, sizeof label, value, sizeof value);
+        float y = 60 + (float)k * ROWH, w = CHEAT_W - X0 - 24;
+        int hv = hover(X0, y, w, ROWH - 4), sel = ch_row == r;
+        rrect(X0, y, w, ROWH - 4, 8, sel ? C_PANEL2 : (hv ? C_PANEL : 0x0F2033), 255);
+        if (sel) rrect(X0, y, 4, ROWH - 4, 2, C_YELLOW, 255);
+        text(F_MED, 14.5f, X0 + 16, y + 23, C_TEXT, 0, label);
+        if (kind == 1) {
+            float bw = 190, bx = X0 + w - bw - 10;
+            int bh = hover(bx, y + 4, bw, ROWH - 12);
+            rrect(bx, y + 4, bw, ROWH - 12, 7, bh ? 0xFFD54A : C_YELLOW, 255);
+            text(F_BOLD, 13, bx + bw / 2, y + 22, C_DARK, 1, value[0] ? value : "OK");
+            if (clicked(bx, y + 4, bw, ROWH - 12)) { act_g = ch_group; act_i = r; act_dir = 0; ch_row = r; }
+        } else if (kind == 0) {
+            float cx = X0 + w - 175, lx = cx - 150, rx = cx + 150;   /* setas nos extremos do valor */
+            int hl = hover(lx - 14, y + 2, 28, ROWH - 8), hr = hover(rx - 14, y + 2, 28, ROWH - 8);
+            tri(lx + 5, y + 10, lx + 5, y + 24, lx - 5, y + 17, hl ? C_YELLOW : C_MUTED);
+            tri(rx - 5, y + 10, rx - 5, y + 24, rx + 5, y + 17, hr ? C_YELLOW : C_MUTED);
+            if (dwc_choice_count(ch_group, r) > 0) {
+                int hv2 = hover(cx - 135, y + 2, 270, ROWH - 8);
+                if (hv2) rrect(cx - 135, y + 3, 270, ROWH - 10, 6, 0x21445F, 255);
+                if (clicked(cx - 135, y + 2, 270, ROWH - 8)) { pick_open(ch_group, r); ch_row = r; }
+            }
+            {
+                int cur, mn, mx;
+                if (dwc_num_range(ch_group, r, &cur, &mn, &mx)) {
+                    int hv2 = hover(cx - 80, y + 2, 160, ROWH - 8);
+                    if (hv2 && !(ch_edit && ch_eg == ch_group && ch_ei == r)) rrect(cx - 80, y + 3, 160, ROWH - 10, 6, 0x21445F, 255);
+                    if (clicked(cx - 80, y + 2, 160, ROWH - 8)) { ch_edit = 1; ch_eg = ch_group; ch_ei = r; ch_efresh = 1; snprintf(ch_eb, sizeof ch_eb, "%d", cur); ch_row = r; }
+                }
+            }
+            if (ch_edit && ch_eg == ch_group && ch_ei == r) {
+                rrect(cx - 80, y + 3, 160, ROWH - 10, 6, 0x0A1522, 255);
+                rrect(cx - 80, y + ROWH - 8, 160, 2, 0, C_YELLOW, 255);
+                text(F_BOLD, 14, cx, y + 23, C_YELLOW, 1, ch_eb);
+                if (ch_blink / 30 & 1) rrect(cx + text_w(F_BOLD, 14, ch_eb) / 2 + 2, y + 9, 2, 18, 0, C_YELLOW, 255);
+            } else
+            text(F_BOLD, 14, cx, y + 23, C_CYAN, 1, value);
+            if (clicked(lx - 14, y + 2, 28, ROWH - 8)) { act_g = ch_group; act_i = r; act_dir = -1; act_big = in->shift; ch_row = r; }
+            else if (clicked(rx - 14, y + 2, 28, ROWH - 8)) { act_g = ch_group; act_i = r; act_dir = 1; act_big = in->shift; ch_row = r; }
+            else if (in->mclick && hv) ch_row = r;
+            if (in->wheel != 0 && hv) { act_g = ch_group; act_i = r; act_dir = in->wheel > 0 ? 1 : -1; act_big = in->shift; }
+        } else {
+            text(F_BOLD, 14, X0 + w - 16, y + 23, C_MUTED, 2, value);
+            if (in->mclick && hv) ch_row = r;
+        }
+    }
+    if (n > ROWS) {   /* barra de rolagem */
+        float th = (float)ROWS / (float)n * (ROWS * ROWH - 4);
+        float ty = 60 + (float)ch_top / (float)n * (ROWS * ROWH - 4);
+        rrect(CHEAT_W - 14, 60, 4, ROWS * ROWH - 4, 2, C_LINE, 255);
+        rrect(CHEAT_W - 14, ty, 4, th, 2, C_MUTED, 255);
+    }
+    if (act_g < 0) {   /* teclado na linha escolhida */
+        int kd = dwc_item(ch_group, ch_row, label, sizeof label, value, sizeof value);
+        if (kd == 0 && (in->left || in->right)) { act_g = ch_group; act_i = ch_row; act_dir = in->right ? 1 : -1; act_big = in->shift; }
+        else if (kd == 1 && in->enter) { act_g = ch_group; act_i = ch_row; act_dir = 0; }
+        else if (kd == 0 && in->enter && dwc_choice_count(ch_group, ch_row) > 0) pick_open(ch_group, ch_row);
+        else if (kd == 0 && in->enter) {
+            int cur, mn, mx;
+            if (dwc_num_range(ch_group, ch_row, &cur, &mn, &mx)) { ch_edit = 1; ch_eg = ch_group; ch_ei = ch_row; ch_efresh = 1; snprintf(ch_eb, sizeof ch_eb, "%d", cur); }
+        }
+    }
+    if (act_g >= 0) dwc_adjust(act_g, act_i, act_dir, act_big);
+    st = dwc_status();
+    rrect(X0, CHEAT_H - 54, CHEAT_W - X0 - 24, 34, 8, 0x0F2033, 255);
+    text(F_REG, 13, X0 + 14, CHEAT_H - 32, st[0] ? C_YELLOW : C_DIM, 0, st[0] ? st : T("Alterações valem para o save atual.", "Changes apply to the current save."));
+    if (ch_pick) {
+        enum { PX = 190, PY = 50, PW = 520, PH = 462, PROWS = 10, PRH = 32 };
+        const CheatIn *o = was_pick ? orig : &blank;
+        int k, len = (int)strlen(ch_q), changed = 0, chosen = -1;
+        char nm[80], lab[64], val[96];
+        ui_in.mx = o->mx; ui_in.my = o->my; ui_in.mclick = o->mclick;
+        if (o->text[0]) {
+            const char *t;
+            for (t = o->text; *t; t++) if ((unsigned char)*t >= 32 && len < (int)sizeof ch_q - 1) { ch_q[len++] = *t; changed = 1; }
+            ch_q[len] = 0;
+        }
+        if (o->back && len > 0) {   /* apaga um caractere UTF-8 inteiro */
+            do len--; while (len > 0 && ((unsigned char)ch_q[len] & 0xC0) == 0x80);
+            ch_q[len] = 0; changed = 1;
+        }
+        pick_filter();
+        if (ch_sel < 0) {   /* primeira vez: destaca o valor atual */
+            int cur = dwc_choice_get(ch_pg, ch_pi);
+            ch_sel = 0;
+            for (k = 0; k < ch_nidx; k++) if (ch_idx[k] == cur) ch_sel = k;
+            ch_ptop = ch_sel - PROWS / 2 > 0 ? ch_sel - PROWS / 2 : 0;
+        }
+        if (changed) { ch_sel = 0; ch_ptop = 0; }
+        if (o->up && ch_sel > 0) ch_sel--;
+        if (o->down && ch_sel < ch_nidx - 1) ch_sel++;
+        if (o->up || o->down || changed || o->back || was_pick == 0) {   /* teclado: a lista segue a selecao */
+            if (ch_sel < ch_ptop) ch_ptop = ch_sel;
+            if (ch_sel >= ch_ptop + PROWS) ch_ptop = ch_sel - PROWS + 1;
+        }
+        if (o->wheel != 0) ch_ptop += o->wheel > 0 ? -3 : 3;   /* roda: rola livre, a selecao fica onde esta */
+        if (ch_ptop > ch_nidx - PROWS) ch_ptop = ch_nidx - PROWS;
+        if (ch_ptop < 0) ch_ptop = 0;
+        rrect(0, 0, CHEAT_W, CHEAT_H, 0, 0x000000, 170);
+        rrect_border(PX, PY, PW, PH, 12, 2, C_CYAN, C_BG, 255);
+        dwc_item(ch_pg, ch_pi, lab, sizeof lab, val, sizeof val);
+        text(F_BOLD, 18, PX + 24, PY + 38, C_YELLOW, 0, lab);
+        rrect(PX + 24, PY + 54, PW - 48, 36, 8, 0x0F2033, 255);
+        text(F_MED, 15, PX + 38, PY + 78, ch_q[0] ? C_TEXT : C_DIM, 0, ch_q[0] ? ch_q : T("Digite para buscar (nome ou número)", "Type to search (name or number)"));
+        if ((ch_blink / 30) & 1) rrect(PX + 38 + (ch_q[0] ? text_w(F_MED, 15, ch_q) : 0), PY + 62, 2, 20, 0, C_YELLOW, 255);
+        for (k = 0; k < PROWS && ch_ptop + k < ch_nidx; k++) {
+            int r = ch_ptop + k;
+            float y = PY + 100 + (float)k * PRH, w = PW - 48;
+            int hv = hover(PX + 24, y, w, PRH - 2);
+            dwc_choice_name(ch_pg, ch_pi, ch_idx[r], nm, sizeof nm);
+            rrect(PX + 24, y, w, PRH - 2, 6, r == ch_sel ? C_PANEL2 : (hv ? C_PANEL : 0x0F2033), 255);
+            if (r == ch_sel) rrect(PX + 24, y, 4, PRH - 2, 2, C_YELLOW, 255);
+            text(F_MED, 14, PX + 40, y + 21, r == ch_sel ? C_TEXT : C_MUTED, 0, nm);
+            if (hv && o->mclick) { ch_sel = r; chosen = ch_idx[r]; }
+        }
+        if (!ch_nidx) text(F_REG, 14, PX + PW / 2, PY + 200, C_DIM, 1, T("Nada encontrado", "Nothing found"));
+        {
+            char cnt[64];
+            snprintf(cnt, sizeof cnt, T("%d resultados  ·  Enter escolhe  ·  Esc volta", "%d results  ·  Enter picks  ·  Esc goes back"), ch_nidx);
+            text(F_REG, 12, PX + 24, PY + PH - 16, C_MUTED, 0, cnt);
+        }
+        if (o->enter && ch_nidx > 0) chosen = ch_idx[ch_sel];
+        if (chosen >= 0) { dwc_choice_set(ch_pg, ch_pi, chosen); ch_pick = 0; }
+        else if (o->esc) ch_pick = 0;
+    } else if (ch_edit && was_edit) {
+        int cur, mn, mx, len = (int)strlen(ch_eb);
+        const char *t;
+        if (dwc_num_range(ch_eg, ch_ei, &cur, &mn, &mx)) {
+            for (t = orig->text; *t; t++) {
+                int ok = (*t >= '0' && *t <= '9') || (*t == '-' && mn < 0);
+                if (!ok) continue;
+                if (ch_efresh) { len = 0; ch_eb[0] = 0; ch_efresh = 0; }
+                if (len < 9) { ch_eb[len++] = *t; ch_eb[len] = 0; }
+            }
+            if (orig->back) { if (ch_efresh) { len = 0; ch_efresh = 0; } else if (len > 0) len--; ch_eb[len] = 0; }
+            if (orig->enter) {
+                if (ch_eb[0] && strcmp(ch_eb, "-")) dwc_num_set(ch_eg, ch_ei, atoi(ch_eb));
+                ch_edit = 0;
+            } else if (orig->esc) ch_edit = 0;
+        } else ch_edit = 0;
+    } else if (orig->esc && !ch_edit) want_close = 1;
+    rrect(0, 0, CHEAT_W, 2, 0, C_CYAN, 255); rrect(0, CHEAT_H - 2, CHEAT_W, 2, 0, C_CYAN, 255);
+    rrect(0, 0, 2, CHEAT_H, 0, C_CYAN, 255); rrect(CHEAT_W - 2, 0, 2, CHEAT_H, 0, C_CYAN, 255);
+    return want_close;
 }

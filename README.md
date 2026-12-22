@@ -52,6 +52,10 @@ recording), which saves the controls, the log and the starting memory card in th
 folder. `--gravar controles.txt` records the controls frame by frame and `--reproduzir`
 replays the session exactly (the game is deterministic); `--debug` writes a detailed log.
 
+### Test panel (F1)
+
+Press **F1** in the game to open a panel over the window (keyboard and mouse); the game keeps running but ignores its own input meanwhile. **Tab** changes group, **Up/Down** picks a row, **Left/Right** changes the value (**Shift** = big step), **Enter** runs an action. Click a number to type it. Long lists (Digimon, moves, maps, items) open a searchable picker. Groups: partner stats and care, evolution and moves, teleport and time (plus story flags), items and money. Evolution and teleport only work in the field, outside menus and scenes. Changes apply directly to the current save.
+
 ## Building
 
 The code is built with GCC/MinGW (tested from Linux, producing the 32-bit `.exe`).
