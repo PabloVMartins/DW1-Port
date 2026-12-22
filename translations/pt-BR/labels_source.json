@@ -1,0 +1,374 @@
+{
+ "labels": [
+  {
+   "name": "status TYPE",
+   "file": "SYSTEM_W.TIM",
+   "orig": "TYPE",
+   "text": "TIPO",
+   "style": "tiny",
+   "window": [
+    0,
+    56,
+    22,
+    63
+   ],
+   "bg": 0,
+   "fg": 12
+  },
+  {
+   "name": "status SPECIAL",
+   "file": "SYSTEM_W.TIM",
+   "orig": "SPECIAL",
+   "text": "ESPEC.",
+   "style": "tiny",
+   "window": [
+    23,
+    56,
+    50,
+    63
+   ],
+   "bg": 0,
+   "fg": 6
+  },
+  {
+   "name": "status ACTIVE",
+   "file": "SYSTEM_W.TIM",
+   "orig": "ACTIVE",
+   "text": "ATIVO",
+   "style": "tiny",
+   "window": [
+    50,
+    56,
+    76,
+    63
+   ],
+   "bg": 0,
+   "fg": 8
+  },
+  {
+   "name": "bar PROFILE",
+   "file": "SYSTEM_W.TIM",
+   "orig": "PROFILE",
+   "text": "PERFIL",
+   "style": "shadow",
+   "window": [
+    3,
+    76,
+    52,
+    85
+   ],
+   "bg": "row",
+   "bgcol": 2,
+   "usebox": true,
+   "bold": true,
+   "xoff": 4,
+   "pitch": 6,
+   "fg": 1,
+   "shadow": 8
+  },
+  {
+   "name": "bar CONDITION",
+   "file": "SYSTEM_W.TIM",
+   "orig": "CONDITION",
+   "text": "ESTADO",
+   "style": "shadow",
+   "window": [
+    3,
+    87,
+    52,
+    96
+   ],
+   "bg": "row",
+   "bgcol": 2,
+   "usebox": true,
+   "bold": true,
+   "xoff": 4,
+   "pitch": 6,
+   "fg": 1,
+   "shadow": 8
+  },
+  {
+   "name": "bar PARAMETER",
+   "file": "SYSTEM_W.TIM",
+   "orig": "PARAMETER",
+   "text": "STATUS",
+   "style": "shadow",
+   "window": [
+    3,
+    98,
+    52,
+    107
+   ],
+   "bg": "row",
+   "bgcol": 2,
+   "usebox": true,
+   "bold": true,
+   "xoff": 4,
+   "pitch": 6,
+   "fg": 1,
+   "shadow": 8
+  },
+  {
+   "name": "strip NAME",
+   "file": "SYSTEM_W.TIM",
+   "orig": "NAME",
+   "text": "NOME",
+   "style": "outline",
+   "window": [
+    128,
+    48,
+    153,
+    58
+   ],
+   "bg": 0,
+   "edge": 1,
+   "fill": 2
+  },
+  {
+   "name": "strip DIGI",
+   "file": "SYSTEM_W.TIM",
+   "orig": "DIGI",
+   "text": "DIGI",
+   "style": "outline",
+   "window": [
+    153,
+    48,
+    178,
+    58
+   ],
+   "bg": 0,
+   "edge": 1,
+   "fill": 2
+  },
+  {
+   "name": "strip WEIGHT",
+   "file": "SYSTEM_W.TIM",
+   "orig": "WEIGHT",
+   "text": "PESO",
+   "style": "outline",
+   "window": [
+    178,
+    48,
+    208,
+    58
+   ],
+   "bg": 0,
+   "edge": 1,
+   "fill": 2
+  },
+  {
+   "name": "strip AGE",
+   "file": "SYSTEM_W.TIM",
+   "orig": "AGE",
+   "text": "ANO",
+   "style": "outline",
+   "window": [
+    128,
+    58,
+    146,
+    68
+   ],
+   "bg": 0,
+   "edge": 1,
+   "fill": 2
+  },
+  {
+   "name": "stat HAPPINESS",
+   "file": "SYSTEM_W.TIM",
+   "orig": "HAPPINESS",
+   "text": "FELICIDADE",
+   "style": "shadow",
+   "window": [
+    213,
+    59,
+    256,
+    69
+   ],
+   "bg": 15,
+   "fg": 14,
+   "shadow": 13
+  },
+  {
+   "name": "stat SPEED",
+   "file": "SYSTEM_W.TIM",
+   "orig": "SPEED",
+   "text": "VELOC.",
+   "style": "shadow",
+   "window": [
+    213,
+    71,
+    256,
+    81
+   ],
+   "bg": 15,
+   "fg": 14,
+   "shadow": 13
+  },
+  {
+   "name": "stat BRAINS",
+   "file": "SYSTEM_W.TIM",
+   "orig": "BRAINS",
+   "text": "INTEL.",
+   "style": "shadow",
+   "window": [
+    213,
+    83,
+    256,
+    93
+   ],
+   "bg": 15,
+   "fg": 14,
+   "shadow": 13
+  },
+  {
+   "name": "menu ITEM",
+   "file": "FI_INFO.TIM",
+   "orig": "ITEM",
+   "text": "ITEM",
+   "style": "hilite",
+   "window": [
+    80,
+    19,
+    100,
+    26
+   ],
+   "bg": 0,
+   "fg": 1,
+   "hl": 15
+  },
+  {
+   "name": "menu PLAYER",
+   "file": "FI_INFO.TIM",
+   "orig": "PLAYER",
+   "text": "JOGAD.",
+   "style": "hilite",
+   "window": [
+    80,
+    33,
+    106,
+    40
+   ],
+   "bg": 0,
+   "fg": 1,
+   "hl": 15
+  },
+  {
+   "name": "menu FISH",
+   "file": "FI_INFO.TIM",
+   "orig": "FISH",
+   "text": "PESC",
+   "style": "hilite",
+   "window": [
+    80,
+    40,
+    98,
+    47
+   ],
+   "bg": 0,
+   "fg": 1,
+   "hl": 15
+  },
+  {
+   "name": "menu PRAISE",
+   "file": "FI_INFO.TIM",
+   "orig": "PRAISE",
+   "text": "ELOG.",
+   "style": "hilite",
+   "window": [
+    107,
+    19,
+    128,
+    26
+   ],
+   "bg": 0,
+   "fg": 1,
+   "hl": 15
+  },
+  {
+   "name": "menu SCOLD",
+   "file": "FI_INFO.TIM",
+   "orig": "SCOLD",
+   "text": "BRIGA",
+   "style": "hilite",
+   "window": [
+    107,
+    26,
+    128,
+    33
+   ],
+   "bg": 0,
+   "fg": 1,
+   "hl": 15
+  },
+  {
+   "name": "menu SLEEP",
+   "file": "FI_INFO.TIM",
+   "orig": "SLEEP",
+   "text": "DORM.",
+   "style": "hilite",
+   "window": [
+    107,
+    33,
+    128,
+    40
+   ],
+   "bg": 0,
+   "fg": 1,
+   "hl": 15
+  },
+  {
+   "name": "icon EVOLVE",
+   "file": "FI_INFO.TIM",
+   "orig": "EVOLVE",
+   "text": "EVOLUIR",
+   "style": "tiny",
+   "rows": 7,
+   "align": "center",
+   "usebox": true,
+   "window": [
+    163,
+    37,
+    190,
+    44
+   ],
+   "bg": 11,
+   "fg": 5
+  },
+  {
+   "name": "icon POOP",
+   "file": "FI_INFO.TIM",
+   "orig": "POOP",
+   "text": "CACA",
+   "style": "tiny",
+   "rows": 7,
+   "align": "center",
+   "usebox": true,
+   "window": [
+    130,
+    53,
+    157,
+    60
+   ],
+   "bg": 11,
+   "fg": 8
+  },
+  {
+   "name": "icon DEAD",
+   "file": "FI_INFO.TIM",
+   "orig": "DEAD",
+   "text": "MORTO",
+   "style": "tiny",
+   "rows": 7,
+   "align": "center",
+   "usebox": true,
+   "window": [
+    163,
+    53,
+    190,
+    60
+   ],
+   "bg": 12,
+   "fg": 14
+  }
+ ]
+}

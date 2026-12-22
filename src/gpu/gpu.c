@@ -58,12 +58,16 @@ static inline uint16_t *hvp(const Gpu *g, int X, int Y);
 #define WS_H 480
 static uint16_t *hv_run(const Gpu *g, int X, int Y, int n);
 
+/* optional hook after a texture upload (translated label images, label_patch.c) */
+void (*gpu_load_hook)(uint16_t (*vram)[GPU_VRAM_W], int x, int y, int w, int h);
+
 void gpu_load_image(Gpu *g, int x, int y, int w, int h, const uint16_t *src)
 {
     int i, j;
     for (j = 0; j < h; j++)
         for (i = 0; i < w; i++)
             g->vram[(y + j) & (GPU_VRAM_H - 1)][(x + i) & (GPU_VRAM_W - 1)] = src[j * w + i];
+    if (gpu_load_hook && x >= 0 && y >= 0 && x + w <= GPU_VRAM_W && y + h <= GPU_VRAM_H) gpu_load_hook(g->vram, x, y, w, h);
     if (g->hv) h_from_native(g, x, y, w, h);
 }
 

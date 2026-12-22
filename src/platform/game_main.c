@@ -266,6 +266,11 @@ int main(int argc, char **argv)
             extern int dw_menu_load(const char *);
             dw_text_load(td);
             dw_menu_load(td);
+            {   /* translated label images (labels*.txt) */
+                extern int dw_labels_load(const char *);
+                extern void dw_labels_apply(uint16_t (*)[1024], int, int, int, int);
+                if (dw_labels_load(td)) gpu_load_hook = dw_labels_apply;
+            }
             { extern int dw_tx_off; dw_tx_off = (dw_cfg.language == 1); }
         }
         { extern int dw_audio_off, dw_cd_enable_movies; dw_audio_off = !dw_cfg.sound; dw_cd_enable_movies = dw_cfg.videos; }

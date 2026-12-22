@@ -107,6 +107,7 @@ Section "$(SecGame)" SecGame
     File "${SOURCE}\translations\dialogues_bundled_pt-BR.txt"
     File "${SOURCE}\translations\menus_bundled_pt-BR.txt"
     File "${SOURCE}\translations\menus_new_bundled_pt-BR.txt"
+    File "${SOURCE}\translations\labels_bundled_pt-BR.txt"
     SetOutPath "$INSTDIR"
     ${IfNot} ${FileExists} "$INSTDIR\DigimonWorld.ini"
       FileOpen $0 "$INSTDIR\DigimonWorld.ini" w
@@ -150,6 +151,7 @@ Section "Uninstall"
   Delete "$INSTDIR\Translation\dialogues_bundled_pt-BR.txt"
   Delete "$INSTDIR\Translation\menus_bundled_pt-BR.txt"
   Delete "$INSTDIR\Translation\menus_new_bundled_pt-BR.txt"
+  Delete "$INSTDIR\Translation\labels_bundled_pt-BR.txt"
   RMDir "$INSTDIR\Translation"   ; only if empty: the player's own files stay
   ; the screenshots (Screenshots folder) stay
   Delete "$INSTDIR\Uninstall.exe"
