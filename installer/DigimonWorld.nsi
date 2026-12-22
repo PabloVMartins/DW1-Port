@@ -109,14 +109,16 @@ Section "$(SecGame)" SecGame
   File "${SOURCE}\translations\labels_bundled_pt-BR.txt"
   SetOutPath "$INSTDIR"
 
-  ; installer in Portuguese: make Portuguese the default game language (an existing
+  ; the installer language decides the game language at first install (an existing
   ; DigimonWorld.ini is never touched)
-  ${If} $LANGUAGE == ${LANG_PORTUGUESEBR}
-    ${IfNot} ${FileExists} "$INSTDIR\DigimonWorld.ini"
-      FileOpen $0 "$INSTDIR\DigimonWorld.ini" w
+  ${IfNot} ${FileExists} "$INSTDIR\DigimonWorld.ini"
+    FileOpen $0 "$INSTDIR\DigimonWorld.ini" w
+    ${If} $LANGUAGE == ${LANG_PORTUGUESEBR}
       FileWrite $0 "[general]$\r$\nlanguage = pt$\r$\n"
-      FileClose $0
+    ${Else}
+      FileWrite $0 "[general]$\r$\nlanguage = en$\r$\n"
     ${EndIf}
+    FileClose $0
   ${EndIf}
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
