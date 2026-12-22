@@ -62,10 +62,6 @@ Cartas|<81A2>Selec.|<817E>Voltar
 =
 Árv.|Fresh|Training|<81A2>Selec.
 
-#EC35C56D
-=
-Nov.|Campeão
-
 #FC71A796
 =
 Ano|Dia

@@ -206,14 +206,6 @@ Cartas   <81A2>Selec.   <817E>Voltar
 =
 Árv. FreshTraining               <81A2>Selec.
 
-#EC35C56D
-=
-NovatoCampeão
-
-#E4FCFAA6
-=
-Perfeito
-
 #BF9683C8
 =
 Copa Cl.
