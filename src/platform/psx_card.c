@@ -24,7 +24,7 @@ enum { FnExist = 1, FnAccept = 2, FnReadFile = 3, FnWriteFile = 4 };
 
 static uint8_t card[CARD_SIZE];
 static int card_loaded;
-static char card_path[1024] = "cartao1.mcd";
+static char card_path[1024] = "card1.mcd";
 static long mc_cmd, mc_res;
 static int mc_pending;
 

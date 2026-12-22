@@ -1,4 +1,4 @@
-#include "trapacas.h"
+#include "test_panel.h"
 #include <stdio.h>
 /* libetc: PadInit/PadRead com teclado e gamepad (SDL3). Sem SDL: nenhum botao. */
 #include <stdint.h>
@@ -29,8 +29,8 @@ static int mapped;
 static int pad_name(const char *n)
 {
     static const struct { const char *n; int v; } t[] = {
-        {"sul", SDL_GAMEPAD_BUTTON_SOUTH}, {"leste", SDL_GAMEPAD_BUTTON_EAST}, {"oeste", SDL_GAMEPAD_BUTTON_WEST},
-        {"norte", SDL_GAMEPAD_BUTTON_NORTH}, {"lb", SDL_GAMEPAD_BUTTON_LEFT_SHOULDER}, {"rb", SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER},
+        {"south", SDL_GAMEPAD_BUTTON_SOUTH}, {"east", SDL_GAMEPAD_BUTTON_EAST}, {"west", SDL_GAMEPAD_BUTTON_WEST},
+        {"north", SDL_GAMEPAD_BUTTON_NORTH}, {"lb", SDL_GAMEPAD_BUTTON_LEFT_SHOULDER}, {"rb", SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER},
         {"l3", SDL_GAMEPAD_BUTTON_LEFT_STICK}, {"r3", SDL_GAMEPAD_BUTTON_RIGHT_STICK}, {"start", SDL_GAMEPAD_BUTTON_START},
         {"select", SDL_GAMEPAD_BUTTON_BACK}, {"back", SDL_GAMEPAD_BUTTON_BACK}, {"dpup", SDL_GAMEPAD_BUTTON_DPAD_UP},
         {"dpdown", SDL_GAMEPAD_BUTTON_DPAD_DOWN}, {"dpleft", SDL_GAMEPAD_BUTTON_DPAD_LEFT}, {"dpright", SDL_GAMEPAD_BUTTON_DPAD_RIGHT},
@@ -47,7 +47,7 @@ static void build_map(void)
     for (i = 0; i < DW_NBUTTONS; i++) {
         char tmp[96], *tok, *save = NULL;
         for (j = 0; j < MAXK; j++) { keys[i][j] = SDL_SCANCODE_UNKNOWN; padb[i][j] = -100; }
-        snprintf(tmp, sizeof tmp, "%s", dw_cfg.teclas[i]);
+        snprintf(tmp, sizeof tmp, "%s", dw_cfg.keys[i]);
         for (j = 0, tok = SDL_strtok_r(tmp, ",", &save); tok && j < MAXK; tok = SDL_strtok_r(NULL, ",", &save)) {
             while (*tok == ' ') tok++;
             { size_t l = strlen(tok); while (l && tok[l - 1] == ' ') tok[--l] = 0; }
@@ -55,7 +55,7 @@ static void build_map(void)
             if (keys[i][j] == SDL_SCANCODE_UNKNOWN) fprintf(stderr, "[port] tecla desconhecida no DigimonWorld.ini: %s\n", tok);
             else j++;
         }
-        snprintf(tmp, sizeof tmp, "%s", dw_cfg.controle[i]);
+        snprintf(tmp, sizeof tmp, "%s", dw_cfg.pad[i]);
         for (j = 0, tok = SDL_strtok_r(tmp, ",", &save); tok && j < MAXK; tok = SDL_strtok_r(NULL, ",", &save)) {
             while (*tok == ' ') tok++;
             { size_t l = strlen(tok); while (l && tok[l - 1] == ' ') tok[--l] = 0; }

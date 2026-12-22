@@ -174,7 +174,7 @@ static int render(double deg)
 int main(int argc, char **argv)
 {
     DISPENV disp;
-    int nface = 0, i, j, janela = argc > 1 && !strcmp(argv[1], "--janela");
+    int nface = 0, i, j, janela = argc > 1 && !strcmp(argv[1], "--window");
     double deg = argc > 2 ? atof(argv[2]) : 35.0;
     uint16_t tex[16 * 16 / 4], clut[16];
     RECT r;

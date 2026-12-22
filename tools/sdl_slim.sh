@@ -3,7 +3,7 @@
 # antivirus de deteccao heuristica associam a programas maliciosos:
 #   - API de processos (CreateProcessW): o jogo nao abre outros programas
 #   - gancho global de teclado (SetWindowsHookExW, usado so para prender o Alt+Tab)
-# uso: tools/sdl_enxuta.sh <fonte_da_SDL3> <prefixo_de_instalacao>
+# uso: tools/sdl_slim.sh <fonte_da_SDL3> <prefixo_de_instalacao>
 set -e
 SRC=$1; PREFIX=$2
 W=$(mktemp -d)

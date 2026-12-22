@@ -1,5 +1,5 @@
 /* model_demo: desenha um Digimon do disco usando a libgs reimplementada.
- *   model_demo disco.bin [numero_do_digimon] [--png arquivo.ppm] [--janela]
+ *   model_demo disco.bin [numero_do_digimon] [--png arquivo.ppm] [--window]
  * Monta o modelo como o jogo faz (loadMMD + initializeDigimonObject + renderDigimon):
  * esqueleto, nomes e contagem de ossos vem do SLUS_010.32 dentro do disco. */
 #include "../src/gs/gs_internal.h"
@@ -153,10 +153,10 @@ int main(int argc, char **argv)
 
     for (i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "--png") && i + 1 < argc) ppm = argv[++i];
-        else if (!strcmp(argv[i], "--janela")) janela = 1;
+        else if (!strcmp(argv[i], "--window")) janela = 1;
         else type = atoi(argv[i]);
     }
-    if (argc < 2) { fprintf(stderr, "uso: model_demo disco.bin [n] [--png f.ppm] [--janela]\n"); return 2; }
+    if (argc < 2) { fprintf(stderr, "uso: model_demo disco.bin [n] [--png f.ppm] [--window]\n"); return 2; }
     if (disc_open(&d, argv[1]) == 0) g_disc = &d; else g_dir = argv[1];
     if ((uintptr_t)mmd_buf > 0xFFFFFF) { fprintf(stderr, "executavel precisa de base baixa\n"); return 1; }
     exe = read_any("SLUS_010.32", &n);

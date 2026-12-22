@@ -13,7 +13,7 @@
 #include <dw/script.h>
 #include <dw/partner.h>
 #include <dw/tamer.h>
-#include "trapacas.h"
+#include "test_panel.h"
 
 extern int8_t GAME_STATE;
 extern int8_t PARTNER_STATE;

@@ -18,7 +18,7 @@ CONTROLES
   A musica continua tocando entre telas que usam a mesma musica.
   Digimon que o jogo desenhava como figura plana (como o do sofa na casa do Jijimon)
   aparecem com o modelo 3D do proprio jogo; da para desligar na aba Mods.
-  Alt+Enter = tela cheia. F12 = salva uma foto da tela em PNG na pasta Capturas. Feche pelo X da janela.
+  Alt+Enter = tela cheia. F12 = salva uma foto da tela em PNG na pasta Screenshots. Feche pelo X da janela.
 
 F10 durante o jogo: mostra no titulo da janela quanto tempo cada quadro leva
 (media, pior caso e quantos passaram do limite de 16,7 ms). Aperte de novo para esconder.
@@ -44,19 +44,19 @@ CONFIGURACOES
   As escolhas ficam em DigimonWorld.ini (pode ser editado no Bloco de Notas tambem).
 
 MEMORY CARD
-  O cartao da porta 1 e o arquivo Saves\cartao1.mcd nesta pasta (criado na primeira vez;
+  O cartao da porta 1 e o arquivo Saves\card1.mcd nesta pasta (criado na primeira vez;
   formato .mcd, que emuladores como o DuckStation tambem abrem).
   Formato de 128 KB dos emuladores: um .mcd do DuckStation ou .mcr do ePSXe pode ser
-  copiado para a pasta Saves com o nome cartao1.mcd (faca backup antes). Guarde copias dos seus saves.
+  copiado para a pasta Saves com o nome card1.mcd (faca backup antes). Guarde copias dos seus saves.
   Atalho no Menu Iniciar: Digimon World > Pasta do jogo.
 
 QUANDO ALGO DER ERRADO
   No menu do jogo, aba Saves: "Jogar gravando para depuracao" (ou Menu Iniciar > Digimon
   World > Jogar gravando para depuracao). Repita o problema, feche o jogo e envie os arquivos
-  da pasta Depuracao, dentro da pasta do jogo: controles.txt, log.txt e cartao1_inicio.mcd.
+  da pasta Debug, dentro da pasta do jogo: inputs.txt, log.txt e card1_start.mcd.
 
 OPCOES (linha de comando)
   DigimonWorld.exe [imagem.bin] [opcoes]   (sem imagem: usa DigimonWorld.dat)
-    --sem-som   --sem-videos   --cartao arquivo   --gravar arquivo   --reproduzir arquivo
-    --depuracao (joga gravando, arquivos na pasta Depuracao)
+    --no-sound   --no-videos   --card arquivo   --record arquivo   --replay arquivo
+    --record-debug (joga gravando, arquivos na pasta Debug)
     --debug (log detalhado)

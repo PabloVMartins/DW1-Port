@@ -32,7 +32,7 @@ static int child_spawn(int debug, int en, Child *out)
     PROCESS_INFORMATION pi;
     DWORD n = GetModuleFileNameA(NULL, exe, sizeof exe);
     if (!n || n >= sizeof exe) return 0;
-    snprintf(cmd, sizeof cmd, "\"%s\" --janela --filho --idioma %s%s", exe, en ? "en" : "pt", debug ? " --depuracao" : "");
+    snprintf(cmd, sizeof cmd, "\"%s\" --window --child --lang %s%s", exe, en ? "en" : "pt", debug ? " --record-debug" : "");
     memset(&si, 0, sizeof si); si.cb = sizeof si;
     if (!CreateProcessA(exe, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) return 0;
     CloseHandle(pi.hThread);
@@ -47,7 +47,7 @@ static int child_spawn(int debug, int en, Child *out)
     pid = fork();
     if (pid < 0) return 0;
     if (pid == 0) {
-        execl(exe, exe, "--janela", "--filho", "--idioma", en ? "en" : "pt", debug ? "--depuracao" : (char *)NULL, (char *)NULL);
+        execl(exe, exe, "--window", "--child", "--lang", en ? "en" : "pt", debug ? "--record-debug" : (char *)NULL, (char *)NULL);
         _exit(127);
     }
     *out = pid;
@@ -115,10 +115,10 @@ static void backup_card(Ui *ui)
 static const char *pad_cfg_name(int button)
 {
     switch (button) {
-    case SDL_GAMEPAD_BUTTON_SOUTH: return "sul";
-    case SDL_GAMEPAD_BUTTON_EAST: return "leste";
-    case SDL_GAMEPAD_BUTTON_WEST: return "oeste";
-    case SDL_GAMEPAD_BUTTON_NORTH: return "norte";
+    case SDL_GAMEPAD_BUTTON_SOUTH: return "south";
+    case SDL_GAMEPAD_BUTTON_EAST: return "east";
+    case SDL_GAMEPAD_BUTTON_WEST: return "west";
+    case SDL_GAMEPAD_BUTTON_NORTH: return "north";
     case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return "lb";
     case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return "rb";
     case SDL_GAMEPAD_BUTTON_LEFT_STICK: return "l3";
@@ -193,7 +193,7 @@ int dw_launcher_run(const char *ini_path, int data_ok)
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return 1;          /* sem janela: segue para o jogo */
     /* language: the saved choice, or the system's ("auto"): Portuguese for pt*, English otherwise */
-    if (dw_cfg.idioma == 0 || dw_cfg.idioma == 1) dw_ui_en = dw_cfg.idioma;
+    if (dw_cfg.language == 0 || dw_cfg.language == 1) dw_ui_en = dw_cfg.language;
     else {
         int n = 0;
         SDL_Locale **loc = SDL_GetPreferredLocales(&n);
@@ -348,7 +348,7 @@ int dw_launcher_run(const char *ini_path, int data_ok)
         case UI_OPEN_FOLDER: SDL_OpenURL(folder); break;
         case UI_OPEN_SHOTS: {
             char shots[1100];
-            snprintf(shots, sizeof shots, "%s/Capturas", folder);
+            snprintf(shots, sizeof shots, "%s/Screenshots", folder);
             SDL_CreateDirectory(shots);
             SDL_OpenURL(shots);
             break; }

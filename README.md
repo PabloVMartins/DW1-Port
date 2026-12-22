@@ -47,12 +47,12 @@ Digimon World, US): paste the path of the image (`.bin`/`.cue`/`.img`/`.iso`) or
 Or run it directly with the image:
 
 ```
-DigimonWorld.exe "path\Digimon World.bin" [--sem-som] [--sem-videos] [--cartao file.mcd]
+DigimonWorld.exe "path\Digimon World.bin" [--no-sound] [--no-videos] [--card file.mcd]
 ```
 
 Debugging: the launcher's Saves tab has **"Jogar gravando para depuração"** (play while
-recording), which saves the controls, the log and the starting memory card in the `Depuracao`
-folder. `--gravar controles.txt` records the controls frame by frame and `--reproduzir`
+recording), which saves the controls, the log and the starting memory card in the `Debug`
+folder. `--record inputs.txt` records the controls frame by frame and `--replay`
 replays the session exactly (the game is deterministic); `--debug` writes a detailed log.
 
 ### Test panel (F1)
@@ -66,13 +66,13 @@ The code is built with GCC/MinGW (tested from Linux, producing the 32-bit `.exe`
 Requirements:
 - `i686-w64-mingw32-gcc` (Windows) or `gcc -m32` (Linux, for windowless tests), `python3`;
 - the game base: the decomp at the commit pinned by dw1horizon, with the dw1horizon patches the
-  port uses (`tools/preparar_base.sh <folder>` clones both and applies everything, including the
+  port uses (`tools/prepare_base.sh <folder>` clones both and applies everything, including the
   headers submodule);
 - static SDL3 for i686-mingw (window, audio and controller), built without the process API and
   the global keyboard hook, which the game does not use and which heuristic antivirus detection
   associates with malware:
   ```
-  tools/sdl_enxuta.sh <SDL3_source> $PWD/sdl-i686
+  tools/sdl_slim.sh <SDL3_source> $PWD/sdl-i686
   ```
 - NSIS (`makensis`) for the installer.
 
@@ -91,7 +91,7 @@ from the decomp's `inline_n.h`. Port changes to the game code (widescreen, HUD, 
 bugs that only show up outside the PS1) live in `patches/` and are applied to a copy of the
 sources during the build (the decomp itself is not modified). Changes to the base itself
 (music across screens, battle speed, run button, Bonus Try, entity slots) live in `base/` and are
-applied by `tools/preparar_base.sh`.
+applied by `tools/prepare_base.sh`.
 
 ## Layout
 
@@ -105,7 +105,7 @@ applied by `tools/preparar_base.sh`.
 | `src/platform` | `main`, CD, controller, memory card, sound, movies, window (SDL3), install |
 | `src/ui` | launcher menu |
 | `src/compat` | adaptations of the decomp/Sony headers |
-| `base/` | patches on top of the decomp base (applied by `tools/preparar_base.sh`) |
+| `base/` | patches on top of the decomp base (applied by `tools/prepare_base.sh`) |
 | `patches/` | port changes to the game code, applied during the build |
 | `installer/` | NSIS script and installer files |
 | `tools/` | build scripts, disc extractor, checker against the original code |
@@ -120,11 +120,11 @@ Some older code comments and the in-game launcher are still in Portuguese.
 ## License and credits
 
 The "Bonus Try super help" mod (launcher Mods tab) comes from **Vicen04/Dw1DataAndPatches**.
-The icon is a crop of artwork made by the project author (installer/arte/).
+The icon is a crop of artwork made by the project author (installer/art/).
 
 The 60 fps mode (20 Hz logic with interpolated frames), the gcc fixes and several bug fixes for
 the original game come from **dw1horizon** by Felix Carmona (MIT license, © 2026 felixcarmona),
-applied as patches on top of the decomp by `tools/preparar_base.sh`. Patches `0006`–`0008` in
+applied as patches on top of the decomp by `tools/prepare_base.sh`. Patches `0006`–`0008` in
 `patches/` adapt that code to the port.
 
 Digimon World is © Bandai. Sony headers and libraries are not part of this repository.
@@ -134,10 +134,10 @@ Use only with a copy of the game that you own.
 
 The port can show your own translation of the dialogues. Nothing from the game is in this repository: the text file is generated from your disc.
 
-1. Run `DigimonWorld.exe --exportar-textos` in the game folder. It writes `Traducao\dialogues.txt`.
+1. Run `DigimonWorld.exe --export-texts` in the game folder. It writes `Translation\dialogues.txt`.
 2. Write each translation under the `=` line of its block. Keep the `{TAGS}`, lines of at most 32 characters, and do not add lines. Empty translations keep the original text.
-3. Save the file(s) as `Traducao\dialogues*.txt` (several files are fine) and start the game. Problems are listed in `Traducao\translation_log.txt`.
+3. Save the file(s) as `Translation\dialogues*.txt` (several files are fine) and start the game. Problems are listed in `Translation\translation_log.txt`.
 
 Accented letters (á é í ó ú à â ê ô ã õ ç and capitals) are drawn by the port. Check a file with `tools/validate_translation.py`.
 
-Menus and descriptions (item and move descriptions, battle messages, save and status screens, ...) are exported to `Traducao\menus.txt` by the same command and read from `Traducao\menus*.txt`. Names of items, moves, Digimon and places are not included. Strings marked `fixed` are laid out in columns and must keep the same number of characters (shorter text is padded with spaces).
+Menus and descriptions (item and move descriptions, battle messages, save and status screens, ...) are exported to `Translation\menus.txt` by the same command and read from `Translation\menus*.txt`. Names of items, moves, Digimon and places are not included. Strings marked `fixed` are laid out in columns and must keep the same number of characters (shorter text is padded with spaces).

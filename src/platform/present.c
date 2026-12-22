@@ -6,7 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "config.h"
-#include "trapacas.h"
+#include "test_panel.h"
 #include "../ui/ui.h"
 extern int dw_debug;
 
@@ -127,14 +127,14 @@ int dw_present_init(const char *titulo, int escala)
         /* desenho na placa de video (OpenGL 3.3); sem ela (ou DW_CPU=1), o processador desenha */
         extern int ggl_load(void *(*getproc)(const char *));
         const char *cpu = SDL_getenv("DW_CPU");
-        if (!(cpu && *cpu && *cpu != '0') && !dw_cfg.processador) {
+        if (!(cpu && *cpu && *cpu != '0') && !dw_cfg.software_render) {
             fprintf(stderr, "[port] criando janela OpenGL\n");
             SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
             SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
             SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
             SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
             win = SDL_CreateWindow(titulo, (dw_cfg.widescreen ? 427 : 320) * escala, 240 * escala,
-                                   SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | (dw_cfg.tela_cheia ? SDL_WINDOW_FULLSCREEN : 0));
+                                   SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | (dw_cfg.fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
             fprintf(stderr, "[port] janela %s\n", win ? "criada" : SDL_GetError());
             if (win) glctx = SDL_GL_CreateContext(win);
             fprintf(stderr, "[port] contexto OpenGL %s\n", glctx ? "criado" : SDL_GetError());
@@ -152,17 +152,17 @@ int dw_present_init(const char *titulo, int escala)
     }
     if (!win) {
         win = SDL_CreateWindow(titulo, (dw_cfg.widescreen ? 427 : 320) * escala, 240 * escala,
-                               SDL_WINDOW_RESIZABLE | (dw_cfg.tela_cheia ? SDL_WINDOW_FULLSCREEN : 0));
+                               SDL_WINDOW_RESIZABLE | (dw_cfg.fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
         ren = win ? SDL_CreateRenderer(win, NULL) : NULL;
         if (!ren) { SDL_Log("janela: %s", SDL_GetError()); return 1; }
     }
-    if (dw_cfg.tela_cheia) SDL_HideCursor();
+    if (dw_cfg.fullscreen) SDL_HideCursor();
     next_ns = SDL_GetTicksNS();
     px = SDL_malloc((size_t)1024 * 4 * 512 * 4 * 4);   /* ate a resolucao interna 4x */
     return px ? 0 : 1;
 }
 
-/* F12: salva a tela em PNG (2x) na pasta Capturas, ao lado do executavel.
+/* F12: salva a tela em PNG (2x) na pasta Screenshots, ao lado do executavel.
    Com --debug tambem grava a VRAM inteira (vram_NNN.ppm) para depuracao. */
 extern char dw_capture_dir[1024];   /* game_main.c */
 int dw_png_write(const char *path, const uint32_t *rgba, int w, int h, int scale);
@@ -203,7 +203,7 @@ int dw_present_frame(void)
     SDL_Event e;
     int w = 0, h = 0, running = 1;
     while (SDL_PollEvent(&e))
-        if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_F1 && !e.key.repeat && dw_cfg.mod_trapacas) {
+        if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_F1 && !e.key.repeat && dw_cfg.mod_test_panel) {
             dwc_open = !dwc_open;
             if (dwc_open) SDL_StartTextInput(win); else SDL_StopTextInput(win);
             ch_in.mclick = 0;
@@ -246,7 +246,7 @@ int dw_present_frame(void)
         k = (float)ow / tw < (float)oh / th ? (float)ow / tw : (float)oh / th;
         dw = tw * k; dh = th * k;
         ggl_present(&dw_gpu, ow, oh, ((float)ow - dw) / 2, ((float)oh - dh) / 2, dw, dh,
-                    dw_cfg.suavizar || (float)w > dw + 0.5f, hires ? NULL : px, w, h);
+                    dw_cfg.smooth_filter || (float)w > dw + 0.5f, hires ? NULL : px, w, h);
         {
             const uint32_t *ov = cheat_draw(ow, oh);
             if (ov) ggl_overlay(ow, oh, ch_x, ch_y, CHEAT_W * ch_k, CHEAT_H * ch_k, ov, CHEAT_W, CHEAT_H);
@@ -259,7 +259,7 @@ int dw_present_frame(void)
     if (!tex || w != tex_w || h != tex_h) {
         if (tex) SDL_DestroyTexture(tex);
         tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, w, h);
-        if (tex) SDL_SetTextureScaleMode(tex, dw_cfg.suavizar ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
+        if (tex) SDL_SetTextureScaleMode(tex, dw_cfg.smooth_filter ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
         tex_w = w; tex_h = h;
     }
     if (tex) SDL_UpdateTexture(tex, NULL, px, w * 4);
@@ -270,10 +270,10 @@ int dw_present_frame(void)
         int ow = 0, oh = 0;
         SDL_FRect dst;
         SDL_GetRenderOutputSize(ren, &ow, &oh);
-        if (dw_cfg.proporcao == 1) { dst.x = 0; dst.y = 0; dst.w = (float)ow; dst.h = (float)oh; }
+        if (dw_cfg.aspect == 1) { dst.x = 0; dst.y = 0; dst.w = (float)ow; dst.h = (float)oh; }
         else {
             float tw = 4.0f * gpu_display_aspect / (4.0f / 3.0f), th = 3.0f, k;
-            if (dw_cfg.proporcao == 2) {                 /* inteiro: multiplo exato de 320x240 */
+            if (dw_cfg.aspect == 2) {                 /* inteiro: multiplo exato de 320x240 */
                 int m = ow / 320 < oh / 240 ? ow / 320 : oh / 240;
                 if (m < 1) m = 1;
                 tw = (float)(320 * m) * gpu_display_aspect / (4.0f / 3.0f); th = (float)(240 * m);
@@ -283,7 +283,7 @@ int dw_present_frame(void)
             dst.x = ((float)ow - dst.w) / 2; dst.y = ((float)oh - dst.h) / 2;
         }
         /* imagem maior que a area na tela (resolucao interna alta): reduz com filtro linear */
-        SDL_SetTextureScaleMode(tex, (dw_cfg.suavizar || (float)tex_w > dst.w + 0.5f) ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
+        SDL_SetTextureScaleMode(tex, (dw_cfg.smooth_filter || (float)tex_w > dst.w + 0.5f) ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
         SDL_RenderTexture(ren, tex, NULL, &dst);
     }
     {

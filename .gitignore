@@ -16,4 +16,4 @@ SLUS_*
 *.ppm
 *.wav
 log.txt
-controles.txt
+inputs.txt

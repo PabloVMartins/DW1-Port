@@ -2,7 +2,7 @@
    caixas de texto, ciano das bordas, amarelo/laranja do logo, verde da grade da tela titulo. */
 #include "ui.h"
 #include "../platform/config.h"
-#include "../platform/trapacas.h"
+#include "../platform/test_panel.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,7 +12,7 @@
 #define STBTT_STATIC
 #include "third_party/stb_truetype.h"
 
-/* launcher language: 0 = Portuguese (Brazil), 1 = English (dw_cfg.idioma, "auto" resolved at start) */
+/* launcher language: 0 = Portuguese (Brazil), 1 = English (dw_cfg.language, "auto" resolved at start) */
 int dw_ui_en;
 #define T(pt, en) (dw_ui_en ? (en) : (pt))
 
@@ -393,7 +393,7 @@ static void key_display(const char *cfgv, char *out, size_t n)
 
 static void pad_display(const char *cfgv, char *out, size_t n)
 {
-    static const char *const tr[][2] = { {"sul", "A / ✕"}, {"leste", "B / ○"}, {"oeste", "X / □"}, {"norte", "Y / △"},
+    static const char *const tr[][2] = { {"south", "A / ✕"}, {"east", "B / ○"}, {"west", "X / □"}, {"north", "Y / △"},
         {"lb", "LB / L1"}, {"rb", "RB / R1"}, {"lt", "LT / L2"}, {"rt", "RT / R2"}, {"l3", "L3"}, {"r3", "R3"},
         {"start", "Start"}, {"select", "Select"}, {"back", "Select"}, {"dpup", "↑"}, {"dpdown", "↓"},
         {"dpleft", "←"}, {"dpright", "→"} };
@@ -433,7 +433,7 @@ static float lang_row(float y)
     int sel;
     row(y, "Idioma / Language", T("Idioma do menu", "Menu language"));
     sel = segmented(MAIN_X + MAIN_W, y + 10, idiomas, 2, dw_ui_en);
-    if (sel != dw_ui_en) { dw_ui_en = sel; dw_cfg.idioma = sel; }
+    if (sel != dw_ui_en) { dw_ui_en = sel; dw_cfg.language = sel; }
     return y + 70;
 }
 
@@ -512,18 +512,18 @@ static void page_play(Ui *ui, float y)
     rrect(MAIN_X, y, MAIN_W, 62, 10, 0x2A2412, 255);
     rrect(MAIN_X, y, 4, 62, 2, C_YELLOW, 255);
     text(F_BOLD, 14, MAIN_X + 22, y + 26, C_TEXT, 0, T("Tudo pronto para jogar", "Ready to play"));
-    text(F_REG, 12.5f, MAIN_X + 22, y + 46, C_MUTED, 0, T("Alt+Enter alterna a tela cheia  ·  F12 tira uma foto da tela  ·  o save fica em cartao1.mcd", "Alt+Enter toggles fullscreen  ·  F12 takes a screenshot  ·  saves go to cartao1.mcd"));
+    text(F_REG, 12.5f, MAIN_X + 22, y + 46, C_MUTED, 0, T("Alt+Enter alterna a tela cheia  ·  F12 tira uma foto da tela  ·  o save fica em card1.mcd", "Alt+Enter toggles fullscreen  ·  F12 takes a screenshot  ·  saves go to card1.mcd"));
     y += 94;
     section(y, T("IMAGEM E SOM", "PICTURE AND SOUND"), T("Todas as configurações", "All settings"), UI_PAGE_IMAGE, ui);
     y += 12;
     row(y, T("Resolução interna", "Internal resolution"), T("Mais nítido e sem tremor nos modelos 3D", "Sharper, and no jitter on 3D models"));
-    dw_cfg.resolucao = segmented(MAIN_X + MAIN_W, y + 10, resol, 4, dw_cfg.resolucao - 1) + 1;
+    dw_cfg.resolution = segmented(MAIN_X + MAIN_W, y + 10, resol, 4, dw_cfg.resolution - 1) + 1;
     y += 54;
     row(y, T("Tamanho da janela", "Window size"), T("Tamanho inicial; a janela pode ser redimensionada", "Starting size; the window can be resized"));
-    dw_cfg.escala = segmented(MAIN_X + MAIN_W, y + 10, escalas, 5, (dw_cfg.escala > 5 ? 5 : dw_cfg.escala) - 1) + 1;
+    dw_cfg.window_scale = segmented(MAIN_X + MAIN_W, y + 10, escalas, 5, (dw_cfg.window_scale > 5 ? 5 : dw_cfg.window_scale) - 1) + 1;
     y += 54;
     row(y, T("Tela cheia", "Fullscreen"), T("Alt+Enter também alterna durante o jogo", "Alt+Enter also toggles it while playing"));
-    dw_cfg.tela_cheia = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.tela_cheia);
+    dw_cfg.fullscreen = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.fullscreen);
     y += 54;
     row(y, T("Volume", "Volume"), NULL);
     dw_cfg.volume = slider(ui, 1, MAIN_X + MAIN_W, y + 10, dw_cfg.volume);
@@ -540,31 +540,31 @@ static void page_image(Ui *ui, float y)
     section(y, T("JANELA", "WINDOW"), NULL, 0, ui);
     y += 12;
     row(y, T("Tamanho da janela", "Window size"), T("Tamanho inicial; a janela pode ser redimensionada", "Starting size; the window can be resized"));
-    dw_cfg.escala = segmented(MAIN_X + MAIN_W, y + 10, escalas, 5, (dw_cfg.escala > 5 ? 5 : dw_cfg.escala) - 1) + 1;
+    dw_cfg.window_scale = segmented(MAIN_X + MAIN_W, y + 10, escalas, 5, (dw_cfg.window_scale > 5 ? 5 : dw_cfg.window_scale) - 1) + 1;
     y += 50;
     row(y, T("Tela cheia", "Fullscreen"), T("Alt+Enter também alterna durante o jogo", "Alt+Enter also toggles it while playing"));
-    dw_cfg.tela_cheia = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.tela_cheia);
+    dw_cfg.fullscreen = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.fullscreen);
     y += 70;
     section(y, T("IMAGEM", "PICTURE"), NULL, 0, ui);
     y += 12;
     row(y, T("Resolução interna", "Internal resolution"), T("Mais nítido e sem tremor nos modelos 3D", "Sharper, and no jitter on 3D models"));
-    dw_cfg.resolucao = segmented(MAIN_X + MAIN_W, y + 10, resol, 4, dw_cfg.resolucao - 1) + 1;
+    dw_cfg.resolution = segmented(MAIN_X + MAIN_W, y + 10, resol, 4, dw_cfg.resolution - 1) + 1;
     y += 50;
     row(y, T("Proporção", "Aspect ratio"), T("4:3 como no original · 16:9 mostra mais cenário dos lados", "4:3 like the original · 16:9 shows more scenery on the sides"));
     dw_cfg.widescreen = segmented(MAIN_X + MAIN_W, y + 10, props, 2, dw_cfg.widescreen ? 1 : 0);
-    dw_cfg.proporcao = 0;
+    dw_cfg.aspect = 0;
     y += 50;
     row(y, T("Pixels", "Pixels"), T("Nítidos como no original ou suavizados", "Sharp like the original, or smoothed"));
-    dw_cfg.suavizar = segmented(MAIN_X + MAIN_W, y + 10, imgq, 2, dw_cfg.suavizar);
+    dw_cfg.smooth_filter = segmented(MAIN_X + MAIN_W, y + 10, imgq, 2, dw_cfg.smooth_filter);
     y += 50;
     row(y, T("60 fps suave", "Smooth 60 fps"), T("Quadros intermediários; o jogo continua na mesma velocidade", "In-between frames; the game keeps the same speed"));
-    dw_cfg.suave = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.suave);
+    dw_cfg.smooth_60 = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.smooth_60);
     y += 50;
     {
         static const char *const desenho_l[2][2] = { { "Placa de vídeo", "Processador" }, { "Graphics card", "Processor" } };
         const char *const *desenho = desenho_l[dw_ui_en];
         row(y, T("Desenho", "Rendering"), T("Placa de vídeo é bem mais rápida; processador se der problema", "Graphics card is much faster; use the processor if it has problems"));
-        dw_cfg.processador = segmented(MAIN_X + MAIN_W, y + 10, desenho, 2, dw_cfg.processador);
+        dw_cfg.software_render = segmented(MAIN_X + MAIN_W, y + 10, desenho, 2, dw_cfg.software_render);
     }
 }
 
@@ -573,13 +573,13 @@ static void page_sound(Ui *ui, float y)
     section(y, T("SOM", "SOUND"), NULL, 0, ui);
     y += 12;
     row(y, T("Som", "Sound"), T("Música e efeitos (o código de som original do jogo)", "Music and effects (the game's original sound code)"));
-    dw_cfg.som = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.som);
+    dw_cfg.sound = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.sound);
     y += 54;
     row(y, T("Volume geral", "Master volume"), NULL);
     dw_cfg.volume = slider(ui, 1, MAIN_X + MAIN_W, y + 10, dw_cfg.volume);
     y += 54;
     row(y, T("Volume dos vídeos", "Movie volume"), NULL);
-    dw_cfg.volume_videos = slider(ui, 2, MAIN_X + MAIN_W, y + 10, dw_cfg.volume_videos);
+    dw_cfg.video_volume = slider(ui, 2, MAIN_X + MAIN_W, y + 10, dw_cfg.video_volume);
     y += 74;
     section(y, T("VÍDEOS", "MOVIES"), NULL, 0, ui);
     y += 12;
@@ -613,7 +613,7 @@ static void page_controls(Ui *ui, float y)
         int hv = hover(MAIN_X + MAIN_W - w, 50, w, 20);
         text(F_MED, 13, MAIN_X + MAIN_W, 64, hv ? C_YELLOW : C_CYAN, 2, T("Restaurar padrão", "Restore defaults"));
         if (IN->mclick && hv && !ui->capturing) {
-            for (i = 0; i < DW_NBUTTONS; i++) { strcpy(dw_cfg.teclas[i], dw_cfg_padrao.teclas[i]); strcpy(dw_cfg.controle[i], dw_cfg_padrao.controle[i]); }
+            for (i = 0; i < DW_NBUTTONS; i++) { strcpy(dw_cfg.keys[i], dw_cfg_defaults.keys[i]); strcpy(dw_cfg.pad[i], dw_cfg_defaults.pad[i]); }
         }
     }
     y += 10;
@@ -622,10 +622,10 @@ static void page_controls(Ui *ui, float y)
         int act_k = ui->capturing && ui->cap_row == i && !ui->cap_pad, act_p = ui->capturing && ui->cap_row == i && ui->cap_pad;
         text(F_MED, 13.5f, MAIN_X, ry + 18, C_TEXT, 0, btn_names[i]);
         if (act_k) snprintf(s, sizeof s, T("Aperte uma tecla…", "Press a key…"));
-        else key_display(dw_cfg.teclas[i], s, sizeof s);
+        else key_display(dw_cfg.keys[i], s, sizeof s);
         chip(colk, ry, cw, s, act_k, hover(colk, ry, cw, 26), IN->time);
         if (act_p) snprintf(s, sizeof s, T("Aperte no controle…", "Press a controller button…"));
-        else pad_display(dw_cfg.controle[i], s, sizeof s);
+        else pad_display(dw_cfg.pad[i], s, sizeof s);
         chip(colp, ry, cw, s, act_p, hover(colp, ry, cw, 26), IN->time);
         if (!ui->capturing && clicked(colk, ry, cw, 26)) { ui->capturing = 1; ui->cap_row = i; ui->cap_pad = 0; }
         if (!ui->capturing && clicked(colp, ry, cw, 26)) { ui->capturing = 1; ui->cap_row = i; ui->cap_pad = 1; }
@@ -633,10 +633,10 @@ static void page_controls(Ui *ui, float y)
     if (ui->capturing) {
         if (IN->key_esc) ui->capturing = 0;
         else if (!ui->cap_pad && IN->key_name && IN->key_name[0]) {
-            snprintf(dw_cfg.teclas[ui->cap_row], sizeof dw_cfg.teclas[0], "%s", IN->key_name);
+            snprintf(dw_cfg.keys[ui->cap_row], sizeof dw_cfg.keys[0], "%s", IN->key_name);
             ui->capturing = 0;
         } else if (ui->cap_pad && IN->pad_name && IN->pad_name[0]) {
-            snprintf(dw_cfg.controle[ui->cap_row], sizeof dw_cfg.controle[0], "%s", IN->pad_name);
+            snprintf(dw_cfg.pad[ui->cap_row], sizeof dw_cfg.pad[0], "%s", IN->pad_name);
             ui->capturing = 0;
         } else if (IN->mclick && !hover(colk, y, cw * 2 + 12, 28.0f * DW_NBUTTONS)) ui->capturing = 0;
     }
@@ -665,16 +665,16 @@ static void page_saves(Ui *ui, float y)
     text(F_REG, 12, MAIN_X + 54, y + 90, C_DIM, 0, ui->card_path);
     if (button(MAIN_X + 54, y + 104, 170, 34, T("Abrir a pasta", "Open folder"), 0)) ui->action = UI_OPEN_FOLDER;
     if (ui->card_exists && button(MAIN_X + 236, y + 104, 230, 34, T("Fazer cópia de segurança", "Make a backup"), 0)) ui->action = UI_BACKUP_CARD;
-    if (button(MAIN_X + MAIN_W - 200, y + 104, 180, 34, T("Capturas de tela (F12)", "Screenshots (F12)"), 0)) ui->action = UI_OPEN_SHOTS;
+    if (button(MAIN_X + MAIN_W - 200, y + 104, 180, 34, T("Screenshots de tela (F12)", "Screenshots (F12)"), 0)) ui->action = UI_OPEN_SHOTS;
     y += 180;
     section(y, T("DICAS", "TIPS"), NULL, 0, ui);
-    text(F_REG, 13.5f, MAIN_X, y + 30, C_TEXT, 0, T("• O arquivo cartao1.mcd tem o formato dos emuladores (DuckStation .mcd, ePSXe .mcr).", "• cartao1.mcd uses the emulator format (DuckStation .mcd, ePSXe .mcr)."));
-    text(F_REG, 13.5f, MAIN_X, y + 54, C_TEXT, 0, T("• Para usar um save de emulador, copie o arquivo para a pasta com o nome cartao1.mcd.", "• To use an emulator save, copy it into the folder named cartao1.mcd."));
+    text(F_REG, 13.5f, MAIN_X, y + 30, C_TEXT, 0, T("• O arquivo card1.mcd tem o formato dos emuladores (DuckStation .mcd, ePSXe .mcr).", "• card1.mcd uses the emulator format (DuckStation .mcd, ePSXe .mcr)."));
+    text(F_REG, 13.5f, MAIN_X, y + 54, C_TEXT, 0, T("• Para usar um save de emulador, copie o arquivo para a pasta com o nome card1.mcd.", "• To use an emulator save, copy it into the folder named card1.mcd."));
     text(F_REG, 13.5f, MAIN_X, y + 78, C_TEXT, 0, T("• Faça cópias de segurança antes de trocar de save.", "• Make backups before swapping saves."));
     if (ui->message[0]) text(F_MED, 13.5f, MAIN_X, y + 116, C_GREEN, 0, ui->message);
     y += 140;
     section(y, T("QUANDO ALGO DER ERRADO", "WHEN SOMETHING GOES WRONG"), NULL, 0, ui);
-    text(F_REG, 13.5f, MAIN_X, y + 30, C_TEXT, 0, T("Jogue gravando, repita o problema e feche o jogo. Os arquivos ficam na pasta Depuracao.", "Play while recording, repeat the problem and close the game. The files go to the Depuracao folder."));
+    text(F_REG, 13.5f, MAIN_X, y + 30, C_TEXT, 0, T("Jogue gravando, repita o problema e feche o jogo. Os arquivos ficam na pasta Debug.", "Play while recording, repeat the problem and close the game. The files go to the Debug folder."));
     if (button(MAIN_X, y + 46, 280, 34, T("Jogar gravando para depuração", "Play while recording"), 0)) ui->action = UI_PLAY_DEBUG;
 }
 
@@ -696,7 +696,7 @@ static void page_mods(Ui *ui, float y)
     section(y, T("DESENVOLVIMENTO", "DEVELOPMENT"), NULL, 0, ui);
     y += 12;
     row(y, T("Painel de testes (F1)", "Test panel (F1)"), T("Abre um painel no jogo: stats, evolução, teleporte, tempo, itens e dinheiro", "Opens an in-game panel: stats, evolution, teleport, time, items and money"));
-    dw_cfg.mod_trapacas = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_trapacas);
+    dw_cfg.mod_test_panel = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_test_panel);
     y += 70;
     section(y, T("CONTROLES", "CONTROLS"), NULL, 0, ui);
     y += 12;
@@ -829,14 +829,14 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
     rrect(220, UI_H - 62, UI_W - 220, 1, 0, C_LINE, 255);
     {
         int hv = hover(MAIN_X, UI_H - 44, 300, 28);
-        rrect_border(MAIN_X, UI_H - 40, 20, 20, 5, 1.6f, dw_cfg.configurador ? C_YELLOW : C_MUTED,
-                     dw_cfg.configurador ? C_YELLOW : C_BG, 255);
-        if (dw_cfg.configurador) {
+        rrect_border(MAIN_X, UI_H - 40, 20, 20, 5, 1.6f, dw_cfg.show_launcher ? C_YELLOW : C_MUTED,
+                     dw_cfg.show_launcher ? C_YELLOW : C_BG, 255);
+        if (dw_cfg.show_launcher) {
             line(MAIN_X + 5, UI_H - 30.5f, MAIN_X + 8.5f, UI_H - 26.5f, 2.2f, C_DARK);
             line(MAIN_X + 8.5f, UI_H - 26.5f, MAIN_X + 15, UI_H - 34, 2.2f, C_DARK);
         }
         text(F_REG, 13, MAIN_X + 30, UI_H - 25, hv ? C_TEXT : C_MUTED, 0, T("Mostrar este menu ao abrir o jogo", "Show this menu when the game starts"));
-        if (hv && in->mclick) dw_cfg.configurador = !dw_cfg.configurador;
+        if (hv && in->mclick) dw_cfg.show_launcher = !dw_cfg.show_launcher;
     }
     if (button(UI_W - 32 - 190 - 110, UI_H - 52, 100, 42, T("Sair", "Quit"), 0)) ui->action = UI_QUIT;
     {

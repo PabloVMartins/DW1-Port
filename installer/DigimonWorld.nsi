@@ -35,10 +35,14 @@ VIAddVersionKey /LANG=1046 "ProductVersion" "${VERSAO}"
 !define MUI_ABORTWARNING
 !define MUI_COMPONENTSPAGE_NODESC
 !define MUI_WELCOMEPAGE_TITLE "Instalação do ${NOME}"
-!define MUI_WELCOMEPAGE_TEXT "Este instalador coloca o port nativo do Digimon World (PlayStation, versão americana) no seu computador.$$
-$$
-O port não inclui nada do jogo. Na primeira vez que você abrir o Digimon World, o menu pede o disco do SEU jogo (.bin, .cue, .img ou .iso) e faz a instalação dos dados; depois disso o disco não é mais necessário.$$
-$$
+!define MUI_WELCOMEPAGE_TEXT "Este instalador coloca o port nativo do Digimon World (PlayStation, versão americana) no seu computador.$
+$
+$
+$
+O port não inclui nada do jogo. Na primeira vez que você abrir o Digimon World, o menu pede o disco do SEU jogo (.bin, .cue, .img ou .iso) e faz a instalação dos dados; depois disso o disco não é mais necessário.$
+$
+$
+$
 São necessários cerca de 400 MB livres."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_COMPONENTS
@@ -46,7 +50,7 @@ São necessários cerca de 400 MB livres."
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\DigimonWorld.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Abrir o Digimon World agora"
-!define MUI_FINISHPAGE_SHOWREADME "$INSTDIR\LEIA-ME.txt"
+!define MUI_FINISHPAGE_SHOWREADME "$INSTDIR\README.pt-BR.txt"
 !define MUI_FINISHPAGE_SHOWREADME_TEXT "Abrir o LEIA-ME"
 !define MUI_FINISHPAGE_SHOWREADME_NOTCHECKED
 !insertmacro MUI_PAGE_FINISH
@@ -59,9 +63,9 @@ Section "Jogo (obrigatório)" SecJogo
   AddSize 400000
   SetOutPath "$INSTDIR"
   File "${ORIGEM}\DigimonWorld.exe"
-  File "${ORIGEM}\LEIA-ME.txt"
+  File "${ORIGEM}\README.pt-BR.txt"
   File "${ORIGEM}\README.txt"
-  File "${ORIGEM}\LICENCA-dw1horizon.txt"
+  File "${ORIGEM}\LICENSE-dw1horizon.txt"
 
   WriteUninstaller "$INSTDIR\Desinstalar.exe"
   WriteRegStr HKCU "${UNINST}" "DisplayName" "${NOME}"
@@ -76,9 +80,9 @@ SectionEnd
 Section "Atalhos no Menu Iniciar" SecMenu
   CreateDirectory "$SMPROGRAMS\Digimon World"
   CreateShortcut "$SMPROGRAMS\Digimon World\Digimon World.lnk" "$INSTDIR\DigimonWorld.exe"
-  CreateShortcut "$SMPROGRAMS\Digimon World\Jogar gravando para depuração.lnk" "$INSTDIR\DigimonWorld.exe" "--depuracao" "$INSTDIR\DigimonWorld.exe" 0
+  CreateShortcut "$SMPROGRAMS\Digimon World\Jogar gravando para depuração.lnk" "$INSTDIR\DigimonWorld.exe" "--record-debug" "$INSTDIR\DigimonWorld.exe" 0
   CreateShortcut "$SMPROGRAMS\Digimon World\Pasta do jogo (saves e gravações).lnk" "$INSTDIR"
-  CreateShortcut "$SMPROGRAMS\Digimon World\LEIA-ME.lnk" "$INSTDIR\LEIA-ME.txt"
+  CreateShortcut "$SMPROGRAMS\Digimon World\LEIA-ME.lnk" "$INSTDIR\README.pt-BR.txt"
   CreateShortcut "$SMPROGRAMS\Digimon World\README (English).lnk" "$INSTDIR\README.txt"
   CreateShortcut "$SMPROGRAMS\Digimon World\Desinstalar.lnk" "$INSTDIR\Desinstalar.exe"
 SectionEnd
@@ -91,16 +95,16 @@ Section "Uninstall"
   Delete "$INSTDIR\DigimonWorld.exe"
   Delete "$INSTDIR\DigimonWorld.dat"
   Delete "$INSTDIR\DigimonWorld.dat.tmp"
-  Delete "$INSTDIR\LEIA-ME.txt"
+  Delete "$INSTDIR\README.pt-BR.txt"
   Delete "$INSTDIR\README.txt"
-  Delete "$INSTDIR\LICENCA-dw1horizon.txt"
+  Delete "$INSTDIR\LICENSE-dw1horizon.txt"
   Delete "$INSTDIR\DigimonWorld.ini"
-  ; as capturas de tela (pasta Capturas) ficam
+  ; as capturas de tela (pasta Screenshots) ficam
   Delete "$INSTDIR\Jogar gravando para depuracao.bat"
   Delete "$INSTDIR\Desinstalar.exe"
-  IfFileExists "$INSTDIR\cartao1.mcd" 0 +3
-    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Apagar também os seus saves (cartao1.mcd)?$\r$\nSe escolher Não, eles ficam em:$\r$\n$INSTDIR" IDNO +2
-    Delete "$INSTDIR\cartao1.mcd"
+  IfFileExists "$INSTDIR\card1.mcd" 0 +3
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Apagar também os seus saves (card1.mcd)?$\r$\nSe escolher Não, eles ficam em:$\r$\n$INSTDIR" IDNO +2
+    Delete "$INSTDIR\card1.mcd"
   IfFileExists "$INSTDIR\Saves\*.*" 0 +4
     MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Apagar também os seus saves (pasta Saves)?$\r$\nSe escolher Não, eles ficam em:$\r$\n$INSTDIR\Saves" IDNO +3
     Delete "$INSTDIR\Saves\*.mcd"

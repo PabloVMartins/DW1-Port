@@ -3,7 +3,7 @@
  * The game draws all of these through drawString(); the port replaces the string by its
  * translation at that point, looking it up by the exact text of the original. The list of
  * strings that can be translated is generated at build time (tools/gen_menu_strings.py);
- * the text is only written out on the player's machine by `--exportar-textos`
+ * the text is only written out on the player's machine by `--export-texts`
  * (<folder>/menus.txt). Translations are read from <folder>/menus*.txt.
  *
  * File format, one block per string:
@@ -21,7 +21,7 @@
 #else
 #include <dirent.h>
 #endif
-#include "textos.h"
+#include "texts.h"
 
 typedef struct { const char *block; const char *text; } DwMenuString;
 extern const DwMenuString dw_menu_strings[];
@@ -109,7 +109,7 @@ static FILE *m_log;
 static char m_log_path[1100];
 
 /* a grid string: columns of labels laid side by side, so the length must not change */
-/* accented letters and punctuation drawn from the Shift-JIS user area (see textos.c) */
+/* accented letters and punctuation drawn from the Shift-JIS user area (see texts.c) */
 extern int dw_utf8_to_extra(const unsigned char *p, int *consumed);
 
 static uint8_t *menu_encode(const char *txt, const char *id, int *outlen)

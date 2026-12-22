@@ -6,7 +6,7 @@ usage: gen_menu_strings.py <gen/text dir> <output.c>
 Reads the headers that the decomp's text generator writes at build time and emits a C table
 {block, text} with every string except names (items, moves, Digimon, places, tracks...), which the
 translation does not cover. The table is compiled into the executable; the text is only written
-out on the player's machine by `DigimonWorld.exe --exportar-textos`.
+out on the player's machine by `DigimonWorld.exe --export-texts`.
 """
 import os, re, sys
 

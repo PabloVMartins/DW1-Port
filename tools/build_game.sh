@@ -90,7 +90,7 @@ PY
     if [ ! -f "$h" ] || [ "$DECOMP/$y" -nt "$h" ]; then (cd "$DECOMP" && python3 tools/gen_text.py us "$y" "$h"); fi
   done
 else
-  echo "base antiga do decomp: monte a base com tools/preparar_base.sh" >&2
+  echo "base antiga do decomp: monte a base com tools/prepare_base.sh" >&2
   exit 1
 fi
 for f in $LIST; do
@@ -105,10 +105,10 @@ for f in $LIST; do
 done
 echo "jogo: $n arquivos"
 # painel de trapacas (lado do jogo): compilado com o decomp, mas com literais UTF-8
-tj="$OBJ/zz_trapacas_jogo.o"
-if [ ! -f "$tj" ] || [ "$ROOT/src/platform/trapacas_jogo.c" -nt "$tj" ] || [ "$ROOT/src/platform/trapacas.h" -nt "$tj" ]; then
+tj="$OBJ/zz_test_panel_game.o"
+if [ ! -f "$tj" ] || [ "$ROOT/src/platform/test_panel_game.c" -nt "$tj" ] || [ "$ROOT/src/platform/test_panel.h" -nt "$tj" ]; then
   (cd "$DECOMP" && $CC -c $(echo "$CF" | sed "s/CP932/UTF-8/") -include "$ROOT/src/compat/dw_prelude.h" \
-    -I"$ROOT/src/compat" -I"$ROOT/src/platform" -I"$PSYQ" -Iinclude $GENI "$ROOT/src/platform/trapacas_jogo.c" -o "$tj") || exit 1
+    -I"$ROOT/src/compat" -I"$ROOT/src/platform" -I"$PSYQ" -Iinclude $GENI "$ROOT/src/platform/test_panel_game.c" -o "$tj") || exit 1
 fi
 # enderecos de carga dos overlays no PS1 (config/us/overlay.ld do decomp)
 for o in btl:80052AE0 std:80052AE0 vs:80052AE0 kar:80053800 eab:80060000 endi:80060000 evl:80060000 \
@@ -121,7 +121,7 @@ python3 "$ROOT/tools/embed_fonts.py" "$OBJ/fonts_data.c"
 # 2) bibliotecas do port
 python3 "$ROOT/tools/gen_menu_strings.py" "$OBJ/gen/text" "$OBJ/menu_strings.c"
 PSRC="src/gs/*.c src/gte/gte.c src/gte/libgte_math.c src/gpu/libgpu_api.c src/gpu/gpu.c \
-      src/platform/psx_cd.c src/platform/psx_sys.c src/platform/psx_pad.c src/platform/psx_stubs.c src/platform/psx_card.c src/platform/psx_snd.c src/platform/psx_movie.c src/platform/install.c src/platform/textos.c src/platform/textos_menu.c $OBJ/menu_strings.c src/platform/fatal_msg.c src/platform/config.c src/platform/png_write.c src/ui/launcher_sdl.c src/spu/spu.c \
+      src/platform/psx_cd.c src/platform/psx_sys.c src/platform/psx_pad.c src/platform/psx_stubs.c src/platform/psx_card.c src/platform/psx_snd.c src/platform/psx_movie.c src/platform/install.c src/platform/texts.c src/platform/menu_texts.c $OBJ/menu_strings.c src/platform/fatal_msg.c src/platform/config.c src/platform/png_write.c src/ui/launcher_sdl.c src/spu/spu.c \
       src/platform/game_main.c src/platform/psx_ram.c src/platform/nullpage.c src/psx/psx_mem.c src/psx/mips.c src/disc/disc.c"
 [ -n "$SDL" ] && PSRC="$PSRC src/platform/present.c src/ui/ui.c $OBJ/fonts_data.c"
 cd "$ROOT"

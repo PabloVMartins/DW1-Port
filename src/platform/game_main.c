@@ -1,9 +1,9 @@
-#include "trapacas.h"
+#include "test_panel.h"
 #include <time.h>
 /* Ponto de entrada do port: prepara disco, memoria, janela e chama o main() do jogo
    (compilado como dw_game_main).
    uso: digimon_world "caminho\disco.bin" [--frames N] [--png quadro.ppm] [--debug]
-        (desenvolvimento) digimon_world --esparso listagem.txt pasta ... */
+        (desenvolvimento) digimon_world --sparse listagem.txt pasta ... */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -195,7 +195,7 @@ static uint8_t *read_file(const char *path, size_t *n)
 }
 
 void dw_fatal(const char *msg);   /* fatal_msg.c */
-char dw_capture_dir[1024] = "Capturas";   /* F12 (present.c) */
+char dw_capture_dir[1024] = "Screenshots";   /* F12 (present.c) */
 
 int main(int argc, char **argv)
 {
@@ -207,10 +207,10 @@ int main(int argc, char **argv)
     static char installed[1024], ini[1024];
     int launcher_done = 0, has_opts = 0, gpu_threads_opt = 0, depuracao = 0, filho = 0;
 
-    if (argc >= 3 && !strcmp(argv[1], "--verificar")) { extern int dw_verify_image(const char *); return dw_verify_image(argv[2]); }
-    if (argc >= 2 && !strcmp(argv[1], "--exportar-textos")) {
-        /* --exportar-textos [disc image] [output folder]: writes Traducao/dialogues.txt for translators.
-           Defaults: DigimonWorld.dat and the Traducao folder next to the executable. */
+    if (argc >= 3 && !strcmp(argv[1], "--verify")) { extern int dw_verify_image(const char *); return dw_verify_image(argv[2]); }
+    if (argc >= 2 && !strcmp(argv[1], "--export-texts")) {
+        /* --export-texts [disc image] [output folder]: writes Translation/dialogues.txt for translators.
+           Defaults: DigimonWorld.dat and the Translation folder next to the executable. */
         extern int dw_export_texts(const char *, const char *);
         char img[1024], dir[1024];
         const char *a0 = argv[0], *s1 = strrchr(a0, '/'), *s2 = strrchr(a0, '\\');
@@ -227,8 +227,8 @@ int main(int argc, char **argv)
 #endif
         return dw_export_texts(img, dir);
     }
-    if (argc >= 4 && !strcmp(argv[1], "--instalar")) { extern int dw_install_image(const char *, const char *); return dw_install_image(argv[2], argv[3]); }
-    {   /* memory card padrao: Saves/cartao1.mcd na pasta do executavel (formato .mcd, que os
+    if (argc >= 4 && !strcmp(argv[1], "--install")) { extern int dw_install_image(const char *, const char *); return dw_install_image(argv[2], argv[3]); }
+    {   /* memory card padrao: Saves/card1.mcd na pasta do executavel (formato .mcd, que os
            emuladores tambem abrem); o cartao antigo, solto na pasta, e movido para la */
         extern void dw_card_set_path(const char *);
         char p[1024], dir[1024], old[1024];
@@ -257,7 +257,7 @@ int main(int argc, char **argv)
         snprintf(ini, sizeof ini, "%.*sDigimonWorld.ini", (int)(strlen(installed) - strlen("DigimonWorld.dat")), installed);
         dw_config_load(ini);
         { snprintf(dw_capture_dir, sizeof dw_capture_dir, "%.*sCapturas", (int)(strlen(installed) - strlen("DigimonWorld.dat")), installed); }
-        {   /* dialogue translations: <game folder>/Traducao/dialogues*.txt (DW_TRADUCAO overrides the folder) */
+        {   /* dialogue translations: <game folder>/Translation/dialogues*.txt (DW_TRADUCAO overrides the folder) */
             extern int dw_text_load(const char *);
             char td[1100];
             const char *ov = getenv("DW_TRADUCAO");
@@ -266,11 +266,11 @@ int main(int argc, char **argv)
             extern int dw_menu_load(const char *);
             dw_text_load(td);
             dw_menu_load(td);
-            { extern int dw_tx_off; dw_tx_off = (dw_cfg.idioma == 1); }
+            { extern int dw_tx_off; dw_tx_off = (dw_cfg.language == 1); }
         }
-        { extern int dw_audio_off, dw_cd_enable_movies; dw_audio_off = !dw_cfg.som; dw_cd_enable_movies = dw_cfg.videos; }
+        { extern int dw_audio_off, dw_cd_enable_movies; dw_audio_off = !dw_cfg.sound; dw_cd_enable_movies = dw_cfg.videos; }
     }
-    for (i = 1; i < argc; i++) { if (!strcmp(argv[i], "--depuracao")) depuracao = 1; if (!strcmp(argv[i], "--filho")) filho = 1; }
+    for (i = 1; i < argc; i++) { if (!strcmp(argv[i], "--record-debug")) depuracao = 1; if (!strcmp(argv[i], "--child")) filho = 1; }
 #ifdef _WIN32
     {   /* janela sem console: stdout/stderr vao para DigimonWorld.log, ao lado do executavel
            (log.txt no modo de depuracao) */
@@ -290,23 +290,23 @@ int main(int argc, char **argv)
         if (!strcmp(argv[i], "--frames") && i + 1 < argc) { frame_limit = atol(argv[++i]); windowed = 0; }
         else if (!strcmp(argv[i], "--png") && i + 1 < argc) ppm_out = argv[++i];
         else if (!strcmp(argv[i], "--debug")) dw_debug = 1;
-        else if (!strcmp(argv[i], "--depuracao")) { }
-        else if (!strcmp(argv[i], "--filho")) { }   /* aberto pelo menu inicial, que continua minimizado */
-        else if (!strcmp(argv[i], "--idioma") && i + 1 < argc) { extern int dw_tx_off; dw_tx_off = !strcmp(argv[++i], "en"); }
-        else if (!strcmp(argv[i], "--janela")) windowed = 1;
+        else if (!strcmp(argv[i], "--record-debug")) { }
+        else if (!strcmp(argv[i], "--child")) { }   /* aberto pelo menu inicial, que continua minimizado */
+        else if (!strcmp(argv[i], "--lang") && i + 1 < argc) { extern int dw_tx_off; dw_tx_off = !strcmp(argv[++i], "en"); }
+        else if (!strcmp(argv[i], "--window")) windowed = 1;
         else if (!strcmp(argv[i], "--threads") && i + 1 < argc) gpu_threads_opt = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--widescreen") && i + 1 < argc) dw_cfg.widescreen = atoi(argv[++i]) != 0;
-        else if (!strcmp(argv[i], "--suave") && i + 1 < argc) dw_cfg.suave = atoi(argv[++i]) != 0;
-        else if (!strcmp(argv[i], "--precisao") && i + 1 < argc) dw_cfg.precisao = atoi(argv[++i]) != 0;
-        else if (!strcmp(argv[i], "--resolucao") && i + 1 < argc) dw_cfg.resolucao = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--sem-videos")) { extern int dw_cd_enable_movies; dw_cd_enable_movies = 0; }
-        else if (!strcmp(argv[i], "--sem-som")) { extern int dw_audio_off; dw_audio_off = 1; }
-        else if (!strcmp(argv[i], "--cartao") && i + 1 < argc) { extern void dw_card_set_path(const char *); dw_card_set_path(argv[++i]); cartao_dado = 1; }
-        else if (!strcmp(argv[i], "--gravar") && i + 1 < argc) {
+        else if (!strcmp(argv[i], "--smooth60") && i + 1 < argc) dw_cfg.smooth_60 = atoi(argv[++i]) != 0;
+        else if (!strcmp(argv[i], "--precise") && i + 1 < argc) dw_cfg.precise = atoi(argv[++i]) != 0;
+        else if (!strcmp(argv[i], "--resolution") && i + 1 < argc) dw_cfg.resolution = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--no-videos")) { extern int dw_cd_enable_movies; dw_cd_enable_movies = 0; }
+        else if (!strcmp(argv[i], "--no-sound")) { extern int dw_audio_off; dw_audio_off = 1; }
+        else if (!strcmp(argv[i], "--card") && i + 1 < argc) { extern void dw_card_set_path(const char *); dw_card_set_path(argv[++i]); cartao_dado = 1; }
+        else if (!strcmp(argv[i], "--record") && i + 1 < argc) {
             rec_out = fopen(argv[++i], "w");
             if (!rec_out) { fprintf(stderr, "nao consegui criar %s\n", argv[i]); return 1; }
             fprintf(stderr, "[port] gravando os controles em %s\n", argv[i]);
-        } else if (!strcmp(argv[i], "--reproduzir") && i + 1 < argc) {
+        } else if (!strcmp(argv[i], "--replay") && i + 1 < argc) {
             FILE *f = fopen(argv[++i], "r");
             long fr; unsigned b; size_t cap = 0;
             if (!f) { fprintf(stderr, "nao consegui abrir %s\n", argv[i]); return 1; }
@@ -317,7 +317,7 @@ int main(int argc, char **argv)
             fclose(f);
             fprintf(stderr, "[port] reproduzindo %zu mudancas de controle\n", rep_n);
         }
-        else if (!strcmp(argv[i], "--esparso") && i + 2 < argc) {
+        else if (!strcmp(argv[i], "--sparse") && i + 2 < argc) {
             char p[600];
             if (dw_cd_open_sparse(argv[i + 1], argv[i + 2])) { fprintf(stderr, "listagem invalida\n"); return 1; }
             snprintf(p, sizeof p, "%s/SLUS_010.32", argv[i + 2]);
@@ -342,7 +342,7 @@ int main(int argc, char **argv)
             if (!lr) return 0;
             if (lr == 2) depuracao = 1;
             launcher_done = 1;
-            { extern int dw_audio_off, dw_cd_enable_movies; dw_audio_off = !dw_cfg.som; dw_cd_enable_movies = dw_cfg.videos && dw_cd_enable_movies; }
+            { extern int dw_audio_off, dw_cd_enable_movies; dw_audio_off = !dw_cfg.sound; dw_cd_enable_movies = dw_cfg.videos && dw_cd_enable_movies; }
         }
     }
 #endif
@@ -371,7 +371,7 @@ int main(int argc, char **argv)
 #else
     {   /* janela de configuracoes antes do jogo (so quando aberto sem opcoes) */
         extern int dw_launcher_run(const char *, int), dw_launcher_shift(void);
-        if (windowed && !has_opts && !launcher_done && (dw_cfg.configurador || dw_launcher_shift())) {
+        if (windowed && !has_opts && !launcher_done && (dw_cfg.show_launcher || dw_launcher_shift())) {
             fprintf(stderr, "[port] menu inicial\n");
             {
                 int lr = dw_launcher_run(ini, exe != NULL);
@@ -379,17 +379,17 @@ int main(int argc, char **argv)
                 if (lr == 2) depuracao = 1;   /* "Jogar gravando para depuracao" na aba Saves */
             }
             fprintf(stderr, "[port] menu inicial fechado\n");
-            { extern int dw_audio_off, dw_cd_enable_movies; dw_audio_off = !dw_cfg.som; dw_cd_enable_movies = dw_cfg.videos && dw_cd_enable_movies; }
+            { extern int dw_audio_off, dw_cd_enable_movies; dw_audio_off = !dw_cfg.sound; dw_cd_enable_movies = dw_cfg.videos && dw_cd_enable_movies; }
         }
     }
     {
         extern DwConfig dw_cfg;
-        if (windowed && dw_present_init("Digimon World (port nativo) v" DW_VERSAO, dw_cfg.escala)) { fprintf(stderr, "[port] falha ao abrir a janela\n"); return 1; }
+        if (windowed && dw_present_init("Digimon World (port nativo) v" DW_VERSAO, dw_cfg.window_scale)) { fprintf(stderr, "[port] falha ao abrir a janela\n"); return 1; }
     }
 #endif
     if (depuracao) {
         /* jogar gravando para depuracao: controles, log e o save do comeco ficam na pasta
-           Depuracao, dentro da pasta do jogo, para enviar quando algo der errado */
+           Debug, dentro da pasta do jogo, para enviar quando algo der errado */
         int base = (int)(strlen(installed) - strlen("DigimonWorld.dat"));
         char sep = base > 0 ? installed[base - 1] : '/';
         char dir[1100], src[1200], dst[1200];
@@ -420,7 +420,7 @@ int main(int argc, char **argv)
             setvbuf(stdout, NULL, _IONBF, 0);
             setvbuf(stderr, NULL, _IONBF, 0);
         }
-        fprintf(stderr, "[port] v" DW_VERSAO " gravando para depuracao (controles.txt: %s)\n", rec_out ? "ok" : "falhou");
+        fprintf(stderr, "[port] v" DW_VERSAO " gravando para depuracao (inputs.txt: %s)\n", rec_out ? "ok" : "falhou");
         dw_debug = 1;
     }
     dw_vsync_hook = on_vsync;
@@ -440,7 +440,7 @@ int main(int argc, char **argv)
     {   /* 60 fps do Horizon: o proprio jogo desenha 3 vezes por tick, interpolando camera,
            personagens e ossos */
         extern int32_t MOD_FPS_MODE;
-        MOD_FPS_MODE = dw_cfg.suave ? 2 : 0;
+        MOD_FPS_MODE = dw_cfg.smooth_60 ? 2 : 0;
     }
 #if !defined(_WIN32)
     if (getenv("DW_GL")) {   /* testes sem janela: OpenGL por software (OSMesa) */
@@ -449,10 +449,10 @@ int main(int argc, char **argv)
     }
 #endif
     gpu_ws_margin = dw_cfg.widescreen ? 53 : 0;   /* 320 + 2*53 = 426 de largura = 16:9 */
-    gpu_set_scale(&dw_gpu, dw_cfg.resolucao);
+    gpu_set_scale(&dw_gpu, dw_cfg.resolution);
     {
         extern int dw_pgxp_enabled, dw_pgxp_draw;
-        dw_pgxp_draw = dw_cfg.precisao && dw_cfg.resolucao > 1;
+        dw_pgxp_draw = dw_cfg.precise && dw_cfg.resolution > 1;
         dw_pgxp_enabled = dw_pgxp_draw;
     }
     return dw_game_main();
