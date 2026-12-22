@@ -1,6 +1,6 @@
-/* Partes do "sistema" do PS1 usadas pelo jogo: heap (InitHeap3/malloc3/free3), rand da
-   BIOS, scratchpad, simbolos de ligacao (_end, *_START dos overlays) e pequenas funcoes
-   de libc com assinaturas antigas da Sony. */
+/* Parts of the PS1 "system" used by the game: heap (InitHeap3/malloc3/free3), BIOS
+   rand, scratchpad, link symbols (_end, the overlays' *_START) and small libc
+   functions with old Sony signatures. */
 #include <sys/types.h>
 #include <libgpu.h>
 #include <stdint.h>
@@ -12,8 +12,8 @@ int dw_debug;
 unsigned long dw_scratchpad[256];
 
 /* ---------- heap ---------- */
-/* arena estatica (fica abaixo de 16 MB no executavel de 32 bits; o jogo guarda
-   primitivas da GPU em memoria alocada daqui) */
+/* static arena (stays below 16 MB in the 32-bit executable; the game keeps
+   GPU primitives in memory allocated from here) */
 #define DW_HEAP_SIZE (2u << 20)   /* o PS1 inteiro tinha 2 MB */
 static uint8_t heap_arena[DW_HEAP_SIZE] __attribute__((aligned(16)));
 unsigned long _end, _stack_addr, _stack_size;
@@ -55,7 +55,7 @@ void *malloc3(size_t n)
         if (heap_inuse > heap_peak) heap_peak = heap_inuse;
         return b + 1;
     }
-    fprintf(stderr, "[heap] malloc3(%u) falhou (em uso %u)\n", (unsigned)n, heap_inuse);
+    fprintf(stderr, "[heap] malloc3(%u) failed (in use %u)\n", (unsigned)n, heap_inuse);
     return NULL;
 }
 
@@ -71,10 +71,10 @@ void free3(void *p)
         if (prev && !prev->used) { prev->size += b->size + sizeof(Blk); prev->next = b->next; }
         return;
     }
-    fprintf(stderr, "[heap] free3 de ponteiro desconhecido %p\n", p);
+    fprintf(stderr, "[heap] free3 of an unknown pointer %p\n", p);
 }
 
-/* ---------- libc antiga ---------- */
+/* ---------- old libc ---------- */
 static uint32_t rand_seed = 0x24040001u;   /* BIOS A(2Fh) */
 int rand(void) { rand_seed = rand_seed * 0x41C64E6Du + 0x3039u; return (int)((rand_seed >> 16) & 0x7FFF); }
 void srand(unsigned int s) { rand_seed = s; }
@@ -90,8 +90,8 @@ void SetDrawOffset(DR_OFFSET *p, u_short *ofs)
     p->code[1] = 0;
 }
 
-/* ---------- inicio dos overlays ----------
-   Os simbolos btl_START, std_START... sao definidos no link (--defsym) com os enderecos
-   reais de carga no PS1, dentro da janela de RAM em 0x80000000. Assim a leitura do
-   arquivo *_REL.BIN acontece como no console; o codigo dos overlays em si ja esta
-   ligado no executavel. (Pendente: restaurar os dados iniciais do overlay a cada carga.) */
+/* ---------- overlay starts ----------
+   The symbols btl_START, std_START... are defined at link time (--defsym) with the
+   real PS1 load addresses, inside the RAM window at 0x80000000. This way reading the
+   *_REL.BIN file happens as on the console; the overlay code itself is already
+   linked into the executable. (Pending: restore the overlay's initial data on each load.) */

@@ -1,4 +1,4 @@
-/* Gravador de PNG minimo (RGB de 8 bits, deflate sem compressao): para as capturas de tela. */
+/* Minimal PNG writer (8-bit RGB, stored deflate): for the screenshots. */
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -28,7 +28,7 @@ static void chunk(FILE *f, const char *type, const uint8_t *data, uint32_t n)
     be32(h, c); fwrite(h, 1, 4, f);
 }
 
-/* rgba: pixels 0xAABBGGRR (como gpu_display_rgba); escala inteira (vizinho mais proximo) */
+/* rgba: 0xAABBGGRR pixels (like gpu_display_rgba); integer scale (nearest neighbour) */
 int dw_png_write(const char *path, const uint32_t *rgba, int w, int h, int scale)
 {
     int W = w * scale, H = h * scale, x, y;

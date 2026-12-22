@@ -1,6 +1,6 @@
-/* Incluido antes de cada arquivo do decomp (-include). O decomp redeclara memcpy e
- * strlen com os tipos antigos da Sony; aqui desviamos esses dois nomes para funcoes
- * proprias do port, sem tocar no codigo do decomp. As funcoes ficam em src/rt/. */
+/* Included before every decomp file (-include). The decomp redeclares memcpy and
+ * strlen with the old Sony types; here we redirect those two names to the port's own
+ * functions, without touching the decomp code. The functions live in src/rt/. */
 #ifndef DW_PRELUDE_H
 #define DW_PRELUDE_H
 #include <stdint.h>

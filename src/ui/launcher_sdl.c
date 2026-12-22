@@ -1,7 +1,7 @@
-/* Janela do menu inicial (SDL3): mostra o que ui.c desenha e traduz mouse, teclado e
-   controle. "Jogar" grava o DigimonWorld.ini, abre o jogo como um segundo processo e minimiza
-   o menu; quando o jogo fecha, o menu volta para a tela. (Se nao der para abrir o segundo
-   processo, o jogo segue neste mesmo, como antes.) */
+/* Launcher window (SDL3): shows what ui.c draws and translates mouse, keyboard and
+   controller. "Play" writes DigimonWorld.ini, opens the game as a second process and minimizes
+   the launcher; when the game closes, the launcher comes back to the screen. (If the second
+   process cannot be opened, the game continues in this same one, as before.) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,7 +23,7 @@ typedef HANDLE Child;
 typedef pid_t Child;
 #endif
 
-/* abre o jogo como outro processo (mesmo executavel, sem menu); 0 se falhar */
+/* opens the game as another process (same executable, no launcher); 0 on failure */
 static int child_spawn(int debug, int en, Child *out)
 {
 #ifdef _WIN32
@@ -32,7 +32,7 @@ static int child_spawn(int debug, int en, Child *out)
     PROCESS_INFORMATION pi;
     DWORD n = GetModuleFileNameA(NULL, exe, sizeof exe);
     if (!n || n >= sizeof exe) return 0;
-    snprintf(cmd, sizeof cmd, "\"%s\" --janela --filho --idioma %s%s", exe, en ? "en" : "pt", debug ? " --depuracao" : "");
+    snprintf(cmd, sizeof cmd, "\"%s\" --window --child --lang %s%s", exe, en ? "en" : "pt", debug ? " --record-debug" : "");
     memset(&si, 0, sizeof si); si.cb = sizeof si;
     if (!CreateProcessA(exe, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) return 0;
     CloseHandle(pi.hThread);
@@ -47,7 +47,7 @@ static int child_spawn(int debug, int en, Child *out)
     pid = fork();
     if (pid < 0) return 0;
     if (pid == 0) {
-        execl(exe, exe, "--janela", "--filho", "--idioma", en ? "en" : "pt", debug ? "--depuracao" : (char *)NULL, (char *)NULL);
+        execl(exe, exe, "--window", "--child", "--lang", en ? "en" : "pt", debug ? "--record-debug" : (char *)NULL, (char *)NULL);
         _exit(127);
     }
     *out = pid;
@@ -69,7 +69,7 @@ static int child_running(Child *c)
 #define REPO_URL "https://github.com/PabloVMartins/DW1-Port"
 const char *dw_card_get_path(void);
 
-/* conta os saves do Digimon World e os blocos usados no memory card */
+/* counts the Digimon World saves and the blocks used on the memory card */
 static void card_info(Ui *ui)
 {
     FILE *f = fopen(dw_card_get_path(), "rb");
@@ -115,10 +115,10 @@ static void backup_card(Ui *ui)
 static const char *pad_cfg_name(int button)
 {
     switch (button) {
-    case SDL_GAMEPAD_BUTTON_SOUTH: return "sul";
-    case SDL_GAMEPAD_BUTTON_EAST: return "leste";
-    case SDL_GAMEPAD_BUTTON_WEST: return "oeste";
-    case SDL_GAMEPAD_BUTTON_NORTH: return "norte";
+    case SDL_GAMEPAD_BUTTON_SOUTH: return "south";
+    case SDL_GAMEPAD_BUTTON_EAST: return "east";
+    case SDL_GAMEPAD_BUTTON_WEST: return "west";
+    case SDL_GAMEPAD_BUTTON_NORTH: return "north";
     case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return "lb";
     case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return "rb";
     case SDL_GAMEPAD_BUTTON_LEFT_STICK: return "l3";
@@ -191,9 +191,9 @@ int dw_launcher_run(const char *ini_path, int data_ok)
     SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON, "1");
     SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON_SMALL, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return 1;          /* sem janela: segue para o jogo */
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return 1;          /* no window: go on to the game */
     /* language: the saved choice, or the system's ("auto"): Portuguese for pt*, English otherwise */
-    if (dw_cfg.idioma == 0 || dw_cfg.idioma == 1) dw_ui_en = dw_cfg.idioma;
+    if (dw_cfg.language == 0 || dw_cfg.language == 1) dw_ui_en = dw_cfg.language;
     else {
         int n = 0;
         SDL_Locale **loc = SDL_GetPreferredLocales(&n);
@@ -201,12 +201,12 @@ int dw_launcher_run(const char *ini_path, int data_ok)
         if (loc && n > 0 && loc[0] && loc[0]->language && !SDL_strncasecmp(loc[0]->language, "pt", 2)) dw_ui_en = 0;
         SDL_free(loc);
     }
-    win = SDL_CreateWindow("Digimon World (port nativo) v" DW_VERSAO, UI_W, UI_H, SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    win = SDL_CreateWindow("Digimon World (port nativo) v" DW_VERSION, UI_W, UI_H, SDL_WINDOW_HIGH_PIXEL_DENSITY);
     ren = win ? SDL_CreateRenderer(win, NULL) : NULL;
     if (!ren) { if (win) SDL_DestroyWindow(win); return 1; }
 
     ui_init(&ui);
-    ui.version = DW_VERSAO;
+    ui.version = DW_VERSION;
     ui.url = REPO_URL;
     ui.data_ok = data_ok;
     {
@@ -231,7 +231,7 @@ int dw_launcher_run(const char *ini_path, int data_ok)
         const char *padname = NULL;
         float scale;
         memset(&in, 0, sizeof in);
-        SDL_WaitEventTimeout(NULL, ui.installing ? 100 : 250);      /* redesenha so com eventos (ou 4x por segundo) */
+        SDL_WaitEventTimeout(NULL, ui.installing ? 100 : 250);      /* redraws only on events (or 4x per second) */
         while (SDL_PollEvent(&e)) {
             switch (e.type) {
             case SDL_EVENT_QUIT: result = 0; break;
@@ -270,7 +270,7 @@ int dw_launcher_run(const char *ini_path, int data_ok)
                 break;
             }
         }
-        if (child_on) {   /* o jogo esta aberto: o menu fica minimizado e sem reagir a nada */
+        if (child_on) {   /* the game is open: the launcher stays minimized and reacts to nothing */
             if (result == 0) result = -1;
             if (child_running(&child)) { SDL_Delay(150); continue; }
             child_on = 0; mdown = 0;
@@ -338,7 +338,7 @@ int dw_launcher_run(const char *ini_path, int data_ok)
             }
             break;
         case UI_PLAY:
-        case UI_PLAY_DEBUG: {   /* o segundo e "jogar gravando para depuracao" */
+        case UI_PLAY_DEBUG: {   /* the second one is "play while recording for debugging" */
             int dbg = ui.action == UI_PLAY_DEBUG;
             dw_config_save(ini_path);
             if (child_spawn(dbg, dw_ui_en, &child)) { child_on = 1; SDL_MinimizeWindow(win); }
@@ -348,7 +348,7 @@ int dw_launcher_run(const char *ini_path, int data_ok)
         case UI_OPEN_FOLDER: SDL_OpenURL(folder); break;
         case UI_OPEN_SHOTS: {
             char shots[1100];
-            snprintf(shots, sizeof shots, "%s/Capturas", folder);
+            snprintf(shots, sizeof shots, "%s/Screenshots", folder);
             SDL_CreateDirectory(shots);
             SDL_OpenURL(shots);
             break; }

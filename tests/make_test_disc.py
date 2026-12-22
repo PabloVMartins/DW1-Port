@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Gera discos ISO9660 minimos para testar o leitor.
+"""Generates minimal ISO9660 discs to test the reader.
 
 Uso: make_test_disc.py <saida_dir>
-Cria test2048.iso e test2352.bin (MODE2/Form1) com os mesmos arquivos e
-escreve expected/<nome> com o conteudo esperado de cada arquivo.
+Creates test2048.iso and test2352.bin (MODE2/Form1) with the same files and
+writes expected/<name> with the expected content of each file.
 """
 import os
 import struct
@@ -43,7 +43,7 @@ def pad(b, mult=SECTOR):
 
 
 def build_iso(files):
-    """files: dict caminho -> bytes. Suporta so 1 nivel de subpasta."""
+    """files: dict path -> bytes. Supports only 1 level of subfolder."""
     dirs = {}
     for path in files:
         parts = path.strip("/").split("/")
@@ -52,7 +52,7 @@ def build_iso(files):
         else:
             dirs.setdefault(parts[0], []).append((parts[1], path))
 
-    # layout: 16 PVD, 17 terminador, 18 raiz, 19.. outras pastas, depois arquivos
+    # layout: 16 PVD, 17 terminator, 18 root, 19.. other folders, then files
     subdirs = [d for d in dirs if d]
     lba = 18
     dir_lba = {"": lba}
@@ -118,9 +118,9 @@ def main():
         "/SYSTEM.CNF": b"BOOT = cdrom:\\SLUS_010.32;1\r\nTCB = 4\r\nEVENT = 10\r\nSTACK = 801FFFF0\r\n",
         "/SLUS_010.32": b"PS-X EXE" + b"\0" * 8 + struct.pack("<IIIIII", 0x80010000, 0x8013BB2C, 0x80010000, 0x800, 0, 0)
                         + b"\0" * 8 + struct.pack("<I", 0x801FFFF0) + b"\0" * (0x800 - 0x34) + bytes(range(256)) * 20,
-        "/BIN/DOO2.BIN": os.urandom(5000),            # nao multiplo de 2048
+        "/BIN/DOO2.BIN": os.urandom(5000),            # not a multiple of 2048
         "/BIN/EMPTYISH.BIN": b"x",                    # 1 byte
-        "/BIN/EXACT.BIN": os.urandom(4096),           # multiplo exato
+        "/BIN/EXACT.BIN": os.urandom(4096),           # exact multiple
     }
     iso = build_iso(files)
     open(os.path.join(out, "test2048.iso"), "wb").write(iso)
@@ -129,7 +129,7 @@ def main():
         dest = os.path.join(out, "expected", path.lstrip("/"))
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         open(dest, "wb").write(data)
-    print("ok:", len(files), "arquivos,", len(iso) // SECTOR, "setores")
+    print("ok:", len(files), "files,", len(iso) // SECTOR, "sectors")
 
 
 if __name__ == "__main__":

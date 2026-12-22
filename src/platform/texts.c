@@ -22,7 +22,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../disc/disc.h"
-#include "textos.h"
+#include "texts.h"
 
 #define MAX_MAPS 223
 

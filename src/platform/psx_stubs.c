@@ -1,5 +1,5 @@
-/* Restos de bibliotecas da Sony sem implementacao propria.
-   Som: psx_snd.c; videos: psx_movie.c; memory card: psx_card.c. */
+/* Leftovers of Sony libraries with no implementation of their own.
+   Sound: psx_snd.c; videos: psx_movie.c; memory card: psx_card.c. */
 #include <sys/types.h>
 #include <stdint.h>
 #include <string.h>

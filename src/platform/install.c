@@ -1,6 +1,6 @@
-/* Instalacao: confere a imagem do disco do usuario e copia para DigimonWorld.dat
-   (o jogo instalado le esse arquivo e nao precisa mais da imagem original).
-   Aceita .bin/.img (2352 bytes por setor), .iso (2048) e .cue (le o .bin indicado). */
+/* Install: checks the user's disc image and copies it to DigimonWorld.dat
+   (the installed game reads that file and no longer needs the original image).
+   Accepts .bin/.img (2352 bytes per sector), .iso (2048) and .cue (reads the .bin it names). */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -53,7 +53,7 @@ static void sha1_hex(Sha1 *c, char out[41])
     for (i = 0; i < 5; i++) sprintf(out + 8 * i, "%08x", c->h[i]);
 }
 
-/* .cue -> caminho do .bin (mesma pasta do .cue) */
+/* .cue -> path of the .bin (same folder as the .cue) */
 static void resolve(const char *in, char *out, size_t sz)
 {
     size_t l = strlen(in);
@@ -79,7 +79,7 @@ static void resolve(const char *in, char *out, size_t sz)
     fclose(f);
 }
 
-/* 0 = e o Digimon World americano */
+/* 0 = it is the US Digimon World */
 static int check(const char *img, char *why, size_t wsz)
 {
     Disc d;
@@ -87,13 +87,13 @@ static int check(const char *img, char *why, size_t wsz)
     uint8_t *exe;
     Sha1 c;
     char hex[41];
-    if (disc_open(&d, img)) { snprintf(why, wsz, "Nao consegui abrir a imagem:\n%s", img); return 2; }
+    if (disc_open(&d, img)) { snprintf(why, wsz, "Could not open the image:\n%s", img); return 2; }
     exe = psx_read_disc_file(&d, "SLUS_010.32", &n);
     disc_close(&d);
-    if (!exe) { snprintf(why, wsz, "Esta imagem nao e do Digimon World americano (SLUS-01032)."); return 3; }
+    if (!exe) { snprintf(why, wsz, "This image is not the US Digimon World (SLUS-01032)."); return 3; }
     sha1_init(&c); sha1_add(&c, exe, n); sha1_hex(&c, hex);
     free(exe);
-    if (strcmp(hex, SLUS_SHA1)) { snprintf(why, wsz, "O executavel do disco e diferente do Digimon World americano esperado\n(SHA-1 %s).", hex); return 3; }
+    if (strcmp(hex, SLUS_SHA1)) { snprintf(why, wsz, "The disc executable differs from the expected US Digimon World\n(SHA-1 %s).", hex); return 3; }
     return 0;
 }
 
@@ -114,8 +114,8 @@ int dw_verify_image(const char *in)
     int r;
     resolve(in, img, sizeof img);
     r = check(img, why, sizeof why);
-    if (r) printf("ERRO: %s\n", why);
-    else printf("OK: Digimon World (EUA) encontrado.\n");
+    if (r) printf("ERROR: %s\n", why);
+    else printf("OK: Digimon World (US) found.\n");
     return r;
 }
 
@@ -130,9 +130,9 @@ int dw_install_image(const char *in, const char *dst)
     resolve(in, img, sizeof img);
     dw_inst_pct = 0;
     if (!buf) return 4;
-    if ((r = check(img, why, sizeof why))) { printf("ERRO: %s\n", why); return r; }
+    if ((r = check(img, why, sizeof why))) { printf("ERROR: %s\n", why); return r; }
     s = fopen(img, "rb");
-    if (!s) { printf("ERRO: nao consegui ler %s\n", img); return 2; }
+    if (!s) { printf("ERROR: could not read %s\n", img); return 2; }
     fseek(s, 0, SEEK_END);
 #ifdef _WIN32
     total = _ftelli64(s);
@@ -142,20 +142,20 @@ int dw_install_image(const char *in, const char *dst)
     fseek(s, 0, SEEK_SET);
     snprintf(tmp, sizeof tmp, "%s.tmp", dst);
     o = fopen(tmp, "wb");
-    if (!o) { fclose(s); printf("ERRO: nao consegui criar %s\n", tmp); return 4; }
-    printf("Copiando os dados do jogo...\n");
+    if (!o) { fclose(s); printf("ERROR: could not create %s\n", tmp); return 4; }
+    printf("Copying the game data...\n");
     dw_inst_pct = 0;
     while ((k = fread(buf, 1, 1 << 20, s)) > 0) {
-        if (fwrite(buf, 1, k, o) != k) { fclose(s); fclose(o); remove(tmp); printf("ERRO: falta espaco no disco?\n"); return 4; }
+        if (fwrite(buf, 1, k, o) != k) { fclose(s); fclose(o); remove(tmp); printf("ERROR: out of disk space?\n"); return 4; }
         done += (long long)k;
         if (total > 0) dw_inst_pct = (int)(done * 100 / total);
         if (total > 0 && (int)(done * 10 / total) != last) { last = (int)(done * 10 / total); printf("  %d%%\n", last * 10); fflush(stdout); }
     }
     fclose(s);
-    if (fclose(o)) { remove(tmp); printf("ERRO: falha ao gravar\n"); return 4; }
+    if (fclose(o)) { remove(tmp); printf("ERROR: write failed\n"); return 4; }
     remove(dst);
-    if (rename(tmp, dst)) { remove(tmp); printf("ERRO: nao consegui gravar %s\n", dst); return 4; }
+    if (rename(tmp, dst)) { remove(tmp); printf("ERROR: could not write %s\n", dst); return 4; }
     dw_inst_pct = 100;
-    printf("Pronto.\n");
+    printf("Done.\n");
     return 0;
 }

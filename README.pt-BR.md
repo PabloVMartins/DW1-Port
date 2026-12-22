@@ -47,17 +47,17 @@ imagem (`.bin`/`.cue`/`.img`/`.iso`) ou use Procurar e aperte **Instalar**. Os d
 Ou rode direto com a imagem:
 
 ```
-DigimonWorld.exe "caminho\Digimon World.bin" [--sem-som] [--sem-videos] [--cartao arquivo.mcd]
+DigimonWorld.exe "caminho\Digimon World.bin" [--no-sound] [--no-videos] [--card arquivo.mcd]
 ```
 
 Depuração: na aba Saves do menu, **"Jogar gravando para depuração"** grava os controles, o log
-e o memory card do começo na pasta `Depuracao`. `--gravar controles.txt` grava os controles
-quadro a quadro e `--reproduzir` repete a partida exatamente (o jogo é determinístico);
+e o memory card do começo na pasta `Debug`. `--record inputs.txt` grava os controles
+quadro a quadro e `--replay` repete a partida exatamente (o jogo é determinístico);
 `--debug` gera log detalhado.
 
 ### Painel de testes (F1)
 
-Ligue o **Painel de testes** na aba Mods do menu (`painel_de_testes = 1` no `DigimonWorld.ini`) e aperte **F1** no jogo para abrir um painel sobre a janela (teclado e mouse); o jogo continua rodando, mas ignora a própria entrada enquanto o painel está aberto. **Tab** troca de grupo, **↑/↓** escolhe a linha, **←/→** muda o valor (**Shift** = passo grande), **Enter** executa uma ação. Clique em um número para digitá-lo. Listas longas (Digimon, técnicas, mapas, itens) abrem um seletor com busca. Grupos: stats e cuidado do parceiro, evolução e técnicas, teleporte e tempo (mais flags da história), itens e dinheiro. Evoluir e teleportar só funcionam no campo, fora de menus e cenas. As alterações valem direto no save atual.
+Ligue o **Painel de testes** na aba Mods do menu (`test_panel = 1` no `DigimonWorld.ini`) e aperte **F1** no jogo para abrir um painel sobre a janela (teclado e mouse); o jogo continua rodando, mas ignora a própria entrada enquanto o painel está aberto. **Tab** troca de grupo, **↑/↓** escolhe a linha, **←/→** muda o valor (**Shift** = passo grande), **Enter** executa uma ação. Clique em um número para digitá-lo. Listas longas (Digimon, técnicas, mapas, itens) abrem um seletor com busca. Grupos: stats e cuidado do parceiro, evolução e técnicas, teleporte e tempo (mais flags da história), itens e dinheiro. Evoluir e teleportar só funcionam no campo, fora de menus e cenas. As alterações valem direto no save atual.
 
 ## Compilar
 
@@ -66,12 +66,12 @@ O código é compilado com GCC/MinGW (testado a partir do Linux, gerando o `.exe
 Requisitos:
 - `i686-w64-mingw32-gcc` (Windows) ou `gcc -m32` (Linux, para testes sem janela), `python3`;
 - a base do jogo: o decomp no commit fixado pelo dw1horizon, com os patches dele que o port usa
-  (`tools/preparar_base.sh <pasta>` clona os dois e aplica tudo; o submódulo dos headers vem junto);
+  (`tools/prepare_base.sh <pasta>` clona os dois e aplica tudo; o submódulo dos headers vem junto);
 - SDL3 estático para i686-mingw (janela, áudio e controle), compilado sem a API de processos
   e o gancho global de teclado, que o jogo não usa e que antivírus de detecção
   heurística associam a programas maliciosos:
   ```
-  tools/sdl_enxuta.sh <fonte_da_SDL3> $PWD/sdl-i686
+  tools/sdl_slim.sh <fonte_da_SDL3> $PWD/sdl-i686
   ```
 - NSIS (`makensis`) para o instalador.
 
@@ -90,7 +90,7 @@ do `inline_n.h` do decomp. As mudanças do port no código do jogo (widescreen, 
 correções de bugs que só aparecem fora do PS1) ficam em `patches/` e são aplicadas numa cópia das
 fontes durante a compilação (o decomp não é alterado). Mudanças na própria base (música entre
 telas, velocidade da batalha, correr, Bonus Try, vagas de entidade) ficam em `base/` e são
-aplicadas por `tools/preparar_base.sh`.
+aplicadas por `tools/prepare_base.sh`.
 
 ## Organização
 
@@ -104,7 +104,7 @@ aplicadas por `tools/preparar_base.sh`.
 | `src/platform` | `main`, CD, controle, memory card, som, vídeos, janela (SDL3), instalação |
 | `src/ui` | menu inicial |
 | `src/compat` | adaptações dos headers do decomp/Sony |
-| `base/` | patches sobre a base do decomp (aplicados por `tools/preparar_base.sh`) |
+| `base/` | patches sobre a base do decomp (aplicados por `tools/prepare_base.sh`) |
 | `patches/` | mudanças do port no código do jogo, aplicadas na compilação |
 | `installer/` | script NSIS e arquivos do instalador |
 | `tools/` | scripts de compilação, extrator de disco, verificador contra o código original |
@@ -119,11 +119,11 @@ principal. Alguns comentários antigos do código e o menu do jogo ainda estão 
 ## Licença e créditos
 
 O mod "Bonus Try com super ajuda" (aba Mods do menu) vem do **Vicen04/Dw1DataAndPatches**.
-O ícone é um recorte de uma arte gerada pelo autor do projeto (installer/arte/).
+O ícone é um recorte de uma arte gerada pelo autor do projeto (installer/art/).
 
 O 60 fps (lógica a 20 Hz com quadros interpolados), as correções do gcc e várias correções de bugs
 do jogo original vêm do **dw1horizon** de Felix Carmona (licença MIT, © 2026 felixcarmona),
-aplicados como patches sobre o decomp por `tools/preparar_base.sh`. Os patches `0006`–`0008` em
+aplicados como patches sobre o decomp por `tools/prepare_base.sh`. Os patches `0006`–`0008` em
 `patches/` adaptam esse código ao port.
 
 Digimon World é © Bandai. Os headers e bibliotecas da Sony não fazem parte deste repositório.
@@ -133,10 +133,10 @@ Use apenas com uma cópia do jogo que você possua.
 
 O port mostra a sua tradução dos diálogos. Nada do jogo fica neste repositório: o arquivo de texto é gerado a partir do seu disco.
 
-1. Rode `DigimonWorld.exe --exportar-textos` na pasta do jogo. Ele cria `Traducao\dialogues.txt`.
+1. Rode `DigimonWorld.exe --export-texts` na pasta do jogo. Ele cria `Translation\dialogues.txt`.
 2. Escreva cada tradução embaixo da linha `=` do bloco. Mantenha as `{TAGS}`, linhas de até 32 caracteres, e não crie linhas a mais. Tradução vazia mantém o texto original.
-3. Salve o(s) arquivo(s) como `Traducao\dialogues*.txt` (pode ser mais de um) e abra o jogo. Os problemas ficam em `Traducao\translation_log.txt`.
+3. Salve o(s) arquivo(s) como `Translation\dialogues*.txt` (pode ser mais de um) e abra o jogo. Os problemas ficam em `Translation\translation_log.txt`.
 
 As letras acentuadas (á é í ó ú à â ê ô ã õ ç e maiúsculas) são desenhadas pelo port. Confira um arquivo com `tools/validate_translation.py`.
 
-Menus e descrições (descrições de itens e golpes, mensagens de batalha, telas de save e status, ...) são exportados para `Traducao\menus.txt` pelo mesmo comando e lidos de `Traducao\menus*.txt`. Nomes de itens, golpes, Digimon e lugares não entram. Textos marcados `fixed` ficam em colunas e precisam manter o mesmo número de caracteres (texto mais curto é completado com espaços).
+Menus e descrições (descrições de itens e golpes, mensagens de batalha, telas de save e status, ...) são exportados para `Translation\menus.txt` pelo mesmo comando e lidos de `Translation\menus*.txt`. Nomes de itens, golpes, Digimon e lugares não entram. Textos marcados `fixed` ficam em colunas e precisam manter o mesmo número de caracteres (texto mais curto é completado com espaços).

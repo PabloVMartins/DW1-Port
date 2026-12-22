@@ -1,11 +1,11 @@
 #ifndef DW_UI_H
 #define DW_UI_H
-/* Menu inicial (configuracoes antes do jogo), desenhado em software num buffer de pixels.
-   Independe do SDL: launcher_sdl.c cuida da janela e dos eventos; tools/ui_preview.c
-   gera imagens das telas para conferencia. */
+/* Launcher (settings before the game), drawn in software into a pixel buffer.
+   SDL-independent: launcher_sdl.c handles the window and the events; tools/ui_preview.c
+   renders images of the screens for checking. */
 #include <stdint.h>
 
-#define UI_W 1000      /* tamanho logico da janela */
+#define UI_W 1000      /* logical size of the window */
 #define UI_H 640
 
 enum { UI_NONE, UI_PLAY, UI_QUIT, UI_OPEN_FOLDER, UI_OPEN_URL, UI_BACKUP_CARD, UI_OPEN_SHOTS, UI_PLAY_DEBUG,
@@ -14,24 +14,24 @@ enum { UI_NONE, UI_PLAY, UI_QUIT, UI_OPEN_FOLDER, UI_OPEN_URL, UI_BACKUP_CARD, U
 enum { UI_PAGE_PLAY, UI_PAGE_IMAGE, UI_PAGE_SOUND, UI_PAGE_CONTROLS, UI_PAGE_SAVES, UI_PAGE_MODS, UI_PAGE_ABOUT, UI_NPAGES };
 
 typedef struct {
-    float mx, my;        /* mouse em coordenadas logicas */
+    float mx, my;        /* mouse in logical coordinates */
     int mdown, mclick, mrelease;
     float wheel;
     int key_enter, key_esc, key_back;
-    char text[1100];        /* texto digitado/colado neste quadro (UTF-8) */
-    const char *key_name;   /* tecla apertada (nome SDL) durante a captura */
-    const char *pad_name;   /* botao do controle (nome do .ini) durante a captura */
-    int pad_start;          /* Start do controle (fora da captura) */
+    char text[1100];        /* text typed/pasted in this frame (UTF-8) */
+    const char *key_name;   /* key pressed (SDL name) during the capture */
+    const char *pad_name;   /* controller button (.ini name) during the capture */
+    int pad_start;          /* controller Start (outside the capture) */
     double time;            /* segundos (animacoes) */
 } UiInput;
 
 typedef struct {
     int page;
-    int capturing, cap_row, cap_pad;   /* captura de tecla/botao na tela Controles */
-    int drag;                          /* slider sendo arrastado (id) */
+    int capturing, cap_row, cap_pad;   /* key/button capture on the Controls page */
+    int drag;                          /* slider being dragged (id) */
     int action;
-    char message[160];                 /* aviso na tela Saves etc. */
-    /* informacoes mostradas (preenchidas pela janela) */
+    char message[160];                 /* notice on the Saves page etc. */
+    /* information shown (filled in by the window) */
     int data_ok;
     /* ROMs needed by the game (filled by the window; one entry for each game the port uses) */
     int nrom;
@@ -52,20 +52,20 @@ typedef struct {
 } Ui;
 
 void ui_init(Ui *ui);
-/* desenha um quadro em fb (fw x fh pixels, escala = pixels por unidade logica) e trata a entrada */
+/* draws a frame into fb (fw x fh pixels, scale = pixels per logical unit) and handles the input */
 void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *in);
 
-/* Painel de trapacas (F1 no jogo): desenhado por cima da imagem do jogo */
+/* Test panel (F1 in game): drawn on top of the game image */
 #define CHEAT_W 900
 #define CHEAT_H 540
 typedef struct {
-    float mx, my;        /* mouse em coordenadas do painel */
+    float mx, my;        /* mouse in panel coordinates */
     int mclick;
     float wheel;
     int up, down, left, right, enter, tab, shift, back, esc;   /* teclas (inclui repeticao) */
-    char text[32];       /* texto digitado neste quadro (UTF-8) */
+    char text[32];       /* text typed in this frame (UTF-8) */
 } CheatIn;
-int ui_cheat_frame(uint32_t *fb, const CheatIn *in);   /* devolve 1 = fechar o painel */   /* fb: CHEAT_W x CHEAT_H, 0xFFRRGGBB */
+int ui_cheat_frame(uint32_t *fb, const CheatIn *in);   /* returns 1 = close the panel */   /* fb: CHEAT_W x CHEAT_H, 0xFFRRGGBB */
 
 extern int dw_ui_en;   /* launcher language: 0 = pt-BR, 1 = English */
 

@@ -1,7 +1,7 @@
-/* Substitui o sys/types.h do PsyQ. O da Sony redefine tipos BSD antigos (quad, uid_t,
- * time_t, off_t, size_t...) que conflitam com os do sistema. Aqui ficam so os tipos
- * "u_*" que os cabecalhos das bibliotecas da Sony usam; o resto vem do sistema.
- * u_long TEM de ter 4 bytes (estruturas do PS1): vale no Windows (LLP64) e em Linux -m32. */
+/* Replaces PsyQ's sys/types.h. Sony's redefines old BSD types (quad, uid_t,
+ * time_t, off_t, size_t...) that conflict with the system ones. Only the
+ * "u_*" types that the Sony library headers use stay here; the rest comes from the system.
+ * u_long MUST be 4 bytes (PS1 structures): holds on Windows (LLP64) and on Linux -m32. */
 #ifndef DW_COMPAT_SYS_TYPES_H
 #define DW_COMPAT_SYS_TYPES_H
 

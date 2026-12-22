@@ -1,12 +1,12 @@
-/* Funcoes de matriz/trigonometria da libgte (PsyQ) reimplementadas.
-   Usam o GTE em software (dw_gte) como o original. Compilar com -I<headers PsyQ>. */
+/* libgte (PsyQ) matrix/trigonometry functions, reimplemented.
+   Use the software GTE (dw_gte) like the original. Compile with -I<PsyQ headers>. */
 #include <libgte.h>
 #include <math.h>
 #include <string.h>
 #include "gte.h"
 #include "../gte/gte_macros.h"
 
-/* ---------- trigonometria: 4096 = 360 graus, saida com 12 bits de fracao ---------- */
+/* ---------- trigonometry: 4096 = 360 degrees, output with 12 fractional bits ---------- */
 int rsin(int a)
 {
     static short tbl[4096];
@@ -20,10 +20,10 @@ int rsin(int a)
 }
 int rcos(int a) { return rsin(a + 1024); }
 
-/* Tabelas de dados da libgte que ficam no executavel do jogo. O port carrega o exe na
-   RAM emulada; dw_libgte_set_exe_ram() aponta para ela. Sem isso (testes), usamos
-   tabelas geradas: SQRT e identica, ratan_tbl e uma aproximacao (difere em ~5% das
-   entradas por 1 unidade). */
+/* libgte data tables that live in the game executable. The port loads the exe into the
+   emulated RAM; dw_libgte_set_exe_ram() points to it. Without that (tests), generated
+   tables are used: SQRT is identical, ratan_tbl is an approximation (differs by 1 unit in
+   ~5% of the entries). */
 static const uint8_t *exe_ram;
 void dw_libgte_set_exe_ram(const uint8_t *ram) { exe_ram = ram; }
 
@@ -50,7 +50,7 @@ static int ratan_tbl(int idx)
     return (int)floor(atan(idx / 1024.0) * 2048.0 / 3.141592653589793 + 0.7);
 }
 
-/* conta bits iniciais iguais ao bit de sinal (registrador LZCR do GTE) */
+/* counts leading bits equal to the sign bit (the GTE's LZCR register) */
 static int lzcr(uint32_t x)
 {
     int n = 0;
@@ -59,12 +59,12 @@ static int lzcr(uint32_t x)
     return n;
 }
 
-/* espelha 0x8009A810 (SquareRoot0 original: tabela + deslocamentos) */
+/* mirrors 0x8009A810 (original SquareRoot0: table + shifts) */
 long SquareRoot0(long a)
 {
     uint32_t x = (uint32_t)a;
     int lz, t2, t1, t3;
-    dw_gte_mtc2(30, x);              /* o original usa LZCS/LZCR do GTE */
+    dw_gte_mtc2(30, x);              /* the original uses the GTE's LZCS/LZCR */
     lz = (int)dw_gte_mfc2(31);
     int32_t t4, v;
     if (lz == 32) return 0;
@@ -115,7 +115,7 @@ MATRIX *MulMatrix0(MATRIX *m0, MATRIX *m1, MATRIX *m2)
         r[2][j] = (short)dw_gte_mfc2(11);
     }
     memcpy(m2->m, r, sizeof r);
-    /* o original grava IR3 da 3a coluna como palavra de 32 bits (m[2][2] + pad) */
+    /* the original writes IR3 of the 3rd column as a 32-bit word (m[2][2] + pad) */
     { int32_t w = r[2][2]; memcpy(&m2->m[2][2], &w, 4); }
     return m2;
 }
@@ -123,8 +123,8 @@ MATRIX *MulMatrix0(MATRIX *m0, MATRIX *m1, MATRIX *m2)
 MATRIX *MulMatrix(MATRIX *m0, MATRIX *m1) { return MulMatrix0(m0, m1, m0); }
 
 
-/* CompMatrix (0x8009A9B0): rotacao = m0*m1 pelo GTE; a translacao de m1 e truncada
-   para 16 bits antes de ser multiplicada (comportamento do original). */
+/* CompMatrix (0x8009A9B0): rotation = m0*m1 through the GTE; m1's translation is truncated
+   to 16 bits before being multiplied (original behaviour). */
 MATRIX *CompMatrix(MATRIX *m0, MATRIX *m1, MATRIX *m2)
 {
     int32_t c0[3], c1[3], c2[3], t[3];
@@ -145,7 +145,7 @@ MATRIX *CompMatrix(MATRIX *m0, MATRIX *m1, MATRIX *m2)
     for (j = 0; j < 3; j++) {
         m2->m[j][0] = (short)c0[j]; m2->m[j][1] = (short)c1[j]; m2->m[j][2] = (short)c2[j];
     }
-    /* o original grava IR3 da 3a coluna como palavra de 32 bits (m[2][2] + pad) */
+    /* the original writes IR3 of the 3rd column as a 32-bit word (m[2][2] + pad) */
     { int32_t w = c2[2]; memcpy(&m2->m[2][2], &w, 4); }
     m2->t[0] = (long)(int32_t)((uint32_t)t[0] + (uint32_t)m0->t[0]);
     m2->t[1] = (long)(int32_t)((uint32_t)t[1] + (uint32_t)m0->t[1]);
@@ -153,8 +153,8 @@ MATRIX *CompMatrix(MATRIX *m0, MATRIX *m1, MATRIX *m2)
     return m2;
 }
 
-/* parte comum de ApplyMatrixLV/ApplyTransposeMatrixLV (0x8009AB10): divide cada
-   componente em parte alta (>>15) e baixa (15 bits), com o sinal tratado em modulo */
+/* common part of ApplyMatrixLV/ApplyTransposeMatrixLV (0x8009AB10): splits each
+   component into a high part (>>15) and a low part (15 bits), with the sign handled in magnitude */
 static void apply_lv_gte(const VECTOR *v0, VECTOR *v1)
 {
     int32_t lo[3], hi[3], mh[3], r[3];
@@ -219,11 +219,11 @@ SVECTOR *ApplyMatrixSV(MATRIX *m, SVECTOR *v0, SVECTOR *v1)
 }
 
 
-/* produto de 32 bits como o multu/mflo do MIPS, seguido de >>12 aritmetico */
+/* 32-bit product like the MIPS multu/mflo, followed by an arithmetic >>12 */
 static int32_t m12(int32_t a, int32_t b) { return (int32_t)((uint32_t)a * (uint32_t)b) >> 12; }
 static int32_t neg_m12(int32_t a, int32_t b) { return (int32_t)(0u - (uint32_t)a * (uint32_t)b) >> 12; }
 
-/* seno/cosseno como as RotMatrix* originais: angulo negativo usa o espelho do positivo */
+/* sine/cosine like the original RotMatrix*: a negative angle uses the mirror of the positive one */
 static void dw_sincos(int a16, int32_t *s, int32_t *c)
 {
     int32_t a = (int16_t)a16;
@@ -294,7 +294,7 @@ MATRIX *TransMatrix(MATRIX *m, VECTOR *v)
     return m;
 }
 
-/* escala as colunas (M * diag(v)); confirmado pelo dwverify */
+/* scales the columns (M * diag(v)); confirmed by dwverify */
 MATRIX *ScaleMatrix(MATRIX *m, VECTOR *v)
 {
     int i;
@@ -320,7 +320,7 @@ void SetLightMatrix(MATRIX *m) { gte_SetLightMatrix(m); }
 void SetColorMatrix(MATRIX *m) { gte_SetColorMatrix(m); }
 void SetTransMatrix(MATRIX *m) { gte_SetTransMatrix(m); }
 
-/* Pilha de matrizes: guarda rotacao (ctrl 0-4) e translacao (ctrl 5-7) */
+/* Matrix stack: keeps rotation (ctrl 0-4) and translation (ctrl 5-7) */
 static struct { uint32_t c[8]; } stack[20];
 static int sp;
 void PushMatrix(void)
@@ -380,7 +380,7 @@ long RotTransPers4(SVECTOR *v0, SVECTOR *v1, SVECTOR *v2, SVECTOR *v3, long *sxy
     return (long)(dw_gte_mfc2(19) >> 2);
 }
 
-/* RotNclip3 (0x8009B544): face de costas (MAC0 <= 0) so grava o flag */
+/* RotNclip3 (0x8009B544): back-facing face (MAC0 <= 0) only writes the flag */
 long RotNclip3(SVECTOR *v0, SVECTOR *v1, SVECTOR *v2, long *sxy0, long *sxy1, long *sxy2,
                long *p, long *otz, long *flag)
 {
@@ -399,8 +399,8 @@ long RotNclip3(SVECTOR *v0, SVECTOR *v1, SVECTOR *v2, long *sxy0, long *sxy1, lo
     return mac0;
 }
 
-/* RotNclip4 (0x8009B5D4): com a face visivel, o original devolve os FLAGS (rtpt|rtps),
-   nao o MAC0 -- reproduzido de proposito */
+/* RotNclip4 (0x8009B5D4): with the face visible, the original returns the FLAGS (rtpt|rtps),
+   not MAC0 -- reproduced on purpose */
 long RotNclip4(SVECTOR *v0, SVECTOR *v1, SVECTOR *v2, SVECTOR *v3, long *sxy0, long *sxy1,
                long *sxy2, long *sxy3, long *p, long *otz, long *flag)
 {
@@ -443,7 +443,7 @@ void NormalColorCol3(SVECTOR *v0, SVECTOR *v1, SVECTOR *v2, CVECTOR *v3, CVECTOR
     gte_strgb3(v4, v5, v6);
 }
 
-/* distancia de projecao (registrador H do GTE, lido como 16 bits sem sinal) */
+/* projection distance (the GTE's H register, read as 16 bits unsigned) */
 long ReadGeomScreen(void)
 {
     return (long)(dw_gte_cfc2(26) & 0xFFFF);

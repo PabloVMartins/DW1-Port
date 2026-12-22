@@ -1,5 +1,5 @@
-/* Gera imagens (PPM) das telas do menu inicial, para conferencia sem Windows.
-   uso: ui_preview <prefixo> [escala] */
+/* Generates images (PPM) of the launcher screens, to check without Windows.
+   usage: ui_preview <prefix> [scale] */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,7 +28,7 @@ int main(int argc, char **argv)
     if (getenv("UI_EN")) dw_ui_en = 1;   /* preview the English launcher */
     ui.version = "0.2"; ui.url = "https://github.com/PabloVMartins/DW1-Port";
     ui.data_ok = 1; ui.card_exists = 1; ui.card_saves = 1; ui.card_blocks = 1;
-    snprintf(ui.card_path, sizeof ui.card_path, "C:\\Users\\Pablo\\AppData\\Local\\Programs\\Digimon World\\cartao1.mcd");
+    snprintf(ui.card_path, sizeof ui.card_path, "C:\\Users\\Pablo\\AppData\\Local\\Programs\\Digimon World\\card1.mcd");
     snprintf(ui.pad_name, sizeof ui.pad_name, "8BitDo Pro 2");
     if (getenv("UI_NODATA")) {   /* first run: ask for the disc */
         const char *st = getenv("UI_NODATA");

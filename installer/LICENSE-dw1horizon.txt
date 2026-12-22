@@ -1,5 +1,6 @@
-Partes deste programa vêm do dw1horizon (https://github.com/felixcarmona/dw1horizon),
-distribuído sob a licença MIT abaixo.
+Parts of this program come from dw1horizon (https://github.com/felixcarmona/dw1horizon),
+distributed under the MIT license below.
+(Partes deste programa vêm do dw1horizon, distribuído sob a licença MIT abaixo.)
 
 MIT License
 

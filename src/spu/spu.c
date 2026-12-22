@@ -1,7 +1,7 @@
-/* SPU do PlayStation em software (ver spu.h).
-   Baseado na documentacao publica do hardware (psx-spx): ADPCM de 16 bytes por bloco,
-   envelope ADSR com passos/ciclos, varredura de volume, ruido e o algoritmo de reverb.
-   Interpolacao entre amostras: gaussiana de 4 pontos, com a tabela do hardware. */
+/* Software PlayStation SPU (see spu.h).
+   Based on the public hardware documentation (psx-spx): 16-byte ADPCM blocks,
+   ADSR envelope with steps/cycles, volume sweep, noise and the reverb algorithm.
+   Sample interpolation: 4-point Gaussian, with the hardware table. */
 #include "spu.h"
 #include <string.h>
 #include "spu_gauss.h"
@@ -10,24 +10,24 @@
 
 typedef struct {
     int level;        /* 0..0x7FFF */
-    int counter;      /* ciclos restantes ate o proximo passo */
+    int counter;      /* cycles left until the next step */
 } Env;
 
 enum { PH_OFF, PH_ATTACK, PH_DECAY, PH_SUSTAIN, PH_RELEASE };
 
 typedef struct {
-    uint32_t addr;        /* bloco atual (bytes) */
-    uint32_t repeat;      /* endereco de repeticao (bytes) */
+    uint32_t addr;        /* current block (bytes) */
+    uint32_t repeat;      /* repeat address (bytes) */
     uint32_t counter;     /* posicao fracionaria (12 bits) */
-    int pos;              /* amostra dentro do bloco (0..28) */
+    int pos;              /* sample inside the block (0..28) */
     int16_t buf[28];
     int16_t hist[2];      /* duas ultimas amostras decodificadas (filtro ADPCM) */
-    int16_t h[4];         /* 4 ultimas amostras (mais antiga primeiro) para a interpolacao */
-    uint8_t flags;        /* flags do bloco atual */
+    int16_t h[4];         /* last 4 samples (oldest first) for the interpolation */
+    uint8_t flags;        /* flags of the current block */
     int phase;
     Env env;
-    Env vol[2];           /* varredura de volume esquerda/direita */
-    int out;              /* ultima saida (para modulacao de pitch) */
+    Env vol[2];           /* left/right volume sweep */
+    int out;              /* last output (for pitch modulation) */
     int need_block;
 } Voice;
 
@@ -59,7 +59,7 @@ void spu_reset(void)
 static int clamp16(int v) { return v < -32768 ? -32768 : (v > 32767 ? 32767 : v); }
 
 /* ---------- envelope (ADSR e varredura) ---------- */
-/* um passo de envelope a 44,1 kHz; devolve o novo nivel */
+/* one envelope step at 44.1 kHz; returns the new level */
 static void env_tick(Env *e, int exp_mode, int decrease, int shift, int step_v)
 {
     int cycles, step;
@@ -101,7 +101,7 @@ static void adsr_tick(Voice *v, int i)
     R(i * 16 + 12) = (uint16_t)v->env.level;
 }
 
-/* volume de 16 bits (fixo ou varredura) -> -0x8000..0x7FFF */
+/* 16-bit volume (fixed or sweep) -> -0x8000..0x7FFF */
 static int volume(uint16_t reg, Env *e)
 {
     if (!(reg & 0x8000)) return (int16_t)(reg << 1);
@@ -139,7 +139,7 @@ static void next_sample(Voice *v, int i)
     if (v->need_block) decode_block(v);
     v->h[0] = v->h[1]; v->h[1] = v->h[2]; v->h[2] = v->h[3];
     v->h[3] = v->buf[v->pos++];
-    if (v->pos >= 28) {           /* fim do bloco */
+    if (v->pos >= 28) {           /* end of block */
         if (v->flags & 1) {
             endx |= 1u << i;
             v->addr = v->repeat;
@@ -163,7 +163,7 @@ static void key_on(int i)
     v->env.level = 0;
     v->env.counter = 0;
     endx &= ~(1u << i);
-    next_sample(v, i);            /* carrega a primeira amostra */
+    next_sample(v, i);            /* loads the first sample */
 }
 
 static void key_off(int i)
@@ -178,7 +178,7 @@ uint16_t spu_read(uint32_t addr)
     uint32_t off = (addr - 0x1F801C00u) & 0x3FE;
     if (off == 0x19C) return (uint16_t)endx;
     if (off == 0x19E) return (uint16_t)(endx >> 16);
-    if (off == 0x1AE) return (uint16_t)(R(0x1AA) & 0x3F);      /* nunca ocupado */
+    if (off == 0x1AE) return (uint16_t)(R(0x1AA) & 0x3F);      /* never busy */
     if (off == 0x1A8) { uint16_t v = ram[(transfer_addr >> 1) & (RAM_BYTES / 2 - 1)]; transfer_addr += 2; return v; }
     if (off == 0x1B8) return (uint16_t)mvol[0].level;
     if (off == 0x1BA) return (uint16_t)mvol[1].level;
@@ -339,7 +339,7 @@ void spu_render(int16_t *out, int n)
                 next_sample(v, i);
             }
         }
-        /* reverb a 22,05 kHz: entrada media de duas amostras, saida mantida */
+        /* reverb at 22.05 kHz: average input of two samples, output held */
         rv_in_l += clamp16(el); rv_in_r += clamp16(er);
         if (++rv_phase >= 2) {
             reverb_step(rv_in_l >> 1, rv_in_r >> 1);
@@ -349,7 +349,7 @@ void spu_render(int16_t *out, int n)
         sr = clamp16(sr) + rv_out_r;
         sl = (clamp16(sl) * volume(R(0x180), &mvol[0])) >> 15;
         sr = (clamp16(sr) * volume(R(0x182), &mvol[1])) >> 15;
-        if (!(cnt & 0x8000) || !(cnt & 0x4000)) sl = sr = 0;   /* SPU desligada ou mudo */
+        if (!(cnt & 0x8000) || !(cnt & 0x4000)) sl = sr = 0;   /* SPU off or muted */
         out[2 * k] = (int16_t)clamp16(sl);
         out[2 * k + 1] = (int16_t)clamp16(sr);
     }

@@ -1,22 +1,22 @@
-/* libgs: funcoes de estado, OT e coordenadas. Cada funcao espelha o codigo original
+/* libgs: state, OT and coordinate functions. Each function mirrors the original code
    (endereco indicado) e e conferida pelo verificador tools/oracle/verify_gs_core.c. */
 #include "gs_internal.h"
 #include <stdio.h>
 #include <string.h>
 
 /* ---------------------------------------------------------------------------------
-   Rastreio opcional das chamadas a libgpu (o verificador registra os argumentos).
-   Em producao fica NULL e nao custa nada alem de um teste. */
+   Optional tracing of libgpu calls (the verifier records the arguments).
+   In production it is NULL and costs nothing beyond a test. */
 enum { GS_TR_RESETGRAPH = 1, GS_TR_PUTDRAWENV, GS_TR_PUTDISPENV, GS_TR_SETDISPMASK,
        GS_TR_DRAWOTAG, GS_TR_PRINTF };
 void (*dw_gs_trace)(int fn, const void *p, long a);
 #define GS_TRACE(f, p, a) do { if (dw_gs_trace) dw_gs_trace((f), (p), (long)(a)); } while (0)
 
-/* modo de video devolvido por GetVideoMode (0 = NTSC, 1 = PAL) */
+/* video mode returned by GetVideoMode (0 = NTSC, 1 = PAL) */
 int dw_gs_video_mode;
 
-/* DSTACK do original guarda ponteiros de 32 bits; num host de 64 bits usamos um vetor
-   proprio com a mesma capacidade (32 entradas). */
+/* the original DSTACK holds 32-bit pointers; on a 64-bit host we use our own array
+   with the same capacity (32 entries). */
 #if UINTPTR_MAX == 0xFFFFFFFFu
 #define GS_DSTACK ((GsCOORDINATE2 **)(void *)DSTACK)
 #else
@@ -24,16 +24,16 @@ static GsCOORDINATE2 *gs_dstack64[32];
 #define GS_DSTACK gs_dstack64
 #endif
 
-/* PSDOFSX/PSDOFSY/PSDGPU sao declarados long em gs_globals.c, mas o original os usa
-   como short[2] / short (mesmo endereco, little-endian). */
+/* PSDOFSX/PSDOFSY/PSDGPU are declared long in gs_globals.c, but the original uses them
+   as short[2] / short (same address, little-endian). */
 #define OFSX(i) (((short *)(void *)&PSDOFSX)[i])
 #define OFSY(i) (((short *)(void *)&PSDOFSY)[i])
 #define GPUFLAG (*(short *)(void *)&PSDGPU)
 
-/* ponteiro do host a partir de um endereco de 24 bits de tag */
+/* host pointer from a 24-bit tag address */
 #define P24(v) ((uint32_t *)(uintptr_t)((v) & 0xFFFFFFu))
 
-/* divisao como o div do MIPS (sem UB em C; o original executa break nesses casos) */
+/* division like the MIPS div (no UB in C; the original executes break in those cases) */
 static int32_t sdiv(int32_t n, int32_t d)
 {
     if (d == 0) return n >= 0 ? -1 : 1;
@@ -42,10 +42,10 @@ static int32_t sdiv(int32_t n, int32_t d)
 }
 
 /* ---------------------------------------------------------------------------------
-   Lacunas locais: funcoes da libgte/libetc que o original chama e que ainda nao
-   existem em src/gte/libgte_math.c nem em src/gpu/libgpu_api.c. */
+   Local gaps: libgte/libetc functions the original calls that do not yet
+   exist in src/gte/libgte_math.c or src/gpu/libgpu_api.c. */
 
-/* 0x8009A788 InitGeom (sem _patch_gte/cop0, que nao se aplicam ao port) */
+/* 0x8009A788 InitGeom (without _patch_gte/cop0, which do not apply to the port) */
 static void gs_InitGeom(void)
 {
     G_CTC2(29, 341);        /* ZSF3 */
@@ -73,7 +73,7 @@ static void gs_SetGeomScreen(long h) { G_CTC2(26, h); }
 /* 0x80092828 GetVideoMode (libetc) */
 static long gs_GetVideoMode(void) { return dw_gs_video_mode; }
 
-/* 0x8009AED0 MulMatrix2: m1 = m0 * m1 (so rotacao), pelo GTE como o original */
+/* 0x8009AED0 MulMatrix2: m1 = m0 * m1 (rotation only), through the GTE like the original */
 static MATRIX *gs_MulMatrix2(MATRIX *m0, MATRIX *m1)
 {
     uintptr_t a = (uintptr_t)m0, b = (uintptr_t)m1;
@@ -101,7 +101,7 @@ static MATRIX *gs_MulMatrix2(MATRIX *m0, MATRIX *m1)
 }
 
 /* ---------------------------------------------------------------------------------
-   Inicializacao e buffers de exibicao */
+   Initialization and display buffers */
 void gte_init(void);
 
 /* 0x80097610 */
@@ -205,7 +205,7 @@ void GsSetDrawBuffOffset(void)
         GS_TRACE(GS_TR_PUTDRAWENV, &GsDRAWENV, 0);
         PutDrawEnv(&GsDRAWENV);
     } else {
-        /* sem offset na GPU: o original usa o indice do OUTRO buffer */
+        /* no offset on the GPU: the original uses the index of the OTHER buffer */
         int j = PSDIDX == 0 ? 1 : 0;
         int32_t x = (int32_t)POSITION.offx + OFSX(j);
         int32_t y = (int32_t)POSITION.offy + OFSY(j);
@@ -333,7 +333,7 @@ void gte_set_lc(MATRIX *m)
 /* 0x8009824C */
 void gte_read_lc(MATRIX *m) { memcpy(m, &_LC, sizeof(MATRIX)); }
 
-/* cor 0..255 -> 0..4096 (multiplicacao magica do original: (c<<12)/255) */
+/* colour 0..255 -> 0..4096 (the original's magic multiplication: (c<<12)/255) */
 static short lc_col(int c)
 {
     int32_t t = (int32_t)((uint32_t)c << 12);
@@ -428,9 +428,9 @@ void GsMulCoord3(MATRIX *m1, MATRIX *m2)
     m1->t[2] = (int32_t)((uint32_t)v.vz + (uint32_t)m1->t[2]);
 }
 
-/* Nucleo comum de GsGetLw/GsGetLs/GsGetLws: sobe a cadeia ate achar matriz valida
-   no cache (flg == PSDCNT) ou a raiz, e desce recalculando workm. flg == 0 marca no
-   alterado; raiz com flg antigo reaproveita o workm acima do no alterado mais alto. */
+/* Common core of GsGetLw/GsGetLs/GsGetLws: climbs the chain until a valid matrix is found
+   in the cache (flg == PSDCNT) or the root, and descends recomputing workm. flg == 0 marks the
+   changed node; a root with an old flg reuses the workm above the highest changed node. */
 static void gs_get_lw(GsCOORDINATE2 *co, MATRIX *out)
 {
     GsCOORDINATE2 **ds = GS_DSTACK;
@@ -629,7 +629,7 @@ int GsSetView2(GsVIEW2 *pv)
 }
 
 /* ---------------------------------------------------------------------------------
-   Dados de modelo, OT e TIM */
+   Model, OT and TIM data */
 
 /* 0x80098158 */
 void GsMapModelingData(unsigned long *p)
@@ -663,7 +663,7 @@ void GsLinkObject4(unsigned long tmd_base, GsDOBJ2 *objp, int n)
         uint32_t w = pr[0], pm = mode & 0xFF, pf = flag & 0xFF;
         mode = w >> 24;
         flag = w >> 16;
-        /* novo grupo quando muda o modo ou a flag: grava a contagem do anterior */
+        /* new group when the mode or flag changes: writes the previous one's count */
         if (pm != 0 && (mode != pm || (flag & 0xFF) != pf)) {
             DW_ST16((uintptr_t)hdr, (uint16_t)cnt);
             cnt = 0;
@@ -696,7 +696,7 @@ void GsGetTimInfo(unsigned long *im, GsIMAGE *tim)
     tim->pmode = a[0];
     if ((a[0] >> 3) & 1) {
         a++;
-        pix = (uint32_t *)((u_char *)a + (a[0] & ~3u)); /* pula o bloco da CLUT */
+        pix = (uint32_t *)((u_char *)a + (a[0] & ~3u)); /* skips the CLUT block */
         a++;
         tim->cx = (short)DW_LD16((uintptr_t)a);
         tim->cy = (short)DW_LD16((uintptr_t)a + 2);

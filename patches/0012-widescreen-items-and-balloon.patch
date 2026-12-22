@@ -1,4 +1,4 @@
-# port: widescreen -- itens no chao e balao de condicao do parceiro nas margens
+# port: widescreen -- items on the ground and the partner's condition balloon in the margins
 --- a/src/main/item.c
 +++ b/src/main/item.c
 @@ -2461,7 +2461,9 @@
@@ -6,7 +6,7 @@
  }
  
 -void renderOverworldItem(WorldItem *item)
-+extern void dw_hud_begin(int side); /* port: widescreen -- 2 = objeto do mundo, pode ir para as margens */
++extern void dw_hud_begin(int side); /* port: widescreen -- 2 = world object, may go to the margins */
 +extern void dw_hud_end(void);
 +static void renderOverworldItemOriginal(WorldItem *item)
  {
@@ -17,7 +17,7 @@
  }
  
 -void renderDroppedItemShadow(WorldItem *item)
-+/* port: item no chao tambem aparece nas margens da tela larga */
++/* port: an item on the ground also shows up in the wide screen's margins */
 +void renderOverworldItem(WorldItem *item)
 +{
 +	dw_hud_begin(2);
@@ -49,9 +49,9 @@
  	return i;
  }
  
-+extern void dw_hud_begin(int side); /* port: widescreen -- 2 = objeto do mundo, pode ir para as margens */
++extern void dw_hud_begin(int side); /* port: widescreen -- 2 = world object, may go to the margins */
 +extern void dw_hud_end(void);
-+/* port: widescreen -- a logica so ve os 320 pixels do original; para desenhar, vale a tela larga */
++/* port: widescreen -- the logic only sees the original's 320 pixels; for drawing, the wide screen applies */
 +static int32_t dwWideOnScreen(Entity *entity)
 +{
 +	extern int dw_ws_margin_px(void);
@@ -61,7 +61,7 @@
 +}
 +
 +static void renderConditionBubbleOriginal(int32_t instanceId);
-+/* port: o balao de fome/banheiro tambem aparece nas margens */
++/* port: the hunger/bathroom balloon also shows up in the margins */
  void renderConditionBubble(int32_t instanceId)
  {
 +	dw_hud_begin(2);

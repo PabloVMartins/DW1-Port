@@ -1,4 +1,4 @@
-/* Test/cheat panel model (game side). Implemented in trapacas_jogo.c, which is compiled
+/* Test/cheat panel model (game side). Implemented in test_panel_game.c, which is compiled
  * together with the decomp (it reads and changes game globals). The panel (ui.c) only
  * sees this plain interface, so it needs no decomp headers. */
 #ifndef DW_TRAPACAS_H

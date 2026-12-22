@@ -1,11 +1,11 @@
 #define _GNU_SOURCE
-/* Emulacao de acessos a "pagina nula".
-   No PS1 os enderecos 0x00000000.. sao RAM valida (espelho), e o codigo original do jogo
-   le campos de ponteiros NULL em alguns lugares sem cair. No PC isso gera uma excecao.
-   Este tratador decodifica a instrucao x86 (32 bits) que falhou, emula a LEITURA com
-   valor vindo de uma pagina falsa zerada (escritas sao descartadas) e continua.
-   Cobre as formas que o gcc gera para acessos a campos: mov/movzx/movsx, operacoes
-   aritmeticas e logicas com memoria, cmp/test, push e escritas simples. */
+/* Emulation of "null page" accesses.
+   On the PS1 the addresses 0x00000000.. are valid RAM (a mirror), and the game's original code
+   reads fields of NULL pointers in some places without crashing. On the PC that raises an exception.
+   This handler decodes the x86 (32-bit) instruction that faulted, emulates the READ with
+   a value from a zeroed fake page (writes are discarded) and carries on.
+   Covers the forms gcc generates for field accesses: mov/movzx/movsx, arithmetic
+   and logic operations with memory, cmp/test, push and simple writes. */
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -32,7 +32,7 @@ static void wr_reg(Regs *x, int i, int sz, uint32_t v)
     else *x->r[i] = v;
 }
 
-/* flags de uma operacao aritmetica/logica (op: 0 add,1 or,4 and,5 sub,6 xor,7 cmp, 8 test) */
+/* flags of an arithmetic/logic operation (op: 0 add,1 or,4 and,5 sub,6 xor,7 cmp, 8 test) */
 static void set_flags(Regs *x, int op, uint32_t a, uint32_t b, int sz)
 {
     uint32_t mask = sz == 1 ? 0xFFu : sz == 2 ? 0xFFFFu : 0xFFFFFFFFu, sign = (mask >> 1) + 1;
@@ -56,8 +56,8 @@ static void set_flags(Regs *x, int op, uint32_t a, uint32_t b, int sz)
     *x->eflags = f;
 }
 
-/* le o operando de memoria (endereco da falha) da pagina falsa */
-/* no PS1 o endereco 0 e o inicio da RAM: leituras e escritas vao para a janela da RAM */
+/* reads the memory operand (the fault address) from the fake page */
+/* on the PS1 address 0 is the start of RAM: reads and writes go to the RAM window */
 static uint8_t *low_mem(void) { return dw_psx_ram ? dw_psx_ram : fake_low; }
 static uint32_t mem_val(uint32_t addr, int sz)
 {
@@ -70,7 +70,7 @@ static void mem_set(uint32_t addr, uint32_t v, int sz)
     if (addr < NULL_LIMIT) memcpy(low_mem() + addr, &v, (size_t)sz);
 }
 
-/* devolve 1 se emulou a instrucao */
+/* returns 1 if it emulated the instruction */
 int dw_nullpage_emulate(Regs *x, uint32_t fault_addr)
 {
     const uint8_t *p = (const uint8_t *)(uintptr_t)*x->eip, *start = p;
@@ -102,7 +102,7 @@ int dw_nullpage_emulate(Regs *x, uint32_t fault_addr)
             set_flags(x, 7, mem_val(fault_addr, bsz), rd_reg(x, reg, bsz), bsz); break;
         case 0x85: case 0x84:                     /* test [m], r */
             set_flags(x, 8, mem_val(fault_addr, bsz), rd_reg(x, reg, bsz), bsz); break;
-        case 0x80: case 0x81: case 0x83:          /* grupo 1 com imediato */
+        case 0x80: case 0x81: case 0x83:          /* group 1 with immediate */
             imm_sz = op == 0x81 ? opsz : 1;
             imm = imm_sz == 1 ? (uint32_t)(int32_t)(int8_t)*p : imm_sz == 2 ? (uint32_t)(p[0] | (p[1] << 8)) : (uint32_t)(p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24));
             p += imm_sz;
@@ -139,15 +139,15 @@ int dw_nullpage_emulate(Regs *x, uint32_t fault_addr)
         }
     }
     hits++;
-    if (dw_debug && hits <= 40) fprintf(stderr, "[nulo] acesso ao endereco 0x%X emulado em eip=%p\n", fault_addr, (void *)start);
+    if (dw_debug && hits <= 40) fprintf(stderr, "[null] access to address 0x%X emulated at eip=%p\n", fault_addr, (void *)start);
     *x->eip = (uint32_t)(uintptr_t)p;
     return 1;
 }
 
-/* Divisao por zero / estouro (INT_MIN / -1). No MIPS do PS1 nao ha excecao: o resultado
-   e quociente = -1 (dividendo >= 0) ou 1 (negativo), resto = dividendo; sem sinal: quociente
-   0xFFFFFFFF. O codigo original do jogo conta com isso (ex.: particulas de cura).
-   Emula div/idiv (F6/F7 /6 /7) com o resultado do MIPS e continua. */
+/* Division by zero / overflow (INT_MIN / -1). The PS1 MIPS has no exception: the result
+   is quotient = -1 (dividend >= 0) or 1 (negative), remainder = dividend; unsigned: quotient
+   0xFFFFFFFF. The game's original code relies on this (e.g. healing particles).
+   Emulates div/idiv (F6/F7 /6 /7) with the MIPS result and carries on. */
 static unsigned long div_hits;
 int dw_div_emulate(Regs *x)
 {
@@ -192,7 +192,7 @@ int dw_div_emulate(Regs *x)
     if (opsz == 1) *x->r[0] = (*x->r[0] & ~0xFFFFu) | (q & 0xFF) | ((r & 0xFF) << 8);
     else { wr_reg(x, 0, opsz, q); wr_reg(x, 2, opsz, r); }
     div_hits++;
-    if (dw_debug && div_hits <= 20) fprintf(stderr, "[div] divisao por zero/estouro emulada (resultado do MIPS) em eip=%p\n", (void *)start);
+    if (dw_debug && div_hits <= 20) fprintf(stderr, "[div] division by zero/overflow emulated (MIPS result) at eip=%p\n", (void *)start);
     *x->eip = (uint32_t)(uintptr_t)p;
     return 1;
 }
@@ -206,12 +206,12 @@ static LONG CALLBACK veh(PEXCEPTION_POINTERS e)
     DWORD code = e->ExceptionRecord->ExceptionCode;
     if (code != EXCEPTION_ACCESS_VIOLATION && code != EXCEPTION_INT_DIVIDE_BY_ZERO && code != EXCEPTION_INT_OVERFLOW)
         return EXCEPTION_CONTINUE_SEARCH;
-    {   /* so o codigo do jogo (o executavel) depende do PS1; drivers e DLLs tem as suas excecoes */
+    {   /* only the game code (the executable) depends on the PS1; drivers and DLLs have their own exceptions */
         extern char __ImageBase;
         static uintptr_t lo, hi, clo, chi;
         if (!hi) {
             IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(&__ImageBase + ((IMAGE_DOS_HEADER *)&__ImageBase)->e_lfanew);
-            HMODULE crt = GetModuleHandleA("msvcrt.dll");   /* memcpy/strlen chamados pelo jogo */
+            HMODULE crt = GetModuleHandleA("msvcrt.dll");   /* memcpy/strlen called by the game */
             lo = (uintptr_t)&__ImageBase; hi = lo + nt->OptionalHeader.SizeOfImage;
             if (crt) {
                 IMAGE_NT_HEADERS *n2 = (IMAGE_NT_HEADERS *)((char *)crt + ((IMAGE_DOS_HEADER *)crt)->e_lfanew);
@@ -225,23 +225,23 @@ static LONG CALLBACK veh(PEXCEPTION_POINTERS e)
     x.eip = (uint32_t *)&c->Eip; x.eflags = (uint32_t *)&c->EFlags;
     if (code != EXCEPTION_ACCESS_VIOLATION) {
         if (dw_div_emulate(&x)) return EXCEPTION_CONTINUE_EXECUTION;
-        fprintf(stderr, "ERRO FATAL: divisao invalida em eip=0x%08X\n", (unsigned)c->Eip);
+        fprintf(stderr, "FATAL ERROR: invalid division at eip=0x%08X\n", (unsigned)c->Eip);
         return EXCEPTION_CONTINUE_SEARCH;
     }
     if (dw_nullpage_emulate(&x, (uint32_t)e->ExceptionRecord->ExceptionInformation[1])) return EXCEPTION_CONTINUE_EXECUTION;
-    fprintf(stderr, "ERRO FATAL: acesso invalido a 0x%08X em eip=0x%08X\n",
+    fprintf(stderr, "FATAL ERROR: invalid access to 0x%08X at eip=0x%08X\n",
             (unsigned)e->ExceptionRecord->ExceptionInformation[1], (unsigned)c->Eip);
     return EXCEPTION_CONTINUE_SEARCH;
 }
 static LONG WINAPI last_chance(PEXCEPTION_POINTERS e)
 {
-    /* queda sem tratamento: registra onde foi (modulo + deslocamento) no log */
+    /* unhandled crash: logs where it happened (module + offset) */
     HMODULE m = NULL;
     char nm[MAX_PATH] = "?";
     void *a = e->ExceptionRecord->ExceptionAddress;
     if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)a, &m))
         GetModuleFileNameA(m, nm, sizeof nm);
-    fprintf(stderr, "ERRO FATAL: excecao 0x%08lX em %p (%s + 0x%lX), endereco 0x%08lX\n",
+    fprintf(stderr, "FATAL ERROR: exception 0x%08lX at %p (%s + 0x%lX), address 0x%08lX\n",
             (unsigned long)e->ExceptionRecord->ExceptionCode, a, nm, (unsigned long)((uintptr_t)a - (uintptr_t)m),
             (unsigned long)e->ExceptionRecord->ExceptionInformation[1]);
     fflush(stderr);
@@ -262,12 +262,12 @@ static void on_segv(int sig, siginfo_t *si, void *uc_)
     x.eip = (uint32_t *)&g[REG_EIP]; x.eflags = (uint32_t *)&g[REG_EFL];
     if (sig == SIGFPE) {
         if (dw_div_emulate(&x)) return;
-        fprintf(stderr, "ERRO FATAL: divisao invalida em eip=0x%08X\n", (unsigned)g[REG_EIP]);
+        fprintf(stderr, "FATAL ERROR: invalid division at eip=0x%08X\n", (unsigned)g[REG_EIP]);
         signal(SIGFPE, SIG_DFL);
         return;
     }
     if (dw_nullpage_emulate(&x, (uint32_t)(uintptr_t)si->si_addr)) return;
-    fprintf(stderr, "ERRO FATAL: acesso invalido a %p em eip=0x%08X\n", si->si_addr, (unsigned)g[REG_EIP]);
+    fprintf(stderr, "FATAL ERROR: invalid access to %p at eip=0x%08X\n", si->si_addr, (unsigned)g[REG_EIP]);
     signal(SIGSEGV, SIG_DFL);
 }
 void dw_nullpage_install(void)

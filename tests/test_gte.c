@@ -1,5 +1,5 @@
-/* Testes do GTE em software, com valores calculados a mao.
-   Sai com 0 se tudo passar. */
+/* Software GTE tests, with hand-computed values.
+   Exits with 0 if everything passes. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -44,16 +44,16 @@ static void test_registers(void)
     dw_gte_reset();
     dw_gte_mtc2(1, 0xFFFF);                      /* VZ0 e sinalizado */
     CHECK_EQ(dw_gte_mfc2(1), 0xFFFFFFFFu);
-    dw_gte_mtc2(7, 0x12345);                     /* OTZ e 16 bits sem sinal */
+    dw_gte_mtc2(7, 0x12345);                     /* OTZ is 16 bits unsigned */
     CHECK_EQ(dw_gte_mfc2(7), 0x2345);
 
     dw_gte_mtc2(28, 0x7FFF);                     /* IRGB -> IR1..3 */
     CHECK_EQ(dw_gte_mfc2(9), 0x1F * 0x80);
     CHECK_EQ(dw_gte_mfc2(10), 0x1F * 0x80);
     CHECK_EQ(dw_gte_mfc2(11), 0x1F * 0x80);
-    CHECK_EQ(dw_gte_mfc2(29), 0x7FFF);           /* ORGB devolve de volta */
+    CHECK_EQ(dw_gte_mfc2(29), 0x7FFF);           /* ORGB gives it back */
 
-    dw_gte_mtc2(15, 0x00020001);                 /* SXYP: empurra na fila */
+    dw_gte_mtc2(15, 0x00020001);                 /* SXYP: pushes into the FIFO */
     dw_gte_mtc2(15, 0x00040003);
     dw_gte_mtc2(15, 0x00060005);
     CHECK_EQ(dw_gte_mfc2(12), 0x00020001);
@@ -67,9 +67,9 @@ static void test_registers(void)
     dw_gte_mtc2(30, 0x00010000); CHECK_EQ(dw_gte_mfc2(31), 15);
     dw_gte_mtc2(30, 0xFFFF0000); CHECK_EQ(dw_gte_mfc2(31), 16);
 
-    dw_gte_ctc2(26, 0xFFFF);                     /* H le com extensao de sinal (bug do hardware) */
+    dw_gte_ctc2(26, 0xFFFF);                     /* H reads with sign extension (hardware bug) */
     CHECK_EQ(dw_gte_cfc2(26), 0xFFFFFFFFu);
-    dw_gte_ctc2(31, 0xFFFFFFFF);                 /* FLAG: so os bits 12..30 sao gravaveis */
+    dw_gte_ctc2(31, 0xFFFFFFFF);                 /* FLAG: only bits 12..30 are writable */
     CHECK_EQ(dw_gte_cfc2(31), 0xFFFFF000u);
 }
 
@@ -101,7 +101,7 @@ static void test_divide(void)
     CHECK(worst <= 2);
     CHECK_EQ(dw_gte_divide(1000, 300), 0x1FFFF);          /* h >= 2*sz3: estouro */
     CHECK((flag() & (1u << 17)) != 0);
-    CHECK_EQ(dw_gte_divide(1, 1), 0x10000);               /* 1/1 em 16.16 */
+    CHECK_EQ(dw_gte_divide(1, 1), 0x10000);               /* 1/1 in 16.16 */
 }
 
 static void test_rtps(void)
@@ -123,12 +123,12 @@ static void test_rtps(void)
     CHECK_EQ(dw_gte_mfc2(8), 0x800);              /* IR0 = DQB >> 12 */
     CHECK_EQ(flag(), 0);
 
-    /* deslocamento da tela (OFX em 16.16) */
+    /* screen offset (OFX in 16.16) */
     dw_gte_ctc2(24, 160u << 16);
     dw_gte_cop2(CMD_RTPS);
     CHECK_EQ(sx_of(dw_gte_mfc2(14)), 226);
 
-    /* saturacao de IR1 por translacao enorme */
+    /* IR1 saturation from a huge translation */
     dw_gte_reset();
     identity(0);
     dw_gte_ctc2(26, 200);
@@ -137,7 +137,7 @@ static void test_rtps(void)
     dw_gte_cop2(CMD_RTPS);
     CHECK_EQ(dw_gte_mfc2(9), 0x7FFF);
     CHECK((flag() & (1u << 24)) != 0);            /* IR1 saturou */
-    CHECK((flag() & 0x80000000u) != 0);           /* bit de erro */
+    CHECK((flag() & 0x80000000u) != 0);           /* error bit */
 }
 
 static void test_rtpt_and_clip(void)
@@ -171,7 +171,7 @@ static void test_ops(void)
     dw_gte_reset();
     identity(0);
     dw_gte_mtc2(9, 1); dw_gte_mtc2(10, 2); dw_gte_mtc2(11, 3);            /* IR = (1,2,3) */
-    dw_gte_cop2(CMD_OP);                                                  /* cross com diag(1,1,1) */
+    dw_gte_cop2(CMD_OP);                                                  /* cross with diag(1,1,1) */
     CHECK_EQ((int32_t)dw_gte_mfc2(25), 1);
     CHECK_EQ((int32_t)dw_gte_mfc2(26), -2);
     CHECK_EQ((int32_t)dw_gte_mfc2(27), 1);
@@ -187,7 +187,7 @@ static void test_ops(void)
     dw_gte_cop2(CMD_AVSZ4);
     CHECK_EQ(dw_gte_mfc2(7), (0x100 * 1000) >> 12);                       /* 62 */
 
-    /* SQR sem deslocamento */
+    /* SQR without shift */
     dw_gte_reset();
     dw_gte_mtc2(9, 3); dw_gte_mtc2(10, (uint32_t)-4); dw_gte_mtc2(11, 5);
     dw_gte_cop2(CMD_SQR0);
@@ -195,25 +195,25 @@ static void test_ops(void)
     CHECK_EQ((int32_t)dw_gte_mfc2(26), 16);
     CHECK_EQ((int32_t)dw_gte_mfc2(27), 25);
 
-    /* MVMVA com IR como vetor, lm=0 e lm=1 */
+    /* MVMVA with IR as the vector, lm=0 and lm=1 */
     dw_gte_reset();
     identity(0);
     dw_gte_mtc2(9, 5); dw_gte_mtc2(10, (uint32_t)-6); dw_gte_mtc2(11, 7);
-    /* monta o comando explicitamente: sf=1, mx=0 (RT), v=3 (IR), cv=3 (nenhum), lm=0 */
+    /* builds the command explicitly: sf=1, mx=0 (RT), v=3 (IR), cv=3 (none), lm=0 */
     dw_gte_cop2(0x0400012u | (1u << 19) | (0u << 17) | (3u << 15) | (3u << 13));
     CHECK_EQ((int32_t)dw_gte_mfc2(9), 5);
     CHECK_EQ((int32_t)dw_gte_mfc2(10), -6);
     CHECK_EQ(flag(), 0);
     dw_gte_cop2(0x0400012u | (1u << 19) | (3u << 15) | (3u << 13) | (1u << 10));   /* lm=1 */
     CHECK_EQ((int32_t)dw_gte_mfc2(10), 0);                                /* negativo vira 0 */
-    CHECK((flag() & (1u << 23)) != 0);                                    /* e levanta a flag de IR2 */
+    CHECK((flag() & (1u << 23)) != 0);                                    /* and raises the IR2 flag */
 }
 
 static void test_colors(void)
 {
     dw_gte_reset();
-    identity(8);   /* matriz de luz L */
-    identity(16);  /* matriz de cor LC */
+    identity(8);   /* light matrix L */
+    identity(16);  /* colour matrix LC */
     dw_gte_mtc2(6, 0x20808080u);                  /* RGBC: cor (128,128,128), codigo 0x20 */
     set_v0(0x1000, 0x800, 0);
     dw_gte_cop2(CMD_NCS);
@@ -222,7 +222,7 @@ static void test_colors(void)
     CHECK((flag() & (1u << 21)) != 0);            /* R saturou */
 
     dw_gte_cop2(CMD_NCCS);
-    /* MAC1 = (0x80*IR1)<<4 >> 12 ; com IR1=0x1000 -> 0x800 -> cor 0x80; G: IR2=0x800 -> 0x40 */
+    /* MAC1 = (0x80*IR1)<<4 >> 12 ; with IR1=0x1000 -> 0x800 -> colour 0x80; G: IR2=0x800 -> 0x40 */
     CHECK_EQ(dw_gte_mfc2(22), 0x20004080);
 }
 
@@ -234,7 +234,7 @@ static void test_macros(void)
     dw_gte_reset();
     identity(0);
     dw_gte_ctc2(26, 200);
-    gte_ldv0(vec);                                /* macros geradas do inline_n.h */
+    gte_ldv0(vec);                                /* macros generated from inline_n.h */
     gte_rtps();
     gte_stsxy(&sxy);
     gte_stszotz(&otz);
@@ -267,6 +267,6 @@ int main(void)
     test_ops();
     test_colors();
     test_macros();
-    printf(fails ? "gte: HOUVE %d FALHAS\n" : "gte: todos os testes passaram\n", fails);
+    printf(fails ? "gte: %d FAILURES\n" : "gte: all tests passed\n", fails);
     return fails ? 1 : 0;
 }

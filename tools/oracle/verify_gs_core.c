@@ -1,4 +1,4 @@
-/* Verificador da libgs (nucleo): compara com o codigo original rodando no interpretador.
+/* libgs verifier (core): compares with the original code running in the interpreter.
    uso: DW_SYMBOLS=<decomp>/config/us/symbols.txt verify_gs_core SLUS_010.32 */
 #include "oracle.h"
 #include "../../src/gs/gs_internal.h"
@@ -11,7 +11,7 @@ static long total_cases;
 #define RUN(t) do { int _b; long _c0 = total_cases; or_reset_heaps(); _b = t(); total_tests++; \
     printf("  %-28s %-8s (%ld casos)\n", #t, _b ? "DIVERGE" : "OK", total_cases - _c0); \
     if (_b) total_bad++; } while (0)
-/* para no primeiro caso divergente de um teste (evita inundar a saida) */
+/* stops at the first divergent case of a test (avoids flooding the output) */
 #define CASE_END(bad) do { total_cases++; if (bad) return bad; } while (0)
 
 static uint32_t G(const char *n) { return or_sym(n); }
@@ -19,7 +19,7 @@ static uint32_t rd32(uint32_t a) { uint32_t v; memcpy(&v, or_emu_ptr(a), 4); ret
 static void wr32(uint32_t a, uint32_t v) { memcpy(or_emu_ptr(a), &v, 4); }
 static uint32_t S32(int v) { return (uint32_t)v; }
 
-/* ---- prototipos das rotinas internas do gs_core.c ---- */
+/* ---- prototypes of gs_core.c's internal routines ---- */
 void gpu_init(u_short x, u_short y, u_short intmode, u_short dith, u_short vrammode);
 void valiable_init(u_short x, u_short y);
 void gte_init(void);
@@ -44,7 +44,7 @@ static uint32_t rnd(void) { rs ^= rs << 13; rs ^= rs >> 17; rs ^= rs << 5; retur
 static int rr(int lo, int hi) { return lo + (int)(rnd() % (uint32_t)(hi - lo + 1)); }
 static void rfill(void *p, size_t n) { uint8_t *q = p; while (n--) *q++ = (uint8_t)rnd(); }
 
-/* valor de 16 bits "de matriz": quase sempre +-4096, as vezes extremo */
+/* 16-bit "matrix" value: almost always +-4096, sometimes extreme */
 static short rm16(void)
 {
     switch (rnd() % 8) {
@@ -70,14 +70,14 @@ static void rmat(MATRIX *m)
 }
 
 /* ---- dois modos ----
-   strict = 0: a libgte compartilhada roda nativa dos dois lados; mascara apenas o que ela
-              comprovadamente faz diferente do original (MulMatrix/MulMatrix0 nao gravam o
-              preenchimento da matriz -- o original faz swc2 IR3 de 32 bits -- e SquareRoot0
-              nao usa LZCS/LZCR do GTE).
+   strict = 0: the shared libgte runs natively on both sides; masks only what it
+              provably does differently from the original (MulMatrix/MulMatrix0 do not write the
+              matrix padding -- the original does a 32-bit swc2 IR3 -- and SquareRoot0
+              does not use the GTE's LZCS/LZCR).
    strict = 1: o oraculo chama as NOSSAS MulMatrix/MulMatrix0/SquareRoot0 (ganchos HLE),
-              isolando a libgs; aqui tudo tem de bater bit a bit, sem mascara. */
+              isolating libgs; here everything must match bit by bit, with no mask. */
 static int strict;
-/* compara bytes de uma regiao que contem matrizes em offs (preenchimento ignorado se !strict) */
+/* compares bytes of a region that contains matrices at offs (padding ignored if !strict) */
 static int cmp_mats(const char *w, uint32_t emu, const void *host, uint32_t size, const uint32_t *offs, int n)
 {
     uint8_t tmp[256];
@@ -89,13 +89,13 @@ static int cmp_mats(const char *w, uint32_t emu, const void *host, uint32_t size
 }
 static const uint32_t off0[] = {0};
 
-/* ---- estado do GTE: o original e o nosso partem do mesmo estado ---- */
+/* ---- GTE state: the original and ours start from the same state ---- */
 static DwGte gte0, gte_e;
 static void gte_rand(void)
 {
     int i;
     for (i = 0; i < 32; i++) { dw_gte.cr[i] = (int32_t)rnd(); dw_gte.dr[i] = (int32_t)rnd(); }
-    /* registradores de dados com efeito colateral ficam "neutros" */
+    /* data registers with side effects stay "neutral" */
     dw_gte.cr[31] = 0;
 }
 static void gte_begin(void) { gte0 = dw_gte; }
@@ -118,7 +118,7 @@ static int gte_cmp(void)
     return bad;
 }
 
-/* ---- globais da libgs (espelhados nos dois lados) ---- */
+/* ---- libgs globals (mirrored on both sides) ---- */
 typedef struct { const char *name; void *host; uint32_t size; } Glob;
 static Glob globs[] = {
     {"PSDBASEX", PSDBASEX, 4}, {"PSDBASEY", PSDBASEY, 4}, {"POSITION", &POSITION, 4},
@@ -141,7 +141,7 @@ static void globs_put(void)
     memset(DSTACK, 0, sizeof DSTACK);
     memset(or_emu_ptr(G("DSTACK")), 0, sizeof DSTACK);
 }
-/* estado aleatorio, com valores minimamente sensatos onde o codigo exige */
+/* random state, with minimally sensible values where the code requires it */
 static void globs_rand(void)
 {
     int i;
@@ -158,7 +158,7 @@ static int globs_cmp(void)
     int i, bad = 0;
     for (i = 0; i < NGLOBS; i++)
         bad += cmp_mats(globs[i].name, G(globs[i].name), globs[i].host, globs[i].size, off0, globs[i].size == 32);
-    /* Clear: tudo menos os enderecos de 24 bits das tags (conferidos via OT) */
+    /* Clear: everything except the tags' 24-bit addresses (checked via the OT) */
     bad += or_cmp_bytes("Clear[0]", G("Clear") + 3, Clear + 3, 13);
     bad += or_cmp_bytes("Clear[1]", G("Clear") + 19, Clear + 19, 13);
     for (i = 0; i < 32; i++)
@@ -166,7 +166,7 @@ static int globs_cmp(void)
     return bad;
 }
 
-/* ---- registro de chamadas a libgpu (ganchos no interpretador x rastreio do nosso C) ---- */
+/* ---- libgpu call log (hooks in the interpreter x tracing of our C) ---- */
 typedef struct { int fn; uint8_t d[32]; uint32_t a; } Ev;
 static Ev eev[64], hev[64];
 static int ne, nh;
@@ -225,11 +225,11 @@ static int ev_cmp(void)
     return 0;
 }
 
-/* ---- buffers de matriz espelhados ---- */
+/* ---- mirrored matrix buffers ---- */
 static OrBuf mat_new(void) { MATRIX m; rmat(&m); return or_alloc_copy(&m, 32); }
 static int mat_cmp(const char *w, OrBuf b) { return cmp_mats(w, b.emu, b.host, 32, off0, 1); }
 
-/* ---- hierarquias de GsCOORDINATE2 ---- */
+/* ---- GsCOORDINATE2 hierarchies ---- */
 #define CSZ 80u
 static GsCOORDINATE2 *HC(OrBuf b, int i) { return (GsCOORDINATE2 *)b.host + i; }
 static uint32_t EC(OrBuf b, int i) { return b.emu + CSZ * (uint32_t)i; }
@@ -356,7 +356,7 @@ TEST(t_mulcoord)
     return bad;
 }
 
-/* hierarquia aleatoria; varios quadros com GsGetLw/GsGetLs/GsGetLws e cache por PSDCNT */
+/* random hierarchy; several frames with GsGetLw/GsGetLs/GsGetLws and PSDCNT cache */
 TEST(t_getlw)
 {
     int k, bad = 0;
@@ -374,7 +374,7 @@ TEST(t_getlw)
             rmat(&c->coord); rmat(&c->workm);
             c->flg = r == 0 ? 0 : r == 1 ? PSDCNT : r == 2 ? PSDCNT - 1 : rnd();
             c->param = NULL; c->sub = NULL;
-            /* cadeia: em geral o pai e o anterior, as vezes um no qualquer mais antigo */
+            /* chain: usually the parent is the previous one, sometimes any older node */
             c->super = i == 0 || rnd() % 5 == 0 ? (i == 0 || rnd() % 2 ? NULL : HC(b, rr(0, i - 1)))
                                                 : HC(b, i - 1);
         }
@@ -388,7 +388,7 @@ TEST(t_getlw)
                 rmat((MATRIX *)out.host); rmat((MATRIX *)out2.host);
                 or_sync_to_emu(out); or_sync_to_emu(out2);
                 rmat(&GsWSMATRIX); globs_put();
-                memset(DSTACK, 0, sizeof DSTACK); /* (globs_put ja zera os dois lados) */
+                memset(DSTACK, 0, sizeof DSTACK); /* (globs_put already zeroes both sides) */
                 gte_begin();
                 if (f == 0) or_call(G("GsGetLw"), 2, EC(b, who), out.emu);
                 else if (f == 1) or_call(G("GsGetLs"), 2, EC(b, who), out.emu);
@@ -398,10 +398,10 @@ TEST(t_getlw)
                 else if (f == 1) GsGetLs(HC(b, who), (MATRIX *)out.host);
                 else GsGetLws(HC(b, who), (MATRIX *)out.host, (MATRIX *)out2.host);
                 bad += mat_cmp("out", out) + mat_cmp("out2", out2) + coords_cmp(b, n) + globs_cmp() + gte_cmp();
-                if (bad) { printf("    quadro %d f=%d no=%d n=%d\n", fr, f, who, n); return bad; }
+                if (bad) { printf("    frame %d f=%d no=%d n=%d\n", fr, f, who, n); return bad; }
                 total_cases++;
             }
-            /* proximo quadro: PSDCNT avanca (com volta), alguns nos mudam */
+            /* next frame: PSDCNT advances (with wraparound), some nodes change */
             PSDCNT++;
             if (rnd() % 8 == 0) PSDCNT = 0;
             for (i = 0; i < n; i++)
@@ -515,7 +515,7 @@ TEST(t_setrefview2)
     return bad;
 }
 
-/* funcoes simples de estado do GTE/globais */
+/* simple GTE/globals state functions */
 TEST(t_simple3d)
 {
     int k, bad = 0;
@@ -588,7 +588,7 @@ TEST(t_flatlight)
 TEST(t_helpers)
 {
     int k, bad = 0;
-    for (k = 0; k < 256 * 3; k++) {  /* Gssub_make_matrix: todos os eixos possiveis */
+    for (k = 0; k < 256 * 3; k++) {  /* Gssub_make_matrix: every possible axis */
         OrBuf m;
         short s = rm16(), c = rm16();
         or_reset_heaps(); globs_rand();
@@ -669,7 +669,7 @@ TEST(t_mapmodel)
         or_sync_to_emu(b);
         or_call(G("GsMapModelingData"), 1, b.emu);
         GsMapModelingData((unsigned long *)b.host);
-        /* campos convertidos: compara o deslocamento relativo a base de cada lado */
+        /* converted fields: compares the offset relative to each side's base */
         hb = w + 2; eb = b.emu + 8;
         for (i = 0; i < 2 + 7 * 8; i++) {
             uint32_t e = rd32(b.emu + 4 * i), h = w[i];
@@ -684,7 +684,7 @@ TEST(t_mapmodel)
     return bad;
 }
 
-/* tamanho em palavras de cada primitiva (mesma tabela do original), 0 = invalida */
+/* size in words of each primitive (same table as the original), 0 = invalid */
 static int prim_words(int mode, int flag)
 {
     switch (mode & 0xFD) {
@@ -719,7 +719,7 @@ TEST(t_linkobject4)
         rfill(w, 28 * 4 + 4 * 2000);
         ptop = 7 * 4;
         np = (uint32_t)rr(0, 120);
-        /* primitivas em grupos (mesmo modo/flag repetidos) */
+        /* primitives in groups (same mode/flag repeated) */
         for (i = 0; i < np;) {
             int mode = modes[rr(0, (int)(sizeof modes / sizeof modes[0]) - 1)], flag = rr(0, 255);
             int run = rr(1, 8), j;
@@ -791,7 +791,7 @@ static MOt mot_new(int len, int offset, int point)
     GsClearOt((u_short)offset, (u_short)point, h);
     return m;
 }
-/* insere primitivas iguais nos dois lados em entradas aleatorias */
+/* inserts equal primitives on both sides at random entries */
 static void mot_addprims(MOt *m, int cnt, int allow0)
 {
     int i;
@@ -832,7 +832,7 @@ TEST(t_sortot)
     return bad;
 }
 
-/* ---- buffers de exibicao ---- */
+/* ---- display buffers ---- */
 static void disp_sane(void)
 {
     PSDIDX = (short)(rnd() & 1);
@@ -867,7 +867,7 @@ TEST(t_initgraph)
     return bad;
 }
 
-/* sequencia de quadros como o jogo faz: DefDispBuff, Init3D, Orign, SortClear, DrawOt, Swap */
+/* frame sequence as the game does it: DefDispBuff, Init3D, Orign, SortClear, DrawOt, Swap */
 TEST(t_dispbuf)
 {
     int k, bad = 0;
@@ -877,7 +877,7 @@ TEST(t_dispbuf)
         globs_rand(); gte_rand();
         emu_vmode = dw_gs_video_mode = 0;
         disp_sane();
-        if (k == 1) { PSDCNT = 0xFFFFFFFEu; globs_put(); }  /* volta do contador */
+        if (k == 1) { PSDCNT = 0xFFFFFFFEu; globs_put(); }  /* counter wraparound */
         for (fr = 0; fr < 12; fr++) {
             int f = rr(0, 8), a = rr(0, 1023), b = rr(0, 511), c = rr(0, 1023), d = rr(0, 511);
             MOt o;
@@ -913,7 +913,7 @@ TEST(t_dispbuf)
             }
             if ((int)re != rh) { printf("    retorno %d x %d\n", re, rh); bad++; }
             bad += globs_cmp() + gte_cmp() + ev_cmp() + or_cmp_ot("OT", o.tags.emu, o.tags.host, o.n);
-            if (bad) { printf("    quadro %d funcao %d\n", fr, f); return bad; }
+            if (bad) { printf("    frame %d function %d\n", fr, f); return bad; }
             total_cases++;
         }
     }
@@ -941,8 +941,8 @@ int main(int argc, char **argv)
         mips_hook(&or_cpu, G("SquareRoot0"), hk_sqrt0);
     }
     rs = 0x12345678u + (uint32_t)strict * 0x9E3779B9u;
-    printf("verify_gs_core (%s):\n", strict ? "estrito: libgte do oraculo = nossa, sem mascaras"
-                                            : "libgte nativa dos dois lados, preenchimento mascarado");
+    printf("verify_gs_core (%s):\n", strict ? "strict: oracle libgte = ours, no masks"
+                                            : "native libgte on both sides, padding masked");
     RUN(t_workbase);
     RUN(t_clearot);
     RUN(t_initcoord);

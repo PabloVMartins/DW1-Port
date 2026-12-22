@@ -5,8 +5,8 @@
  		}
  		if (ENTITY_TABLE[instanceId]->isOnScreen == 0) {
 -			return;
-+			/* port: widescreen -- a logica considera so os 320 pixels do original; para
-+			   desenhar, vale a tela larga */
++			/* port: widescreen -- the logic considers only the original's 320 pixels; for
++			      drawing, the wide screen applies */
 +			extern int dw_ws_margin_px(void);
 +			extern int32_t entityIsOffScreen(Entity *entity, int32_t width, int32_t height);
 +			int wm = dw_ws_margin_px();
@@ -37,7 +37,7 @@
  			gte_rtps();
  			gte_stsxy((long *)&screen);
 -			if (isOffScreen(&screen, 320, 240) == 0) {
-+			extern int dw_ws_margin_px(void);   /* port: widescreen (so desenho) */
++			extern int dw_ws_margin_px(void);   /* port: widescreen (drawing only) */
 +			if (isOffScreen(&screen, 320 + 2 * dw_ws_margin_px(), 240) == 0) {
  				return 0;
  			}

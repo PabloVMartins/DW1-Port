@@ -8,8 +8,8 @@
 -				  anim->textureX + ((**instrPtrPtr & 0xff00) >> 8),
 -				  anim->textureY + (*(*instrPtrPtr)++ & 0xff));
 +			{
-+				/* port: o original avalia os argumentos da esquerda para a direita;
-+				   no x86 o GCC avalia da direita para a esquerda e o x lia a palavra seguinte */
++				/* port: the original evaluates the arguments left to right;
++				      on x86 GCC evaluates right to left and x read the following word */
 +				int dstX = anim->textureX + ((**instrPtrPtr & 0xff00) >> 8);
 +				int dstY = anim->textureY + (*(*instrPtrPtr)++ & 0xff);
 +				MoveImage(&rect, dstX, dstY);

@@ -9,15 +9,15 @@
 extern "C" {
 #endif
 
-/* Chamado uma vez a cada VSync emulado. A camada de plataforma (SDL3) usa isto para
-   apresentar o quadro e segurar o ritmo de 60 Hz. NULL = nao faz nada (testes). */
+/* Called once at every emulated VSync. The platform layer (SDL3) uses it to
+   present the frame and hold the 60 Hz pace. NULL = does nothing (tests). */
 extern void (*dw_vsync_hook)(void);
 
-/* Memoria do port vista pelas primitivas da GPU (campo "addr" de 24 bits):
-   - 0x000000..0x1FFFFF: a "janela" com a RAM do PS1, mapeada em 0x80000000 (o jogo usa
-     enderecos fixos do console como buffers, ex. 0x80010000);
-   - 0x200000..0xFFFFFF: memoria do proprio executavel (32 bits, base baixa, sem ASLR).
-   Esta checagem para o programa com uma mensagem clara em vez de corromper memoria. */
+/* Port memory as seen by the GPU primitives (24-bit "addr" field):
+   - 0x000000..0x1FFFFF: the "window" with the PS1 RAM, mapped at 0x80000000 (the game uses
+     fixed console addresses as buffers, e.g. 0x80010000);
+   - 0x200000..0xFFFFFF: the executable's own memory (32-bit, low base, no ASLR).
+   This check stops the program with a clear message instead of corrupting memory. */
 #define DW_PSX_RAM_BASE  0x80000000u
 #define DW_PSX_RAM_SIZE  0x00200000u
 
@@ -27,8 +27,8 @@ static inline void *dw_addr24_ptr(uint32_t a)
     return (void *)(uintptr_t)(a < DW_PSX_RAM_SIZE ? DW_PSX_RAM_BASE + a : a);
 }
 
-/* enderecos fisicos do PS1 (0..0x1FFFFF, inclusive 0) sao aceitos: no console eles
-   apontam para a RAM, como a janela em 0x80000000 faz aqui. Um aviso por local. */
+/* physical PS1 addresses (0..0x1FFFFF, including 0) are accepted: on the console they
+   point to RAM, like the window at 0x80000000 does here. One warning per location. */
 static inline void dw_check_prim_addr_at(uintptr_t a, const char *file, int line)
 {
     if (a == 0xFFFFFFu || a == 0xFFFFFFFFu) return;
@@ -37,14 +37,14 @@ static inline void dw_check_prim_addr_at(uintptr_t a, const char *file, int line
     if (a < DW_PSX_RAM_SIZE) {
         static const char *last_file; static int last_line;
         if (file != last_file || line != last_line) {
-            fprintf(stderr, "[aviso] primitiva com endereco fisico 0x%X em %s:%d\n", (unsigned)a, file ? file : "?", line);
+            fprintf(stderr, "[warning] primitive with physical address 0x%X in %s:%d\n", (unsigned)a, file ? file : "?", line);
             last_file = file; last_line = line;
         }
         return;
     }
     fprintf(stderr,
-            "ERRO FATAL: endereco 0x%llX nao pode ir no campo de 24 bits de uma primitiva (%s:%d).\n"
-            "Validos: RAM do PS1 (0x80000000-0x801FFFFF) ou memoria do executavel entre 2 e 16 MB.\n",
+            "FATAL ERROR: address 0x%llX cannot go in the 24-bit field of a primitive (%s:%d).\n"
+            "Valid: PS1 RAM (0x80000000-0x801FFFFF) or executable memory between 2 and 16 MB.\n",
             (unsigned long long)a, file ? file : "?", line);
     abort();
 }

@@ -53,6 +53,6 @@ int main(void)
         }
     }
     if (bad) { printf("mips_prog: %d divergencias\n", bad); return 1; }
-    printf("mips_prog: interpretador identico ao host em codigo gcc/MIPS\n");
+    printf("mips_prog: interpreter identical to the host on gcc/MIPS code\n");
     return 0;
 }

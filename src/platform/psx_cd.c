@@ -1,5 +1,5 @@
-/* libcd (subconjunto usado pelo jogo) sobre a imagem do disco do usuario.
-   Leituras sao sincronas: CdRead ja entrega os dados e CdReadSync devolve 0. */
+/* libcd (the subset the game uses) on top of the user's disc image.
+   Reads are synchronous: CdRead already delivers the data and CdReadSync returns 0. */
 #include <sys/types.h>
 #include <libcd.h>
 #include <stdint.h>
@@ -12,8 +12,8 @@
 
 static Disc *g_disc;
 
-/* ---- modo "esparso" (so para desenvolvimento): listagem do dwextract + pasta com
-   alguns arquivos extraidos. Setores de arquivos ausentes viram zeros e sao avisados. */
+/* ---- "sparse" mode (development only): dwextract listing + a folder with
+   some extracted files. Sectors of missing files become zeros and are reported. */
 typedef struct { char path[96]; uint32_t lba, size; int missing_warned; } SpFile;
 static SpFile *sp; static int nsp; static char sp_dir[512];
 int dw_cd_open_sparse(const char *listing, const char *dir)
@@ -63,13 +63,13 @@ static void sp_read_sector(uint32_t lba, uint8_t *out)
     }
 }
 static uint32_t cur_lba;
-static int cur_mode;        /* ultimo CdlSetmode */
-int dw_cd_enable_movies = 1;  /* 0: CdSearchFile nao acha .STR (o jogo pula o video) */
+static int cur_mode;        /* last CdlSetmode */
+int dw_cd_enable_movies = 1;  /* 0: CdSearchFile does not find .STR (the game skips the video) */
 
 void dw_cd_attach(Disc *d)
 {
     g_disc = d;
-    if (d->fmt != DISC_FMT_RAW2352) dw_cd_enable_movies = 0;   /* .iso de 2048 bytes: sem setores brutos dos videos */
+    if (d->fmt != DISC_FMT_RAW2352) dw_cd_enable_movies = 0;   /* 2048-byte .iso: no raw sectors for the videos */
 }
 
 static int bcd(int v) { return ((v / 10) << 4) | (v % 10); }
@@ -91,7 +91,7 @@ int CdPosToInt(CdlLOC *p)
     return (unbcd(p->minute) * 60 + unbcd(p->second)) * 75 + unbcd(p->sector) - 150;
 }
 
-/* nomes do jogo: "\\DIR\\ARQ.EXT;1" */
+/* game names: "\\DIR\\FILE.EXT;1" */
 CdlFILE *CdSearchFile(CdlFILE *fp, char *name)
 {
     char path[256];
@@ -99,8 +99,8 @@ CdlFILE *CdSearchFile(CdlFILE *fp, char *name)
     size_t i, n = 0;
     DiscFile f;
     if ((!g_disc && !sp) || !name) return NULL;
-    /* para em ';' ou em byte nao imprimivel: alguns nomes no jogo ocupam o array inteiro
-       sem terminador e no PS1 eram seguidos por um zero de outra variavel */
+    /* stops at ';' or at a non-printable byte: some names in the game fill the whole array
+       with no terminator and on the PS1 were followed by a zero of another variable */
     for (i = 0; name[i] && n + 1 < sizeof path; i++) {
         unsigned char c = (unsigned char)name[i];
         if (c == ';' || c < 0x20 || c > 0x7E) break;
@@ -114,10 +114,10 @@ CdlFILE *CdSearchFile(CdlFILE *fp, char *name)
     }
     if (sp) {
         SpFile *e = sp_find_path(path[0] == '/' ? path + 1 : path);
-        if (!e) { if (dw_debug) fprintf(stderr, "[cd] nao encontrado: %s\n", name); return NULL; }
+        if (!e) { if (dw_debug) fprintf(stderr, "[cd] not found: %s\n", name); return NULL; }
         f.lba = e->lba; f.size = e->size;
     } else if (!g_disc || disc_find(g_disc, path[0] == '/' ? path + 1 : path, &f) != 0) {
-        if (dw_debug) fprintf(stderr, "[cd] nao encontrado: %s\n", name);
+        if (dw_debug) fprintf(stderr, "[cd] not found: %s\n", name);
         return NULL;
     }
     CdIntToPos((int)f.lba, &fp->pos);
@@ -143,7 +143,7 @@ int CdControl(u_char com, u_char *param, u_char *result)
 }
 int CdControlB(u_char com, u_char *param, u_char *result) { return CdControl(com, param, result); }
 
-/* le n setores a partir de cur_lba; no modo 2340 copia do cabecalho em diante */
+/* reads n sectors from cur_lba; in 2340 mode copies from the header onwards */
 int CdRead(int sectors, u_long *buf, int mode)
 {
     uint8_t raw[2352], *out = (uint8_t *)buf;
@@ -165,7 +165,7 @@ int CdRead(int sectors, u_long *buf, int mode)
     if (dw_debug) {
         uint32_t crc = 2166136261u; size_t k, tot = (size_t)sectors * (size_t)sz;
         for (k = 0; k < tot; k++) crc = (crc ^ out[k]) * 16777619u;
-        fprintf(stderr, "[cd] lba %u n=%d modo=%02X fnv=%08X\n", start_lba, sectors, mode & 0xFF, crc);
+        fprintf(stderr, "[cd] lba %u n=%d mode=%02X fnv=%08X\n", start_lba, sectors, mode & 0xFF, crc);
     }
     return 1;
 }
@@ -177,7 +177,7 @@ int CdRead2(long mode)
     return 1;
 }
 
-/* setor bruto de 2352 bytes (videos/XA); 0 = ok */
+/* raw 2352-byte sector (videos/XA); 0 = ok */
 int dw_cd_read_raw(uint32_t lba, uint8_t *out)
 {
     if (!g_disc || g_disc->fmt != DISC_FMT_RAW2352) return -1;

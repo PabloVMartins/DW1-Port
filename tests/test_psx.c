@@ -1,4 +1,4 @@
-/* Testes unitarios da memoria emulada e do carregador. Sai com 0 se tudo passar. */
+/* Unit tests of the emulated memory and the loader. Exits with 0 if everything passes. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,7 +19,7 @@ int main(void)
 
     CHECK(psx_init(&m) == 0);
 
-    /* espelhos KUSEG/KSEG0/KSEG1 apontam para a mesma RAM */
+    /* KUSEG/KSEG0/KSEG1 mirrors point to the same RAM */
     CHECK(psx_ram_off(0x80010000u) == 0x10000u);
     CHECK(psx_ram_off(0xA0010000u) == 0x10000u);
     CHECK(psx_ram_off(0x00010000u) == 0x10000u);
@@ -28,10 +28,10 @@ int main(void)
 
     /* limites */
     CHECK(psx_addr_is_ram(0x801FFFFFu));
-    CHECK(!psx_addr_is_ram(0x80200000u));          /* logo depois dos 2 MB */
+    CHECK(!psx_addr_is_ram(0x80200000u));          /* right after the 2 MB */
     CHECK(!psx_addr_is_ram(0xBFC00000u));          /* BIOS */
-    CHECK(!psx_addr_is_ram(0x1F800000u));          /* scratchpad/IO nao e RAM */
-    CHECK(psx_ptr(&m, 0x801FFFFFu, 2) == NULL);    /* passa do fim */
+    CHECK(!psx_addr_is_ram(0x1F800000u));          /* scratchpad/IO is not RAM */
+    CHECK(psx_ptr(&m, 0x801FFFFFu, 2) == NULL);    /* goes past the end */
     CHECK(psx_ptr(&m, 0x801FFFFFu, 1) != NULL);
     CHECK(psx_write(&m, 0x801FFFF0u, exe, 0x20) != 0);
 
@@ -50,15 +50,15 @@ int main(void)
     /* EXE invalidos */
     CHECK(psx_load_exe(&m, exe, 100, &info) != 0);               /* curto demais */
     exe[0] = 'X';
-    CHECK(psx_load_exe(&m, exe, sizeof(exe), &info) != 0);       /* sem assinatura */
+    CHECK(psx_load_exe(&m, exe, sizeof(exe), &info) != 0);       /* no signature */
     exe[0] = 'P';
     put32(exe + 0x1C, 1000);
-    CHECK(psx_load_exe(&m, exe, sizeof(exe), &info) != 0);       /* tamanho maior que o arquivo */
+    CHECK(psx_load_exe(&m, exe, sizeof(exe), &info) != 0);       /* size larger than the file */
     put32(exe + 0x1C, 16);
     put32(exe + 0x18, 0x801FFFF8u);
-    CHECK(psx_load_exe(&m, exe, sizeof(exe), &info) != 0);       /* nao cabe na RAM */
+    CHECK(psx_load_exe(&m, exe, sizeof(exe), &info) != 0);       /* does not fit in RAM */
 
-    /* tabela de overlays */
+    /* overlay table */
     CHECK(psx_overlay_find("btl") && psx_overlay_find("BTL")->load_addr == 0x80052AE0u);
     CHECK(psx_overlay_find("Trn2")->load_addr == 0x80088800u);
     CHECK(psx_overlay_find("SHOP")->load_addr == 0);
@@ -66,6 +66,6 @@ int main(void)
     CHECK(psx_overlay_find("BT") == NULL);
 
     psx_free(&m);
-    printf(fails ? "HOUVE %d FALHAS\n" : "psx: todos os testes passaram\n", fails);
+    printf(fails ? "%d FAILURES\n" : "psx: all tests passed\n", fails);
     return fails ? 1 : 0;
 }

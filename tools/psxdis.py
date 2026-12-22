@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Desmontador MIPS (R3000) para o executavel do PS1, com nomes do symbols.txt do decomp.
+"""MIPS (R3000) disassembler for the PS1 executable, with names from the decomp's symbols.txt."""
 uso: psxdis.py SLUS_010.32 symbols.txt NOME_OU_ENDERECO [NOME...]
      psxdis.py SLUS_010.32 symbols.txt --range 0x8009... 0x8009...
 """

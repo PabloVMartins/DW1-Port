@@ -1,8 +1,8 @@
-/* libmcrd (memory card da Sony) sobre um arquivo .mcd.
-   Formato: imagem crua de 128 KB (16 blocos de 8 KB, bloco 0 = diretorio), o mesmo
-   dos emuladores (DuckStation, ePSXe, Mednafen .mcr/.mcd), entao saves sao trocaveis.
-   So a porta 1 (canal 0x00) tem cartao; a porta 2 aparece vazia.
-   Todos os comandos terminam na hora; MemCardSync entrega o resultado. */
+/* libmcrd (Sony memory card) on top of a .mcd file.
+   Format: raw 128 KB image (16 blocks of 8 KB, block 0 = directory), the same one
+   emulators use (DuckStation, ePSXe, Mednafen .mcr/.mcd), so saves are interchangeable.
+   Only port 1 (channel 0x00) has a card; port 2 shows up empty.
+   All commands finish immediately; MemCardSync delivers the result. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,7 +24,7 @@ enum { FnExist = 1, FnAccept = 2, FnReadFile = 3, FnWriteFile = 4 };
 
 static uint8_t card[CARD_SIZE];
 static int card_loaded;
-static char card_path[1024] = "cartao1.mcd";
+static char card_path[1024] = "card1.mcd";
 static long mc_cmd, mc_res;
 static int mc_pending;
 
@@ -49,20 +49,20 @@ static void format_card(void)
     memset(card, 0, sizeof card);
     card[0] = 'M'; card[1] = 'C';
     frame_checksum(card);
-    for (i = 1; i < 16; i++) {                     /* entradas de diretorio livres */
+    for (i = 1; i < 16; i++) {                     /* free directory entries */
         uint8_t *f = card + i * FRAME;
         f[0] = 0xA0;
         f[8] = f[9] = 0xFF;
         frame_checksum(f);
     }
-    for (i = 16; i < 36; i++) {                    /* lista de setores ruins: vazia */
+    for (i = 16; i < 36; i++) {                    /* bad sector list: empty */
         uint8_t *f = card + i * FRAME;
         memset(f, 0, FRAME);
         f[0] = f[1] = f[2] = f[3] = 0xFF;
         f[8] = f[9] = 0xFF;
         frame_checksum(f);
     }
-    memcpy(card + 63 * FRAME, card, FRAME);        /* quadro de teste de escrita */
+    memcpy(card + 63 * FRAME, card, FRAME);        /* write test frame */
 }
 
 static void save_card(void)
@@ -71,11 +71,11 @@ static void save_card(void)
     FILE *f;
     snprintf(tmp, sizeof tmp, "%s.tmp", card_path);
     f = fopen(tmp, "wb");
-    if (!f) { fprintf(stderr, "[port] nao consegui gravar o memory card em %s\n", tmp); return; }
+    if (!f) { fprintf(stderr, "[port] could not write the memory card to %s\n", tmp); return; }
     if (fwrite(card, 1, CARD_SIZE, f) != CARD_SIZE) { fclose(f); remove(tmp); return; }
     fclose(f);
-    remove(card_path);                              /* Windows: rename nao substitui */
-    if (rename(tmp, card_path)) fprintf(stderr, "[port] nao consegui gravar o memory card em %s\n", card_path);
+    remove(card_path);                              /* Windows: rename does not replace */
+    if (rename(tmp, card_path)) fprintf(stderr, "[port] could not write the memory card to %s\n", card_path);
 }
 
 static void load_card(void)
@@ -91,11 +91,11 @@ static void load_card(void)
             fprintf(stderr, "[port] memory card: %s\n", card_path);
             return;
         }
-        fprintf(stderr, "[port] %s nao e um memory card valido; usando um cartao novo (o arquivo so e substituido quando o jogo salvar)\n", card_path);
+        fprintf(stderr, "[port] %s is not a valid memory card; using a new card (the file is only replaced when the game saves)\n", card_path);
         format_card();
         return;
     }
-    fprintf(stderr, "[port] memory card novo: %s\n", card_path);
+    fprintf(stderr, "[port] new memory card: %s\n", card_path);
     format_card();
     save_card();
 }
@@ -104,7 +104,7 @@ static uint8_t *dir_entry(int blk) { return card + blk * FRAME; }  /* blk 1..15 
 static uint32_t rd32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 static void wr32(uint8_t *p, uint32_t v) { p[0] = v; p[1] = v >> 8; p[2] = v >> 16; p[3] = v >> 24; }
 
-/* primeiro bloco do arquivo com esse nome, ou 0 */
+/* first block of the file with that name, or 0 */
 static int find_file(const char *name)
 {
     int b;
@@ -122,7 +122,7 @@ static int next_block(int b)
     return (n == 0xFFFF || n > 14) ? 0 : n + 1;
 }
 
-/* copia entre memoria e arquivo; ofs/bytes em bytes dentro do arquivo */
+/* copies between memory and file; ofs/bytes in bytes within the file */
 static int file_io(const char *name, uint8_t *mem, long ofs, long bytes, int write)
 {
     int b = find_file(name);

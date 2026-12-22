@@ -1,4 +1,4 @@
-/* Variaveis globais da libgs (mesmos nomes do executavel original). */
+/* libgs global variables (same names as the original executable). */
 #include "gs_internal.h"
 
 u_char tmd_tim[0x20];

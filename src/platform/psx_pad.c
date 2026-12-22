@@ -1,24 +1,24 @@
-#include "trapacas.h"
+#include "test_panel.h"
 #include <stdio.h>
-/* libetc: PadInit/PadRead com teclado e gamepad (SDL3). Sem SDL: nenhum botao. */
+/* libetc: PadInit/PadRead with keyboard and gamepad (SDL3). Without SDL: no buttons. */
 #include <stdint.h>
 #include "psx_platform.h"
 #ifdef DW_HAVE_SDL3
 #include <SDL3/SDL.h>
 #endif
 
-/* bits da PadRead (libetc.h) */
+/* PadRead bits (libetc.h) */
 enum { P_L2 = 1 << 0, P_R2 = 1 << 1, P_L1 = 1 << 2, P_R1 = 1 << 3, P_TRI = 1 << 4, P_CIR = 1 << 5,
        P_CRO = 1 << 6, P_SQU = 1 << 7, P_SEL = 1 << 8, P_STA = 1 << 11, P_UP = 1 << 12,
        P_RIGHT = 1 << 13, P_DOWN = 1 << 14, P_LEFT = 1 << 15 };
 
-uint32_t dw_pad_script;   /* entrada automatica (testes): ORed ao estado */
+uint32_t dw_pad_script;   /* automatic input (tests): ORed into the state */
 
 #ifdef DW_HAVE_SDL3
 #include <string.h>
 #include "config.h"
 static SDL_Gamepad *pad;
-/* mapeamento vindo do DigimonWorld.ini, na ordem de dw_cfg_button_names */
+/* mapping from DigimonWorld.ini, in dw_cfg_button_names order */
 static const uint32_t bit_of[DW_NBUTTONS] = { P_UP, P_DOWN, P_LEFT, P_RIGHT, P_CRO, P_CIR, P_SQU, P_TRI,
                                               P_L1, P_R1, P_L2, P_R2, P_STA, P_SEL };
 #define MAXK 4
@@ -29,8 +29,8 @@ static int mapped;
 static int pad_name(const char *n)
 {
     static const struct { const char *n; int v; } t[] = {
-        {"sul", SDL_GAMEPAD_BUTTON_SOUTH}, {"leste", SDL_GAMEPAD_BUTTON_EAST}, {"oeste", SDL_GAMEPAD_BUTTON_WEST},
-        {"norte", SDL_GAMEPAD_BUTTON_NORTH}, {"lb", SDL_GAMEPAD_BUTTON_LEFT_SHOULDER}, {"rb", SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER},
+        {"south", SDL_GAMEPAD_BUTTON_SOUTH}, {"east", SDL_GAMEPAD_BUTTON_EAST}, {"west", SDL_GAMEPAD_BUTTON_WEST},
+        {"north", SDL_GAMEPAD_BUTTON_NORTH}, {"lb", SDL_GAMEPAD_BUTTON_LEFT_SHOULDER}, {"rb", SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER},
         {"l3", SDL_GAMEPAD_BUTTON_LEFT_STICK}, {"r3", SDL_GAMEPAD_BUTTON_RIGHT_STICK}, {"start", SDL_GAMEPAD_BUTTON_START},
         {"select", SDL_GAMEPAD_BUTTON_BACK}, {"back", SDL_GAMEPAD_BUTTON_BACK}, {"dpup", SDL_GAMEPAD_BUTTON_DPAD_UP},
         {"dpdown", SDL_GAMEPAD_BUTTON_DPAD_DOWN}, {"dpleft", SDL_GAMEPAD_BUTTON_DPAD_LEFT}, {"dpright", SDL_GAMEPAD_BUTTON_DPAD_RIGHT},
@@ -47,7 +47,7 @@ static void build_map(void)
     for (i = 0; i < DW_NBUTTONS; i++) {
         char tmp[96], *tok, *save = NULL;
         for (j = 0; j < MAXK; j++) { keys[i][j] = SDL_SCANCODE_UNKNOWN; padb[i][j] = -100; }
-        snprintf(tmp, sizeof tmp, "%s", dw_cfg.teclas[i]);
+        snprintf(tmp, sizeof tmp, "%s", dw_cfg.keys[i]);
         for (j = 0, tok = SDL_strtok_r(tmp, ",", &save); tok && j < MAXK; tok = SDL_strtok_r(NULL, ",", &save)) {
             while (*tok == ' ') tok++;
             { size_t l = strlen(tok); while (l && tok[l - 1] == ' ') tok[--l] = 0; }
@@ -55,7 +55,7 @@ static void build_map(void)
             if (keys[i][j] == SDL_SCANCODE_UNKNOWN) fprintf(stderr, "[port] tecla desconhecida no DigimonWorld.ini: %s\n", tok);
             else j++;
         }
-        snprintf(tmp, sizeof tmp, "%s", dw_cfg.controle[i]);
+        snprintf(tmp, sizeof tmp, "%s", dw_cfg.pad[i]);
         for (j = 0, tok = SDL_strtok_r(tmp, ",", &save); tok && j < MAXK; tok = SDL_strtok_r(NULL, ",", &save)) {
             while (*tok == ' ') tok++;
             { size_t l = strlen(tok); while (l && tok[l - 1] == ' ') tok[--l] = 0; }
@@ -70,7 +70,7 @@ static void build_map(void)
 uint32_t dw_pad_state(void)
 {
     uint32_t b = dw_pad_script;
-    if (dwc_open) return 0;    /* painel de trapacas aberto: o jogo nao recebe entrada */
+    if (dwc_open) return 0;    /* test panel open: the game receives no input */
 #ifdef DW_HAVE_SDL3
     const bool *k;
     if (!SDL_WasInit(SDL_INIT_VIDEO)) return b;
@@ -87,8 +87,8 @@ uint32_t dw_pad_state(void)
         SDL_CloseGamepad(pad); pad = NULL;
     }
     if (!pad && SDL_WasInit(SDL_INIT_GAMEPAD)) {
-        static int tick, avisou;
-        if (tick-- <= 0) {                                 /* procura ~1x por segundo */
+        static int tick, warned;
+        if (tick-- <= 0) {                                 /* scans ~once per second */
             int n = 0, nj = 0, i;
             SDL_JoystickID *ids = SDL_GetGamepads(&n);
             tick = 60;
@@ -96,14 +96,14 @@ uint32_t dw_pad_state(void)
             SDL_free(ids);
             if (pad) {
                 fprintf(stderr, "[port] controle conectado: %s\n", SDL_GetGamepadName(pad));
-                avisou = 0;
-            } else if (!avisou) {
+                warned = 0;
+            } else if (!warned) {
                 SDL_JoystickID *js = SDL_GetJoysticks(&nj);
                 for (i = 0; js && i < nj; i++)
-                    fprintf(stderr, "[port] controle sem mapeamento (nao reconhecido como gamepad): %s\n",
+                    fprintf(stderr, "[port] controller without a mapping (not recognized as a gamepad): %s\n",
                             SDL_GetJoystickNameForID(js[i]));
                 SDL_free(js);
-                avisou = nj > 0;
+                warned = nj > 0;
             }
         }
     }
@@ -129,6 +129,6 @@ uint32_t dw_pad_state(void)
 }
 
 void PadInit(int mode) { (void)mode; }
-/* pad 1 nos 16 bits de baixo; pad 2 (nao suportado) nos de cima */
+/* pad 1 in the low 16 bits; pad 2 (unsupported) in the high ones */
 void dw_busy_poll(void);
 unsigned long PadRead(int id) { (void)id; dw_busy_poll(); return dw_pad_state(); }

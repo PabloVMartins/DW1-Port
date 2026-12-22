@@ -1,5 +1,5 @@
-/* Testes da camada libgpu (ResetGraph, PutDrawEnv, listas ordenadas, TIM...).
- * Precisa dos cabecalhos da Sony (-I) e de um executavel de 32 bits com base baixa. */
+/* Tests of the libgpu layer (ResetGraph, PutDrawEnv, ordering lists, TIM...).
+ * Needs Sony's headers (-I) and a 32-bit executable with a low base. */
 #include <libgpu.h>
 #include <libetc.h>
 
@@ -16,7 +16,7 @@ static int fails;
     if (_a != _b) { printf("FALHA linha %d: %s = 0x%llX, esperado 0x%llX\n", __LINE__, #a, _a, _b); fails++; } } while (0)
 #define PX(x, y) (dw_gpu.vram[(y)][(x)])
 
-/* memoria estatica: fica nos primeiros 16 MB (base baixa) */
+/* static memory: stays in the first 16 MB (low base) */
 static u_long ot[8];
 static POLY_F4 red, green;
 static SPRT spr;
@@ -56,10 +56,10 @@ static void test_env_and_ot(void)
     PutDrawEnv(&draw);
     CHECK_EQ(dw_gpu.clip_x1, 0); CHECK_EQ(dw_gpu.clip_x2, 319); CHECK_EQ(dw_gpu.clip_y2, 239);
     CHECK_EQ(dw_gpu.ofs_x, 160); CHECK_EQ(dw_gpu.ofs_y, 120);
-    CHECK_EQ(PX(0, 0), 31 << 10);                    /* fundo azul pelo isbg */
+    CHECK_EQ(PX(0, 0), 31 << 10);                    /* blue background through isbg */
     CHECK_EQ(PX(319, 239), 31 << 10);
 
-    /* ordem: ot[0] desenha primeiro; o que entra em ot[2] fica por cima de ot[1] */
+    /* order: ot[0] draws first; what goes into ot[2] ends up on top of ot[1] */
     ClearOTag(ot, 4);
     mkquad(&green, -10, -10, 20, 0, 255, 0);
     mkquad(&red, 0, 0, 20, 255, 0, 0);
@@ -67,31 +67,31 @@ static void test_env_and_ot(void)
     addPrim(&ot[1], &green);
     DrawOTag(ot);
     DrawSync(0);
-    CHECK_EQ(PX(160 - 10, 120 - 10), 0x03E0);        /* so verde */
-    CHECK_EQ(PX(160 + 5, 120 + 5), 0x001F);          /* sobreposicao: vermelho por cima */
-    CHECK_EQ(PX(160 + 15, 120 + 15), 0x001F);        /* so vermelho */
-    CHECK_EQ(PX(160 - 11, 120 - 11), 31 << 10);      /* fora: fundo */
+    CHECK_EQ(PX(160 - 10, 120 - 10), 0x03E0);        /* green only */
+    CHECK_EQ(PX(160 + 5, 120 + 5), 0x001F);          /* overlap: red on top */
+    CHECK_EQ(PX(160 + 15, 120 + 15), 0x001F);        /* red only */
+    CHECK_EQ(PX(160 - 11, 120 - 11), 31 << 10);      /* outside: background */
 
-    /* trocar as camadas troca quem fica por cima */
+    /* swapping the layers swaps which one is on top */
     ClearOTag(ot, 4);
     addPrim(&ot[1], &red);
     addPrim(&ot[2], &green);
     DrawOTag(ot);
     CHECK_EQ(PX(160 + 5, 120 + 5), 0x03E0);
 
-    /* a funcao AddPrim faz o mesmo que a macro */
+    /* the AddPrim function does the same as the macro */
     ClearOTag(ot, 4);
     AddPrim(&ot[1], &red);
     AddPrim(&ot[2], &green);
     DrawOTag(ot);
     CHECK_EQ(PX(160 + 5, 120 + 5), 0x03E0);
 
-    /* ClearOTagR: ordem inversa (o ultimo indice desenha primeiro) */
+    /* ClearOTagR: reverse order (the last index draws first) */
     ClearOTagR(ot, 4);
     AddPrim(&ot[1], &red);
     AddPrim(&ot[2], &green);
     DrawOTag(&ot[3]);
-    CHECK_EQ(PX(160 + 5, 120 + 5), 0x001F);          /* ot[2] (verde) desenhou antes; vermelho por cima */
+    CHECK_EQ(PX(160 + 5, 120 + 5), 0x001F);          /* ot[2] (green) drew first; red on top */
 }
 
 static void test_semitrans_and_modes(void)
@@ -114,7 +114,7 @@ static void test_semitrans_and_modes(void)
     CHECK_EQ(GetClut(32, 500), (500 << 6) | 2);
     CHECK_EQ(getlen(&red) , 5);
 
-    /* tamanho (palavras depois da tag) e codigo de cada tipo de primitiva */
+    /* size (words after the tag) and code of each primitive type */
     {
         LINE_F2 lf2; LINE_F3 lf3; LINE_F4 lf4; POLY_FT3 ft3; POLY_FT4 ft4; POLY_G4 g4; POLY_GT4 gt4;
         SetLineF2(&lf2);   CHECK_EQ(getlen(&lf2), 3);  CHECK_EQ(getcode(&lf2), 0x40);
@@ -124,7 +124,7 @@ static void test_semitrans_and_modes(void)
         SetPolyFT4(&ft4);  CHECK_EQ(getlen(&ft4), 9);  CHECK_EQ(getcode(&ft4), 0x2C);
         SetPolyG4(&g4);    CHECK_EQ(getlen(&g4), 8);   CHECK_EQ(getcode(&g4), 0x38);
         SetPolyGT4(&gt4);  CHECK_EQ(getlen(&gt4), 12); CHECK_EQ(getcode(&gt4), 0x3C);
-        /* o tamanho tem de bater com a estrutura: tag + len palavras */
+        /* the size must match the structure: tag + len words */
         CHECK_EQ(sizeof(POLY_GT4), 4 * (1 + 12));
         CHECK_EQ(sizeof(POLY_G4), 4 * (1 + 8));
         CHECK_EQ(sizeof(POLY_FT4), 4 * (1 + 9));
@@ -132,7 +132,7 @@ static void test_semitrans_and_modes(void)
         CHECK_EQ(sizeof(POLY_F4), 4 * (1 + 5));
         CHECK_EQ(sizeof(LINE_F3), 4 * (1 + 5));
         CHECK_EQ(sizeof(LINE_F2), 4 * (1 + 3));
-        {   /* toda primitiva: tamanho da estrutura = tag + len palavras, e o codigo certo */
+        {   /* every primitive: structure size = tag + len words, and the right code */
             union { LINE_G2 lg2; LINE_G3 lg3; LINE_G4 lg4; POLY_F3 f3; POLY_G3 g3; POLY_GT3 gt3; SPRT s; SPRT_16 s16;
                     SPRT_8 s8; TILE t; TILE_1 t1; TILE_8 t8; TILE_16 t16; } u;
 #define PRIM_OK(fn, member, type, len, cd) \
@@ -170,14 +170,14 @@ static void test_images_and_tim(void)
     ClearImage(&(RECT){ 0, 0, 32, 4 }, 255, 0, 0);
     CHECK_EQ(PX(0, 0), 0x001F); CHECK_EQ(PX(31, 3), 0x001F); CHECK_EQ(PX(32, 0), 0);
 
-    /* TIM 4 bits com CLUT: CLUT 16x1 em (0,500), imagem 16 texels (4 pixels de 16 bits) x 2 */
+    /* 4-bit TIM with CLUT: 16x1 CLUT at (0,500), image of 16 texels (4 16-bit pixels) x 2 */
     for (i = 0; i < 16; i++) clut16[i] = (uint16_t)(i == 1 ? 0x03E0 : 0);
     p = tim_data;
     *p++ = 0x10; *p++ = 0x08;                        /* id, flag: 4 bits + CLUT */
     *p++ = 44; *p++ = (500u << 16) | 0u; *p++ = (1u << 16) | 16u;
     memcpy(p, clut16, 32); p += 8;
     *p++ = 28; *p++ = (0u << 16) | 0u; *p++ = (2u << 16) | 4u;
-    *p++ = 0x11111111u; *p++ = 0x11111111u;          /* 2 linhas de 4 halfwords = 16 texels indice 1 */
+    *p++ = 0x11111111u; *p++ = 0x11111111u;          /* 2 rows of 4 halfwords = 16 texels of index 1 */
     *p++ = 0x00000000u; *p++ = 0x00000000u;
     CHECK_EQ(OpenTIM(tim_data), 0);
     CHECK(ReadTIM(&tim) == &tim);
@@ -189,10 +189,10 @@ static void test_images_and_tim(void)
     LoadImage(tim.crect, tim.caddr);
     LoadImage(tim.prect, tim.paddr);
     CHECK_EQ(PX(1, 500), 0x03E0);
-    CHECK_EQ(PX(0, 0), 0x1111);                      /* os pixels do TIM */
-    CHECK_EQ(OpenTIM(&tim_data[1]), -1);             /* nao e TIM */
+    CHECK_EQ(PX(0, 0), 0x1111);                      /* the TIM pixels */
+    CHECK_EQ(OpenTIM(&tim_data[1]), -1);             /* not a TIM */
 
-    /* sprite texturizado usando o TIM */
+    /* textured sprite using the TIM */
     ResetGraph(0);
     memset(dw_gpu.vram, 0, sizeof dw_gpu.vram);   /* ResetGraph preserva a VRAM */
     LoadImage(tim.crect, tim.caddr);
@@ -249,14 +249,14 @@ extern int expect_abort(void (*fn)(void));
 extern void *alloc_high(unsigned n);
 static void bad_addprim(void)
 {
-    POLY_F4 *far_prim = (POLY_F4 *)alloc_high(sizeof(POLY_F4));   /* acima de 16 MB */
+    POLY_F4 *far_prim = (POLY_F4 *)alloc_high(sizeof(POLY_F4));   /* above 16 MB */
     if (!far_prim) exit(3);
     ClearOTag(ot, 2);
     addPrim(&ot[0], far_prim);                                    /* deve abortar */
 }
 static void ok_addprim(void)
 {
-    POLY_F4 *near_prim = (POLY_F4 *)malloc(sizeof(POLY_F4));      /* heap baixo: valido */
+    POLY_F4 *near_prim = (POLY_F4 *)malloc(sizeof(POLY_F4));      /* low heap: valid */
     ClearOTag(ot, 2);
     addPrim(&ot[0], near_prim);
     exit(0);
@@ -264,7 +264,7 @@ static void ok_addprim(void)
 static void test_address_check(void)
 {
     CHECK(expect_abort(bad_addprim));
-    CHECK(!expect_abort(ok_addprim));                             /* e nao aborta quando cabe */
+    CHECK(!expect_abort(ok_addprim));                             /* and does not abort when it fits */
 }
 #endif
 
@@ -280,6 +280,6 @@ int main(void)
 #ifdef __linux__
     test_address_check();
 #endif
-    printf(fails ? "libgpu: HOUVE %d FALHAS\n" : "libgpu: todos os testes passaram\n", fails);
+    printf(fails ? "libgpu: %d FAILURES\n" : "libgpu: all tests passed\n", fails);
     return fails ? 1 : 0;
 }
