@@ -131,7 +131,9 @@ Use apenas com uma cópia do jogo que você possua.
 
 ## Traduzindo os diálogos
 
-O port mostra a sua tradução dos diálogos. Nada do jogo fica neste repositório: o arquivo de texto é gerado a partir do seu disco.
+Uma tradução para português do Brasil (diálogos e menus) vem junto em `translations/pt-BR/`; o instalador do Windows a copia para `Translation\` quando você escolhe Português e já deixa o jogo em português. Os arquivos contêm só a tradução, ligada a cada página pelo ID, sem texto original do jogo.
+
+Você também pode escrever a sua. O port mostra qualquer tradução colocada na pasta `Translation`, e nada do jogo fica neste repositório: o arquivo de texto é gerado a partir do seu disco. Os seus arquivos têm prioridade sobre os que vêm no instalador. O `tools/strip_translation.py` converte um arquivo de trabalho em um arquivo só com a tradução, para compartilhar.
 
 1. Rode `DigimonWorld.exe --export-texts` na pasta do jogo. Ele cria `Translation\dialogues.txt`.
 2. Escreva cada tradução embaixo da linha `=` do bloco. Mantenha as `{TAGS}`, linhas de até 32 caracteres, e não crie linhas a mais. Tradução vazia mantém o texto original.
