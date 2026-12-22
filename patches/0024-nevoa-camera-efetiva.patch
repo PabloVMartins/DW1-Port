@@ -1,0 +1,89 @@
+# port: widescreen -- the mist moves by the camera the map is really drawn with (cameraX + DRAWING_OFFSET_X - POSITION.offx)
+--- a/src/main/overworld.c
++++ b/src/main/overworld.c
+@@ -911,6 +911,9 @@
+ 	return 0;
+ }
+ 
++extern int32_t modMistExternal(void);
++static void mistAdvance(int16_t cameraDeltaX, int16_t cameraDeltaY);
++
+ void tickMist(void)
+ {
+ 	int16_t cameraDeltaX;
+@@ -921,8 +924,24 @@
+ 		MIST_CLUT_Y[1] = 0x80;
+ 	}
+ 
++	if (modMistExternal()) {
++		return; /* port: modMistStep moves it, by the camera the map is really drawn with */
++	}
+ 	cameraDeltaX = CAMERA_X_PREVIOUS - (int16_t)MAP_TILE_DATA.cameraX;
+ 	cameraDeltaY = CAMERA_Y_PREVIOUS - (int16_t)MAP_TILE_DATA.cameraY;
++	mistAdvance(cameraDeltaX, cameraDeltaY);
++}
++
++/* port: widescreen -- the map is drawn at tile x - (cameraX + DRAWING_OFFSET_X - POSITION.offx), and the
++ * camera can stand still on cameraX alone while the map scrolls through the other two; main.c
++ * calls this once per tick with the step of that sum */
++void modMistStep(int32_t stepX, int32_t stepY)
++{
++	mistAdvance((int16_t)stepX, (int16_t)stepY);
++}
++
++static void mistAdvance(int16_t cameraDeltaX, int16_t cameraDeltaY)
++{
+ 	MIST_X_OFFSETS[0] += cameraDeltaX;
+ 	if (PLAYTIME_FRAMES % 2 == 0) {
+ 		MIST_X_OFFSETS[0]--;
+--- a/src/main/main.c
++++ b/src/main/main.c
+@@ -4268,6 +4268,14 @@
+ 				 passes with an interpolated 3D view */
+ int32_t MOD_MIST_SHIFT[3];
+ int32_t MOD_MIST_SHIFT_FAR_Y; /* port: y of the far layer (1.2x) */    /* renderMist: x, y and x of the far layer */
++extern int32_t MOD_FPS_MODE;
++extern int32_t MOD_FPS_INTERP;
++/* port: in widescreen with interpolation the mist is moved from the camera snapshot (modMistStep) */
++int32_t modMistExternal(void)
++{
++	extern int dw_ws_margin_px(void);
++	return dw_ws_margin_px() > 0 && MOD_FPS_MODE > 0 && MOD_FPS_INTERP != 0;
++}
+ int32_t isMistActive(void);
+ 
+ typedef struct {
+@@ -4772,6 +4780,12 @@
+ 	if (snap) {
+ 		MOD_INTERP_STATS[3]++;
+ 	}
++	if (modMistExternal() && !snap && !modInterpBattle && isMistActive()) {
++		extern void modMistStep(int32_t stepX, int32_t stepY);
++		/* port: the step of the camera the map is really drawn with (cameraX + DRAWING_OFFSET_X - POSITION.offx) */
++		modMistStep((modCamPrev.cx + modCamPrev.dx - modCamPrev.ox) - (modCamCur.cx + modCamCur.dx - modCamCur.ox),
++			    (modCamPrev.cy + modCamPrev.dy - modCamPrev.oy) - (modCamCur.cy + modCamCur.dy - modCamCur.oy));
++	}
+ 
+ 	for (i = 0; i < ENTITY_MAX; i++) {
+ 		cur = &modRootCur[i];
+@@ -4947,10 +4961,16 @@
+ 		}
+ 		if (isMistActive()) {
+ 			/* the mist moves by the camera step of each tick (tickMist) */
+-			MOD_MIST_SHIFT[0] = modCamCur.cx - cx;
+-			MOD_MIST_SHIFT[1] = modCamCur.cy - cy;
+-			MOD_MIST_SHIFT_FAR_Y = (modCamCur.cy - cy) * 12 / 10;
+-			MOD_MIST_SHIFT[2] = (modCamCur.cx - cx) * 12 / 10;
++			int32_t sx = modCamCur.cx - cx;
++			int32_t sy = modCamCur.cy - cy;
++			if (modMistExternal()) {
++				sx = (modCamCur.cx + modCamCur.dx - modCamCur.ox) - (cx + dx - ox);
++				sy = (modCamCur.cy + modCamCur.dy - modCamCur.oy) - (cy + dy - oy);
++			}
++			MOD_MIST_SHIFT[0] = sx;
++			MOD_MIST_SHIFT[1] = sy;
++			MOD_MIST_SHIFT_FAR_Y = sy * 12 / 10;
++			MOD_MIST_SHIFT[2] = sx * 12 / 10;
+ 		}
+ 		modCamApplied = 1;
+ 		modInterpLastPassLerped = 1;
