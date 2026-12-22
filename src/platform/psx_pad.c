@@ -1,3 +1,4 @@
+#include "trapacas.h"
 #include <stdio.h>
 /* libetc: PadInit/PadRead com teclado e gamepad (SDL3). Sem SDL: nenhum botao. */
 #include <stdint.h>
@@ -69,6 +70,7 @@ static void build_map(void)
 uint32_t dw_pad_state(void)
 {
     uint32_t b = dw_pad_script;
+    if (dwc_open) return 0;    /* painel de trapacas aberto: o jogo nao recebe entrada */
 #ifdef DW_HAVE_SDL3
     const bool *k;
     if (!SDL_WasInit(SDL_INIT_VIDEO)) return b;

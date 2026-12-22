@@ -1,0 +1,22 @@
+/* Test/cheat panel model (game side). Implemented in trapacas_jogo.c, which is compiled
+ * together with the decomp (it reads and changes game globals). The panel (ui.c) only
+ * sees this plain interface, so it needs no decomp headers. */
+#ifndef DW_TRAPACAS_H
+#define DW_TRAPACAS_H
+
+extern int dwc_en;       /* 1 = English labels, 0 = pt-BR (set by the panel) */
+extern int dwc_open;     /* panel visible: the game ignores the keyboard/gamepad */
+
+int dwc_ngroups(void);
+const char *dwc_group_name(int g);
+int dwc_nitems(int g);
+/* fills label and value text. Returns the kind: 0 = value row (arrows), 1 = action (button),
+   2 = information only. */
+int dwc_item(int g, int i, char *label, int ln, char *value, int vn);
+/* dir: -1/+1 change the value; 0 = run the action. big: 1 = large step. */
+void dwc_adjust(int g, int i, int dir, int big);
+const char *dwc_status(void);
+/* called once per frame from the game loop (applies queued work, test hook) */
+void dwc_frame(long frame);
+
+#endif

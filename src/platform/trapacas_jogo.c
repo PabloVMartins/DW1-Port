@@ -1,0 +1,286 @@
+/* Test/cheat panel, game side: reads and changes the partner, time, items and maps.
+ * Compiled with the decomp (see tools/build_game.sh) and UTF-8 literals. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <dw/types.h>
+#include <dw/ids.h>
+#include <dw/params.h>
+#include <dw/entity.h>
+#include <dw/item.h>
+#include <dw/clock.h>
+#include <dw/map.h>
+#include <dw/script.h>
+#include <dw/partner.h>
+#include <dw/tamer.h>
+#include "trapacas.h"
+
+extern int8_t GAME_STATE;
+extern int8_t PARTNER_STATE;
+extern int16_t EVOLUTION_TARGET;
+extern ScreenId TARGET_MAP;
+extern uint8_t CURRENT_EXIT;
+extern uint8_t PREVIOUS_EXIT;
+extern char *MAP_NAME_PTR[];
+extern char *MOVE_NAMES[];
+void unsetCameraFollowPlayer(void);
+void tamerSetState(int32_t state);
+int32_t hasMove(int32_t move);
+void learnMove(int32_t move);
+
+int dwc_en;
+int dwc_open;
+
+#define S(pt, en) (dwc_en ? (en) : (pt))
+
+static char status[160];
+static int sel_digi = 3, sel_move, sel_map = 1, sel_exit, sel_item, sel_qty = 1, sel_trig = 1;
+
+const char *dwc_status(void) { return status; }
+static void say(const char *m) { snprintf(status, sizeof status, "%s", m); }
+
+enum { G_DIGI, G_EVO, G_TELE, G_ITEM, G_N };
+static const char *gnames[2][G_N] = {
+	{ "Digimon", "Evolução e técnicas", "Teleporte e tempo", "Itens e dinheiro" },
+	{ "Digimon", "Evolution and moves", "Teleport and time", "Items and money" } };
+
+int dwc_ngroups(void) { return G_N; }
+const char *dwc_group_name(int g) { return gnames[dwc_en ? 1 : 0][g]; }
+
+/* the game's own strings are padded/centered with spaces */
+static void trim(char *dst, int n, const char *src)
+{
+	int a = 0, b = (int)strlen(src);
+	while (src[a] == ' ') a++;
+	while (b > a && (src[b - 1] == ' ' || (unsigned char)src[b - 1] < 32)) b--;
+	if (b - a >= n) b = a + n - 1;
+	memcpy(dst, src + a, (size_t)(b - a));
+	dst[b - a] = 0;
+}
+
+static int map_ok(int id)
+{
+	return id >= 0 && id < NUM_SCREENS && MAP_ENTRIES[id].filename[0] >= 'A' &&
+	       MAP_ENTRIES[id].loadingName >= 0 && MAP_ENTRIES[id].loadingName < 70;
+}
+static int digi_ok(int id) { return id >= 0 && id < NUM_DIGIMON && DIGIMON_NAME(id) && DIGIMON_NAME(id)[0] > ' '; }
+static int move_ok(int id) { return id >= 0 && id < 64 && id < NUM_MOVE_NAMES && MOVE_NAMES[id] && MOVE_NAMES[id][0] > ' '; }
+static int item_ok(int id) { return id >= 0 && id < NUM_ITEMS && ITEM_PARA[id].name[0] > ' '; }
+
+/* steps to the next valid entry */
+static int cycle(int v, int dir, int n, int (*ok)(int))
+{
+	int k;
+	for (k = 0; k < n; k++) {
+		v += dir;
+		if (v < 0) v = n - 1;
+		if (v >= n) v = 0;
+		if (ok(v)) return v;
+	}
+	return v;
+}
+static int ok_all(int v) { (void)v; return 1; }
+static int clampi(int v, int a, int b) { return v < a ? a : (v > b ? b : v); }
+static int step(int dir, int big, int s, int b) { return dir * (big ? b : s); }
+
+/* ---- items of each group ---- */
+enum {
+	D_HP, D_MP, D_OFF, D_DEF, D_SPD, D_BRA, D_RESTORE, D_WEIGHT, D_HAPPY, D_DISC, D_TIRED,
+	D_LIFE, D_MISTAKES, D_BATTLES, D_CURE, D_N
+};
+enum { E_NOW, E_SEL, E_EVOLVE, E_MSEL, E_LEARN, E_FORGET, E_LEARNALL, E_N };
+enum { T_NOW, T_MAP, T_EXIT, T_GO, T_HOUR, T_MIN, T_DAY, T_YEAR, T_TRIG, T_SET, T_CLEAR, T_N };
+enum { I_MONEY, I_SEL, I_QTY, I_GIVE, I_N };
+
+int dwc_nitems(int g)
+{
+	switch (g) {
+	case G_DIGI: return D_N;
+	case G_EVO: return E_N;
+	case G_TELE: return T_N;
+	default: return I_N;
+	}
+}
+
+static int in_field(void) { return GAME_STATE == 0 && tamerGetState() == 0 && PARTNER_STATE == 1; }
+
+int dwc_item(int g, int i, char *l, int ln, char *v, int vn)
+{
+	BaseStats *b = &PARTNER_ENTITY.digimonEntity.stats.base;
+	CurrentStats *c = &PARTNER_ENTITY.digimonEntity.stats.current;
+	char nm[40];
+	l[0] = v[0] = 0;
+#define L(pt, en) snprintf(l, (size_t)ln, "%s", S(pt, en))
+#define N(x) snprintf(v, (size_t)vn, "%d", (int)(x))
+	if (g == G_DIGI) switch (i) {
+	case D_HP: L("PV máximos", "Max HP"); N(b->hp); return 0;
+	case D_MP: L("PM máximos", "Max MP"); N(b->mp); return 0;
+	case D_OFF: L("Ataque", "Offense"); N(b->off); return 0;
+	case D_DEF: L("Defesa", "Defense"); N(b->def); return 0;
+	case D_SPD: L("Velocidade", "Speed"); N(b->speed); return 0;
+	case D_BRA: L("Inteligência", "Brains"); N(b->brain); return 0;
+	case D_RESTORE: L("Restaurar PV e PM", "Restore HP and MP"); snprintf(v, (size_t)vn, "%d / %d", c->currentHP, c->currentMP); return 1;
+	case D_WEIGHT: L("Peso", "Weight"); N(PARTNER_PARA.weight); return 0;
+	case D_HAPPY: L("Felicidade", "Happiness"); N(PARTNER_PARA.happiness); return 0;
+	case D_DISC: L("Disciplina", "Discipline"); N(PARTNER_PARA.discipline); return 0;
+	case D_TIRED: L("Cansaço", "Tiredness"); N(PARTNER_PARA.tiredness); return 0;
+	case D_LIFE: L("Vida restante (horas)", "Remaining lifetime"); N(PARTNER_PARA.remainingLifetime); return 0;
+	case D_MISTAKES: L("Erros de cuidado", "Care mistakes"); N(PARTNER_PARA.careMistakes); return 0;
+	case D_BATTLES: L("Batalhas", "Battles"); N(PARTNER_PARA.battles); return 0;
+	case D_CURE: L("Curar doença e cansaço", "Cure sickness and tiredness");
+		snprintf(v, (size_t)vn, "0x%02X", PARTNER_PARA.condition); return 1;
+	}
+	if (g == G_EVO) switch (i) {
+	case E_NOW: L("Parceiro atual", "Current partner");
+		trim(nm, sizeof nm, DIGIMON_NAME(PARTNER_ENTITY.digimonEntity.entity.type));
+		snprintf(v, (size_t)vn, "%03d  %s  (Lv %d)", (int)PARTNER_ENTITY.digimonEntity.entity.type, nm,
+		         (int)DIGIMON_DATA[PARTNER_ENTITY.digimonEntity.entity.type].level); return 2;
+	case E_SEL: L("Digimon alvo", "Target Digimon");
+		trim(nm, sizeof nm, DIGIMON_NAME(sel_digi)); snprintf(v, (size_t)vn, "%03d  %s", sel_digi, nm); return 0;
+	case E_EVOLVE: L("Evoluir agora", "Evolve now");
+		snprintf(v, (size_t)vn, "%s", in_field() ? S("pronto", "ready") : S("só no campo", "field only")); return 1;
+	case E_MSEL: L("Técnica", "Move");
+		trim(nm, sizeof nm, MOVE_NAMES[sel_move]);
+		snprintf(v, (size_t)vn, "%02d  %s  %s", sel_move, nm, hasMove(sel_move) ? "*" : ""); return 0;
+	case E_LEARN: L("Aprender técnica", "Learn move"); return 1;
+	case E_FORGET: L("Esquecer técnica", "Forget move"); return 1;
+	case E_LEARNALL: L("Aprender todas", "Learn all moves"); return 1;
+	}
+	if (g == G_TELE) switch (i) {
+	case T_NOW: L("Mapa atual", "Current map");
+		trim(nm, sizeof nm, MAP_NAME_PTR[MAP_ENTRIES[CURRENT_SCREEN].loadingName]);
+		snprintf(v, (size_t)vn, "%03d  %s", (int)CURRENT_SCREEN, nm); return 2;
+	case T_MAP: L("Destino", "Destination");
+		trim(nm, sizeof nm, MAP_NAME_PTR[MAP_ENTRIES[sel_map].loadingName]);
+		snprintf(v, (size_t)vn, "%03d  %s", sel_map, nm); return 0;
+	case T_EXIT: L("Entrada no mapa", "Map entrance"); N(sel_exit); return 0;
+	case T_GO: L("Teleportar", "Teleport");
+		snprintf(v, (size_t)vn, "%s", in_field() ? S("pronto", "ready") : S("só no campo", "field only")); return 1;
+	case T_HOUR: L("Hora", "Hour"); snprintf(v, (size_t)vn, "%02d", HOUR); return 0;
+	case T_MIN: L("Minuto", "Minute"); snprintf(v, (size_t)vn, "%02d", MINUTE); return 0;
+	case T_DAY: L("Dia (0-29)", "Day (0-29)"); N(DAY); return 0;
+	case T_YEAR: L("Ano", "Year"); N(YEAR); return 0;
+	case T_TRIG: L("Flag da história", "Story flag"); snprintf(v, (size_t)vn, "%d  [%s]", sel_trig, isTriggerSet((uint16_t)sel_trig) ? S("ativa", "on") : S("inativa", "off")); return 0;
+	case T_SET: L("Ativar flag", "Set flag"); return 1;
+	case T_CLEAR: L("Desativar flag", "Clear flag"); return 1;
+	}
+	if (g == G_ITEM) switch (i) {
+	case I_MONEY: L("Dinheiro", "Money"); N(MONEY); return 0;
+	case I_SEL: L("Item", "Item"); trim(nm, sizeof nm, ITEM_PARA[sel_item].name);
+		snprintf(v, (size_t)vn, "%03d  %s  (x%d)", sel_item, nm, getItemCount((ItemId)sel_item)); return 0;
+	case I_QTY: L("Quantidade", "Amount"); N(sel_qty); return 0;
+	case I_GIVE: L("Dar item", "Give item"); return 1;
+	}
+	return 2;
+}
+
+void dwc_adjust(int g, int i, int dir, int big)
+{
+	BaseStats *b = &PARTNER_ENTITY.digimonEntity.stats.base;
+	CurrentStats *c = &PARTNER_ENTITY.digimonEntity.stats.current;
+	if (g == G_DIGI) switch (i) {
+	case D_HP: if (dir) b->hp = (int16_t)clampi(b->hp + step(dir, big, 10, 100), 1, 9999); return;
+	case D_MP: if (dir) b->mp = (int16_t)clampi(b->mp + step(dir, big, 10, 100), 1, 9999); return;
+	case D_OFF: if (dir) b->off = (int16_t)clampi(b->off + step(dir, big, 5, 50), 0, 999); return;
+	case D_DEF: if (dir) b->def = (int16_t)clampi(b->def + step(dir, big, 5, 50), 0, 999); return;
+	case D_SPD: if (dir) b->speed = (int16_t)clampi(b->speed + step(dir, big, 5, 50), 0, 999); return;
+	case D_BRA: if (dir) b->brain = (int16_t)clampi(b->brain + step(dir, big, 5, 50), 0, 999); return;
+	case D_RESTORE: c->currentHP = b->hp; c->currentMP = b->mp; say(S("PV e PM restaurados.", "HP and MP restored.")); return;
+	case D_WEIGHT: if (dir) PARTNER_PARA.weight = (int16_t)clampi(PARTNER_PARA.weight + step(dir, big, 1, 10), 1, 99); return;
+	case D_HAPPY: if (dir) PARTNER_PARA.happiness = (int16_t)clampi(PARTNER_PARA.happiness + step(dir, big, 5, 25), -100, 100); return;
+	case D_DISC: if (dir) PARTNER_PARA.discipline = (int16_t)clampi(PARTNER_PARA.discipline + step(dir, big, 5, 25), 0, 100); return;
+	case D_TIRED: if (dir) PARTNER_PARA.tiredness = (int16_t)clampi(PARTNER_PARA.tiredness + step(dir, big, 5, 25), 0, 100); return;
+	case D_LIFE: if (dir) PARTNER_PARA.remainingLifetime = (int16_t)clampi(PARTNER_PARA.remainingLifetime + step(dir, big, 1, 10), 0, 999); return;
+	case D_MISTAKES: if (dir) PARTNER_PARA.careMistakes = (int16_t)clampi(PARTNER_PARA.careMistakes + step(dir, big, 1, 10), 0, 99); return;
+	case D_BATTLES: if (dir) PARTNER_PARA.battles = (int16_t)clampi(PARTNER_PARA.battles + step(dir, big, 1, 10), 0, 9999); return;
+	case D_CURE:
+		PARTNER_PARA.condition = 0;
+		PARTNER_PARA.sicknessCounter = 0;
+		PARTNER_PARA.sicknessTimer = 0;
+		PARTNER_PARA.injuryTimer = 0;
+		PARTNER_PARA.tiredness = 0;
+		say(S("Doença, ferimento e cansaço curados.", "Sickness, injury and tiredness cured."));
+		return;
+	}
+	if (g == G_EVO) switch (i) {
+	case E_NOW: return;
+	case E_SEL: if (dir) sel_digi = cycle(sel_digi, step(dir, big, 1, 10) < 0 ? -1 : 1, NUM_DIGIMON, digi_ok);
+		if (dir && big) { int k; for (k = 1; k < 10; k++) sel_digi = cycle(sel_digi, dir, NUM_DIGIMON, digi_ok); }
+		return;
+	case E_EVOLVE:
+		if (!in_field()) { say(S("Evolução só no campo, sem menus nem cenas.", "Evolution works only in the field, outside menus and scenes.")); return; }
+		EVOLUTION_TARGET = (int16_t)sel_digi;
+		tamerSetState(6);
+		partnerSetState(13);
+		say(S("Evolução solicitada.", "Evolution requested."));
+		return;
+	case E_MSEL: if (dir) { int k; sel_move = cycle(sel_move, dir, 64, move_ok);
+			if (big) for (k = 1; k < 10; k++) sel_move = cycle(sel_move, dir, 64, move_ok); }
+		return;
+	case E_LEARN: learnMove(sel_move); say(S("Técnica aprendida.", "Move learned.")); return;
+	case E_FORGET: PARTNER_ENTITY.learnedMoves[sel_move / 32] &= ~(1u << (sel_move % 32)); say(S("Técnica esquecida.", "Move forgotten.")); return;
+	case E_LEARNALL: { int k; for (k = 0; k < 64; k++) if (move_ok(k)) learnMove(k); }
+		say(S("Todas as técnicas aprendidas.", "All moves learned.")); return;
+	}
+	if (g == G_TELE) switch (i) {
+	case T_NOW: return;
+	case T_MAP: if (dir) { int k; sel_map = cycle(sel_map, dir, NUM_SCREENS, map_ok);
+			if (big) for (k = 1; k < 10; k++) sel_map = cycle(sel_map, dir, NUM_SCREENS, map_ok); }
+		return;
+	case T_EXIT: if (dir) sel_exit = clampi(sel_exit + dir, 0, 9); return;
+	case T_GO:
+		if (!in_field()) { say(S("Teleporte só no campo, sem menus nem cenas.", "Teleport works only in the field, outside menus and scenes.")); return; }
+		TARGET_MAP = (ScreenId)sel_map;
+		CURRENT_EXIT = (uint8_t)sel_exit;
+		PREVIOUS_EXIT = (uint8_t)sel_exit;
+		tamerSetState(5);
+		unsetCameraFollowPlayer();
+		stopGameTime();
+		say(S("Teleportando...", "Teleporting..."));
+		return;
+	case T_HOUR: if (dir) HOUR = (int16_t)((HOUR + dir + 24) % 24); return;
+	case T_MIN: if (dir) MINUTE = (int16_t)((MINUTE + step(dir, big, 1, 10) + 60) % 60); return;
+	case T_DAY: if (dir) DAY = (int16_t)((DAY + step(dir, big, 1, 5) + 30) % 30); return;
+	case T_YEAR: if (dir) YEAR = (uint8_t)clampi(YEAR + dir, 0, 255); return;
+	case T_TRIG: if (dir) sel_trig = clampi(sel_trig + step(dir, big, 1, 10), 0, 1023); return;
+	case T_SET: setTrigger((uint16_t)sel_trig); say(S("Flag ativada.", "Flag set.")); return;
+	case T_CLEAR: unsetTrigger((uint16_t)sel_trig); say(S("Flag desativada.", "Flag cleared.")); return;
+	}
+	if (g == G_ITEM) switch (i) {
+	case I_MONEY: if (dir) MONEY = clampi(MONEY + step(dir, big, 100, 10000), 0, 999999); return;
+	case I_SEL: if (dir) { int k; sel_item = cycle(sel_item, dir, NUM_ITEMS, item_ok);
+			if (big) for (k = 1; k < 10; k++) sel_item = cycle(sel_item, dir, NUM_ITEMS, item_ok); }
+		return;
+	case I_QTY: if (dir) sel_qty = clampi(sel_qty + step(dir, big, 1, 10), 1, 99); return;
+	case I_GIVE:
+		if (giveItem((ItemId)sel_item, (uint8_t)sel_qty)) say(S("Item entregue.", "Item given."));
+		else say(S("Inventário cheio ou item inválido.", "Inventory full or invalid item."));
+		return;
+	}
+}
+
+/* test hook: DW_CHEAT_TEST="frame:group:item:dir[:big];..." runs actions at given frames */
+void dwc_frame(long frame)
+{
+	static const char *spec;
+	static int init;
+	if (!init) { init = 1; spec = getenv("DW_CHEAT_TEST"); }
+	if (!spec) return;
+	{
+		const char *p = spec;
+		while (*p) {
+			long f = strtol(p, (char **)&p, 10);
+			int g, i, d, big = 0;
+			if (*p != ':') break;
+			g = (int)strtol(p + 1, (char **)&p, 10); i = (int)strtol(p + 1, (char **)&p, 10);
+			d = (int)strtol(p + 1, (char **)&p, 10);
+			if (*p == ':') big = (int)strtol(p + 1, (char **)&p, 10);
+			if (f == frame && d == 9) {
+				char l[64], v[96];
+				dwc_item(g, i, l, sizeof l, v, sizeof v);
+				fprintf(stderr, "[cheat] %ld: %s = %s (g%d t%d p%d)\n", frame, l, v, (int)GAME_STATE, (int)tamerGetState(), (int)PARTNER_STATE);
+			} else if (f == frame) { dwc_adjust(g, i, d, big); fprintf(stderr, "[cheat] %ld: %s\n", frame, status); }
+			while (*p == ';' || *p == ' ') p++;
+		}
+	}
+}

@@ -104,6 +104,12 @@ for f in $LIST; do
   n=$((n+1))
 done
 echo "jogo: $n arquivos"
+# painel de trapacas (lado do jogo): compilado com o decomp, mas com literais UTF-8
+tj="$OBJ/zz_trapacas_jogo.o"
+if [ ! -f "$tj" ] || [ "$ROOT/src/platform/trapacas_jogo.c" -nt "$tj" ] || [ "$ROOT/src/platform/trapacas.h" -nt "$tj" ]; then
+  (cd "$DECOMP" && $CC -c $(echo "$CF" | sed "s/CP932/UTF-8/") -include "$ROOT/src/compat/dw_prelude.h" \
+    -I"$ROOT/src/compat" -I"$ROOT/src/platform" -I"$PSYQ" -Iinclude $GENI "$ROOT/src/platform/trapacas_jogo.c" -o "$tj") || exit 1
+fi
 # enderecos de carga dos overlays no PS1 (config/us/overlay.ld do decomp)
 for o in btl:80052AE0 std:80052AE0 vs:80052AE0 kar:80053800 eab:80060000 endi:80060000 evl:80060000 \
          doo2:80070000 fish:80070000 murd:8007C000 dooa:80080000 dget:80080800 mov:80010000 \
