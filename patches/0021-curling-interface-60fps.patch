@@ -1,0 +1,212 @@
+# port: curling (kar) interface drawn on every render pass, not only the first (no blinking at 60 fps)
+--- a/src/main/main.c
++++ b/src/main/main.c
+@@ -4055,6 +4055,12 @@
+  * extra passes. */
+ int32_t MOD_TICK_PRIM_MAIN_MENU; /* scriptTickMainMenu, tickSaveMachine */
+ int32_t MOD_TICK_PRIM_MERAMON;   /* tickMeramonShake */
++/* port: a mode (the curling overlay) registers a function that draws its tick-time
++ * prims again on the extra passes; MOD_KAR_REC keeps the arguments of its text/box
++ * draw calls (kind, 9 arguments) */
++void (*MOD_TICK_REPLAY_FN)(void);
++int32_t MOD_KAR_REC[8][10];
++int32_t MOD_KAR_REC_N;
+ void modReplayMainMenu(void);
+ void addMeramonShakePrim(void);
+ 
+@@ -4066,6 +4072,9 @@
+ 	if (MOD_TICK_PRIM_MERAMON) {
+ 		addMeramonShakePrim();
+ 	}
++	if (MOD_TICK_REPLAY_FN != NULL) {
++		MOD_TICK_REPLAY_FN();
++	}
+ }
+ 
+ /* Render-only counters: extra passes start from the value they had before the
+@@ -5168,6 +5177,8 @@
+ 	modPerfPrevStart = modTickL0;
+ 	MOD_TICK_PRIM_MAIN_MENU = 0;
+ 	MOD_TICK_PRIM_MERAMON = 0;
++	MOD_TICK_REPLAY_FN = NULL;
++	MOD_KAR_REC_N = 0;
+ }
+ 
+ void modPresent(int32_t flags, ModRollbackSet *extra)
+--- a/src/kar/kar.c
++++ b/src/kar/kar.c
+@@ -54,6 +54,18 @@
+ void renderString(int32_t a, int32_t b, int32_t c, int32_t d, int32_t e, int32_t f, int32_t g, int32_t h, int32_t i);
+ void renderUIBox(int32_t id);
+ 
++/* port: the tick draws the sprites, texts and boxes straight into the ordering table, which
++ * only the first of the 3 render passes of a tick has; the other passes draw them again
++ * (KAR_modReplay, called from main.c) or the interface would blink at 60 fps */
++extern int32_t MOD_RENDER_PASS;
++extern void (*MOD_TICK_REPLAY_FN)(void);
++extern int32_t MOD_KAR_REC[8][10];
++extern int32_t MOD_KAR_REC_N;
++static void KAR_modReplay(void);
++static void KAR_recString(int32_t a, int32_t b, int32_t c, int32_t d, int32_t e, int32_t f, int32_t g, int32_t h, int32_t i);
++static void KAR_recCursor(int32_t a, int32_t b, int32_t c, int32_t d, int32_t e);
++static void KAR_recBox(int32_t id);
++
+ void KAR_tickMatchState(void);
+ void KAR_renderAimArrow(void);
+ void KAR_updateRingMarkers(void);
+@@ -938,6 +950,7 @@
+ 
+ void KAR_tick(void)
+ {
++	MOD_TICK_REPLAY_FN = KAR_modReplay;
+ 	KAR_tickMatchState();
+ 	KAR_renderAimArrow();
+ 	KAR_renderStoneCursor();
+@@ -979,15 +992,17 @@
+ 
+ 	ot = ACTIVE_ORDERING_TABLE->org;
+ 
+-	if (MAIN_D_80135244 >= 2) {
+-		if (MAIN_D_80135252-- != 0) {
+-			MAIN_D_80135252 += 0xbf;
+-		}
+-		if (MAIN_D_80135238++ >= 0x28) {
++	if (MOD_RENDER_PASS == 0) {
++		if (MAIN_D_80135244 >= 2) {
++			if (MAIN_D_80135252-- != 0) {
++				MAIN_D_80135252 += 0xbf;
++			}
++			if (MAIN_D_80135238++ >= 0x28) {
++				MAIN_D_80135238 = 0;
++			}
++		} else {
+ 			MAIN_D_80135238 = 0;
+ 		}
+-	} else {
+-		MAIN_D_80135238 = 0;
+ 	}
+ 
+ 	for (i = 0; i < 0xf; i++) {
+@@ -1148,13 +1163,13 @@
+ 
+ 	sprite = KAR_D_8005B56C;
+ 	if (MAIN_D_80135244 == 3) {
+-		if (MAIN_D_80135220++ >= 0x31) {
++		if (MOD_RENDER_PASS == 0 && MAIN_D_80135220++ >= 0x31) {
+ 			MAIN_D_80135220 = 0x30;
+ 		}
+ 		if ((MAIN_D_80135220 & 8) != 0) {
+ 			KAR_renderSprite(&sprite);
+ 		}
+-	} else {
++	} else if (MOD_RENDER_PASS == 0) {
+ 		MAIN_D_80135220 = 0;
+ 	}
+ }
+@@ -2035,12 +2050,12 @@
+ 				playSound(0, 2);
+ 			}
+ #if !VERSION_IS(US)
+-			renderString(0, UI_BOX_DATA[0].finalPos.x + 6, UI_BOX_DATA[0].finalPos.y + 6, 0xfc, 0x1a, 0, 0xdc, 6, 1);
+-			renderSelectionCursor(finalPos.x + 6, finalPos.y + 7 + ((MAIN_D_80135250 - 3) * 13), 0x80, 0xd, 6);
++			KAR_recString(0, UI_BOX_DATA[0].finalPos.x + 6, UI_BOX_DATA[0].finalPos.y + 6, 0xfc, 0x1a, 0, 0xdc, 6, 1);
++			KAR_recCursor(finalPos.x + 6, finalPos.y + 7 + ((MAIN_D_80135250 - 3) * 13), 0x80, 0xd, 6);
+ #else
+-			renderString(0, -0x7c, 0x30, 0x52, 0xd, 0, 0xdc, 6, 1);
+-			renderString(0, -0x7c, 0x3d, 0x5c, 0xd, 0x53, 0xdc, 6, 1);
+-			renderSelectionCursor(finalPos.x + 6, finalPos.y + 7 + ((MAIN_D_80135250 - 3) * 13), 0x5e, 0xd, 6);
++			KAR_recString(0, -0x7c, 0x30, 0x52, 0xd, 0, 0xdc, 6, 1);
++			KAR_recString(0, -0x7c, 0x3d, 0x5c, 0xd, 0x53, 0xdc, 6, 1);
++			KAR_recCursor(finalPos.x + 6, finalPos.y + 7 + ((MAIN_D_80135250 - 3) * 13), 0x5e, 0xd, 6);
+ #endif
+ 		}
+ 	}
+@@ -2094,9 +2109,9 @@
+ 			}
+ 		}
+ 		if (MAIN_D_80135250 != -1) {
+-			renderString(0, UI_BOX_DATA[0].finalPos.x + 4, UI_BOX_DATA[0].finalPos.y + 2, 0xfc, 0x34, 0,
+-			             (MAIN_D_80135250 - 1) * 52, 6, 1);
+-			renderUIBox(0);
++			KAR_recString(0, UI_BOX_DATA[0].finalPos.x + 4, UI_BOX_DATA[0].finalPos.y + 2, 0xfc, 0x34, 0,
++			              (MAIN_D_80135250 - 1) * 52, 6, 1);
++			KAR_recBox(0);
+ 		}
+ 	}
+ 
+@@ -3140,3 +3155,75 @@
+ 		break;
+ 	}
+ }
++
++static void KAR_recString(int32_t a, int32_t b, int32_t c, int32_t d, int32_t e, int32_t f, int32_t g, int32_t h, int32_t i)
++{
++	int32_t *r;
++
++	if (MOD_KAR_REC_N < 8) {
++		r = MOD_KAR_REC[MOD_KAR_REC_N++];
++		r[0] = 0;
++		r[1] = a;
++		r[2] = b;
++		r[3] = c;
++		r[4] = d;
++		r[5] = e;
++		r[6] = f;
++		r[7] = g;
++		r[8] = h;
++		r[9] = i;
++	}
++	renderString(a, b, c, d, e, f, g, h, i);
++}
++
++static void KAR_recCursor(int32_t a, int32_t b, int32_t c, int32_t d, int32_t e)
++{
++	int32_t *r;
++
++	if (MOD_KAR_REC_N < 8) {
++		r = MOD_KAR_REC[MOD_KAR_REC_N++];
++		r[0] = 1;
++		r[1] = a;
++		r[2] = b;
++		r[3] = c;
++		r[4] = d;
++		r[5] = e;
++	}
++	renderSelectionCursor(a, b, c, d, e);
++}
++
++static void KAR_recBox(int32_t id)
++{
++	int32_t *r;
++
++	if (MOD_KAR_REC_N < 8) {
++		r = MOD_KAR_REC[MOD_KAR_REC_N++];
++		r[0] = 2;
++		r[1] = id;
++	}
++	renderUIBox(id);
++}
++
++/* draws what the tick drew, again, on the extra render passes */
++static void KAR_modReplay(void)
++{
++	int32_t *r;
++	int32_t n;
++
++	KAR_renderAimArrow();
++	KAR_renderStoneCursor();
++	KAR_renderScores();
++	KAR_renderPowerMeter();
++	KAR_renderReadyPrompt();
++	KAR_renderNamePlates();
++	for (n = 0; n < MOD_KAR_REC_N; n++) {
++		r = MOD_KAR_REC[n];
++		if (r[0] == 0) {
++			renderString(r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9]);
++		} else if (r[0] == 1) {
++			renderSelectionCursor(r[1], r[2], r[3], r[4], r[5]);
++		} else {
++			renderUIBox(r[1]);
++		}
++	}
++}

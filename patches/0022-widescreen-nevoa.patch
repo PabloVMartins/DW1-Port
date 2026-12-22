@@ -1,0 +1,81 @@
+# port: widescreen: the mist (Misty Trees) is drawn again side by side until it covers the margins
+--- a/src/main/overworld.c
++++ b/src/main/overworld.c
+@@ -979,11 +979,77 @@
+ 	}
+ }
+ 
++/* port: the mist is two layers of two 320 px tiles (the same texture, so it repeats every 320 px),
++ * which only cover the 4:3 screen; in widescreen it is drawn again as many times as the margins need */
++static void renderMistWide(int32_t m)
++{
++	POLY_FT4 *prim;
++	int32_t layer;
++	int32_t row;
++	int32_t x;
++	int32_t y;
++	int32_t lo = -0xa0 - m;
++	int32_t hi = 0xa0 + m;
++
++	for (layer = 0; layer < 2; layer++) {
++		for (row = 0; row < 2; row++) {
++			y = MIST_Y_OFFSETS[row] + MOD_MIST_SHIFT[1];
++			if (layer == 0) {
++				x = MIST_X_OFFSETS[0] + MOD_MIST_SHIFT[0];
++			} else {
++				x = MAIN_D_80134228[0] + MOD_MIST_SHIFT[2] - 0x140; /* left edge of its tile */
++			}
++			while (x + 0x140 > lo) {
++				x -= 0x140;
++			}
++			for (x += 0x140; x < hi; x += 0x140) {
++				prim = (POLY_FT4 *)GsGetWorkBase();
++				SetPolyFT4(prim);
++				SetSemiTrans(prim, 1);
++				if (layer == 0) {
++					prim->tpage = GetTPage(0, 3, 0x2c0, 0);
++					prim->clut = GetClut(0, 0x1e6);
++					setPosDataPolyFT4(prim, x, y, 0x140, 0xf0);
++					setRGB0(prim, 0x96, 0x96, 0x96);
++				} else {
++					prim->tpage = GetTPage(0, 1, 0x2c0, 0);
++					if (CURRENT_SCREEN == 0xa3 || CURRENT_SCREEN == 0xdc) {
++						prim->clut = GetClut(0, 0x1e6);
++					} else if (CURRENT_SCREEN == 0x77) {
++						prim->clut = GetClut(MIST_CLUT_Y[0], 0x1e6);
++					} else {
++						prim->clut = GetClut(MIST_CLUT_Y[1], 0x1e6);
++					}
++					/* this layer's tile is drawn mirrored: x0/x2 is its right edge */
++					prim->x0 = x + 0x140;
++					prim->x1 = x;
++					prim->x2 = x + 0x140;
++					prim->x3 = x;
++					prim->y0 = y;
++					prim->y1 = y;
++					prim->y2 = y + 0xf0;
++					prim->y3 = y + 0xf0;
++					setRGB0(prim, 0x50, 0x50, 0x50);
++				}
++				setUVDataPolyFT4(prim, 0, 0, 0xff, 0xc8);
++				AddPrim(&ACTIVE_ORDERING_TABLE->org[20], prim);
++				prim++;
++				GsSetWorkBase((PACKET *)prim);
++			}
++		}
++	}
++}
++
+ void renderMist(void)
+ {
+ 	POLY_FT4 *prim;
+ 	int32_t i;
++	extern int dw_ws_margin_px(void);
+ 
++	if (dw_ws_margin_px() > 0) {
++		renderMistWide(dw_ws_margin_px());
++		return;
++	}
+ 	for (i = 0; i < 8; i++) {
+ 		prim = (POLY_FT4 *)GsGetWorkBase();
+ 		SetPolyFT4(prim);
