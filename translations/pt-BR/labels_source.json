@@ -385,6 +385,22 @@
    ],
    "bg": 255,
    "fg": 0
+  },
+  {
+   "name": "lives LIFE",
+   "file": "LIFE.TIM",
+   "orig": "LIFE",
+   "text": "VIDA",
+   "style": "bevel",
+   "window": [
+    48,
+    0,
+    112,
+    24
+   ],
+   "bg": 0,
+   "fg": 7,
+   "dk": 8
   }
  ]
 }

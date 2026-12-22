@@ -42,6 +42,43 @@ TITLE_FONT = {
 }
 ROWMAP = {9: [0,1,1,2,2,3,3,4,4], 5: [0,1,2,3,4], 6: [0,1,2,2,3,4], 7: [0,1,1,2,3,3,4], 8: [0,1,1,2,2,3,3,4]}
 
+
+# ---------------------------------------------------------------- bevel font (LIFE box): 4 px strokes, 19 rows
+def _bevel_mask(ch):
+    """-> list of 19 sets of x (the filled columns of each row) for the letters of the lives box"""
+    R = 19; rows = [set() for _ in range(R)]
+    if ch == 'I':
+        for r in range(R): rows[r] |= set(range(0, 4))
+    elif ch == 'V':
+        for r in range(R):
+            d = round(5 * r / (R - 1))
+            rows[r] |= set(range(d, d + 4)) | set(range(11 - d, 15 - d))
+    elif ch == 'A':
+        for r in range(R):
+            d = round(5 * r / (R - 1))
+            rows[r] |= set(range(5 - d, 9 - d)) | set(range(6 + d, 10 + d))
+            if 10 <= r <= 13: rows[r] |= set(range(0, 15))
+    elif ch == 'D':
+        xe = [11, 13] + [14] * 15 + [13, 11]
+        for r in range(R):
+            rows[r] = set(range(0, xe[r]))
+            if 4 <= r <= 14:
+                hole = range(4, xe[r] - 4 if 5 <= r <= 13 else xe[r] - 5)
+                rows[r] -= set(hole)
+    return rows
+
+def bevel_cells(text, gap=3):
+    """-> {(x, y): 'l' light | 'd' dark} of the word, width"""
+    out = {}; x = 0
+    for ch in text:
+        m = _bevel_mask(ch); w = max(max(r) for r in m if r) + 1
+        for y, row in enumerate(m):
+            for cx in row:
+                dark = (cx - 2) not in row or (y + 2 >= len(m)) or (cx not in m[y + 2])
+                out[(x + cx, y)] = 'd' if dark else 'l'
+        x += w + gap
+    return out, x - gap
+
 def glyph(ch, rows, narrow=False, bold=False):
     g = NARROW[ch] if (narrow and ch in NARROW) else F[ch]
     out = [[1 if c == '1' else 0 for c in g[r]] for r in ROWMAP[rows]]
@@ -150,6 +187,12 @@ def render(spec, a):
         for (x, y) in cells:
             if x + 1 + xoff < W and y + 1 < H: out[(x + 1 + xoff, y + 1)] = spec['shadow']
         for (x, y) in cells: out[(x + xoff, y)] = spec['fg']
+    elif style == 'bevel':       # big letters with a light face and a dark left/bottom edge (lives box)
+        cells, w = bevel_cells(text, spec.get('gap', 3))
+        if w > W: raise SystemExit("%s: '%s' is %d px wide, only %d available" % (spec['name'], text, w, W))
+        ax = (W - w) // 2 + spec.get('xoff', 0)
+        for (x, y), k in cells.items():
+            if 0 <= y < H and 0 <= x + ax < W: out[(x + ax, y)] = spec['fg'] if k == 'l' else spec['dk']
     elif style == 'hilite':      # fg dark, highlight at (-1,-1), proportional
         inner = H - 1
         cells, w = text_cells(text, inner, None, True)
