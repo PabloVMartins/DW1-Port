@@ -51,6 +51,7 @@ void gpu_reset(Gpu *g);
 void gpu_gp0(Gpu *g, const uint32_t *w, int n);
 
 /* VRAM transfers (coordinates wrap around the edges, like the hardware). */
+extern void (*gpu_load_hook)(uint16_t (*vram)[GPU_VRAM_W], int x, int y, int w, int h);
 void gpu_load_image(Gpu *g, int x, int y, int w, int h, const uint16_t *src);
 void gpu_store_image(Gpu *g, int x, int y, int w, int h, uint16_t *dst);
 void gpu_move_image(Gpu *g, int sx, int sy, int dx, int dy, int w, int h);

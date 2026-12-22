@@ -100,6 +100,22 @@ Section "$(SecGame)" SecGame
   File "${SOURCE}\README.txt"
   File "${SOURCE}\LICENSE-dw1horizon.txt"
 
+  ; Brazilian Portuguese: install the bundled translation and make Portuguese the default
+  ; language (an existing DigimonWorld.ini is never touched)
+  ${If} $LANGUAGE == ${LANG_PORTUGUESEBR}
+    SetOutPath "$INSTDIR\Translation"
+    File "${SOURCE}\translations\dialogues_bundled_pt-BR.txt"
+    File "${SOURCE}\translations\menus_bundled_pt-BR.txt"
+    File "${SOURCE}\translations\menus_new_bundled_pt-BR.txt"
+    File "${SOURCE}\translations\labels_bundled_pt-BR.txt"
+    SetOutPath "$INSTDIR"
+    ${IfNot} ${FileExists} "$INSTDIR\DigimonWorld.ini"
+      FileOpen $0 "$INSTDIR\DigimonWorld.ini" w
+      FileWrite $0 "[general]$\r$\nlanguage = pt$\r$\n"
+      FileClose $0
+    ${EndIf}
+  ${EndIf}
+
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "${UNINST}" "DisplayName" "${NAME}"
   WriteRegStr HKCU "${UNINST}" "DisplayVersion" "${VERSION}"
@@ -132,6 +148,11 @@ Section "Uninstall"
   Delete "$INSTDIR\README.txt"
   Delete "$INSTDIR\LICENSE-dw1horizon.txt"
   Delete "$INSTDIR\DigimonWorld.ini"
+  Delete "$INSTDIR\Translation\dialogues_bundled_pt-BR.txt"
+  Delete "$INSTDIR\Translation\menus_bundled_pt-BR.txt"
+  Delete "$INSTDIR\Translation\menus_new_bundled_pt-BR.txt"
+  Delete "$INSTDIR\Translation\labels_bundled_pt-BR.txt"
+  RMDir "$INSTDIR\Translation"   ; only if empty: the player's own files stay
   ; the screenshots (Screenshots folder) stay
   Delete "$INSTDIR\Uninstall.exe"
   IfFileExists "$INSTDIR\Saves\*.*" 0 +4

@@ -132,7 +132,11 @@ Use only with a copy of the game that you own.
 
 ## Translating the dialogues
 
-The port can show your own translation of the dialogues. Nothing from the game is in this repository: the text file is generated from your disc.
+A Brazilian Portuguese translation (dialogues and menus) is bundled in `translations/pt-BR/`; the Windows installer copies it to `Translation\` when you pick Português, and switches the game language to Portuguese. The bundled files contain only the translation, matched by page ID, with no original game text.
+
+Some labels are pictures inside the game's textures (PROFILE, NAME, ITEM, ...). `Translation\labels*.txt` replaces them: the file holds only new palette indexes plus a checksum of the original pixels (the patch is applied only to the matching texture), never the original picture. `tools/make_labels.py` builds it from `translations/pt-BR/labels_source.json` and your own disc's extracted textures.
+
+You can also write your own. The port shows any translation placed in the `Translation` folder, and nothing from the game is in this repository: the text file is generated from your disc. Your files override the bundled ones. `tools/strip_translation.py` turns a working file into a translation-only file for sharing.
 
 1. Run `DigimonWorld.exe --export-texts` in the game folder. It writes `Translation\dialogues.txt`.
 2. Write each translation under the `=` line of its block. Keep the `{TAGS}`, lines of at most 32 characters, and do not add lines. Empty translations keep the original text.

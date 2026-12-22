@@ -11,6 +11,8 @@ DW_ICON="$ICON" "$ROOT/tools/build_game.sh" "$DECOMP" auto "$WORK/DigimonWorld_f
 mkdir -p "$WORK/stage"
 cp "$WORK/DigimonWorld_full.exe" "$WORK/stage/DigimonWorld.exe"
 i686-w64-mingw32-strip "$WORK/stage/DigimonWorld.exe"
+mkdir -p "$WORK/stage/translations"
+cp "$ROOT"/translations/pt-BR/*.txt "$WORK/stage/translations/"
 cp "$ROOT/installer/README.pt-BR.txt" "$ROOT/installer/README.txt" "$ROOT/installer/LICENSE-dw1horizon.txt" "$WORK/stage/"
 if [ -n "$ICON" ]; then
   makensis -V2 -DVERSION_NUM="$VNUM" -DSOURCE="$WORK/stage" -DICON="$ICON" -DOUT="$OUT" "$ROOT/installer/DigimonWorld.nsi"

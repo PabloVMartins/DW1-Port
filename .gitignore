@@ -19,3 +19,5 @@ log.txt
 inputs.txt
 dialogues*.txt
 menus*.txt
+!translations/
+!translations/**
