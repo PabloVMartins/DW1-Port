@@ -1,4 +1,5 @@
 #include "trapacas.h"
+#include "new_digimon.h"
 #include <time.h>
 /* Ponto de entrada do port: prepara disco, memoria, janela e chama o main() do jogo
    (compilado como dw_game_main).
@@ -407,6 +408,15 @@ int main(int argc, char **argv)
         dw_debug = 1;
     }
     dw_vsync_hook = on_vsync;
+    {   /* new species: <game folder>/New Digimon (DW_NEW_DIGIMON overrides the folder) */
+        char nd[1100];
+        const char *ov = getenv("DW_NEW_DIGIMON");
+        int n;
+        if (ov) snprintf(nd, sizeof nd, "%s", ov);
+        else snprintf(nd, sizeof nd, "%.*sNew Digimon", (int)(strlen(installed) - strlen("DigimonWorld.dat")), installed);
+        n = dw_new_digimon_load(nd);
+        if (n) printf("[port] %d new Digimon\n", n);
+    }
     printf("[port] iniciando o jogo\n");
     {   /* threads da GPU de alta resolucao: uma por processador (ate 16) */
         extern int dw_cpu_count(void);
