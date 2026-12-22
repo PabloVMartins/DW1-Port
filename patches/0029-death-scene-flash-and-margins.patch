@@ -1,0 +1,114 @@
+# port: death scene: the flash is drawn on every render pass (no flicker at 60 fps) and the flash and iris cover the widescreen margins
+--- a/src/murd/murd.c
++++ b/src/murd/murd.c
+@@ -171,6 +171,17 @@
+ };
+ // clang-format on
+ 
++/* port: the death flash used to be drawn from the tick; with several render passes per tick (60 fps)
++   it only showed on the first pass and flickered. The tick now stores the colour and the render
++   function draws it on every pass. */
++static VECTOR dwMurdFadeColor;
++static int dwMurdFadeOn;
++static void dwMurdFade(VECTOR *color)
++{
++	dwMurdFadeColor = *color;
++	dwMurdFadeOn = 1;
++}
++
+ GARBAGE(MURD_tickScene, 9);
+ 
+ void MURD_tickScene(int32_t instanceId)
+@@ -235,7 +246,7 @@
+ 
+ 		color.vx = lerp(0, 0xa0, 0x5f, 0x87, scene->timer);
+ 		color.vy = color.vz = color.vx;
+-		MURD_renderFullscreenFade(&color);
++		dwMurdFade(&color);
+ 		if (scene->timer < 0x87) {
+ 			break;
+ 		}
+@@ -246,7 +257,7 @@
+ 	case 4: {
+ 		VECTOR color = MURD_FLASH_HOLD_1;
+ 
+-		MURD_renderFullscreenFade(&color);
++		dwMurdFade(&color);
+ 		if (UI_BOX_DATA[3].state != 0) {
+ 			break;
+ 		}
+@@ -256,7 +267,7 @@
+ 	case 5: {
+ 		VECTOR color = MURD_FLASH_HOLD_2;
+ 
+-		MURD_renderFullscreenFade(&color);
++		dwMurdFade(&color);
+ 		waitForDeathMapLoading(0);
+ 		changeToDeathMap();
+ 		tamerSetFullState(0x13, 1);
+@@ -268,7 +279,7 @@
+ 	case 6: {
+ 		VECTOR color = MURD_FLASH_HOLD_3;
+ 
+-		MURD_renderFullscreenFade(&color);
++		dwMurdFade(&color);
+ 		if (scene->timer < 0x91) {
+ 			break;
+ 		}
+@@ -281,7 +292,7 @@
+ 
+ 		color.vx = lerp(0xa0, 0, 0x91, 0xb9, scene->timer);
+ 		color.vy = color.vz = color.vx;
+-		MURD_renderFullscreenFade(&color);
++		dwMurdFade(&color);
+ 		if (scene->timer < 0xb9) {
+ 			break;
+ 		}
+@@ -320,6 +331,10 @@
+ 		}
+ 		MURD_renderIris(scene->entity, 0, 0x23, scene->timer);
+ 	}
++
++	if (dwMurdFadeOn) {
++		MURD_renderFullscreenFade(&dwMurdFadeColor);
++	}
+ }
+ 
+ void MURD_initializeOrderingTables(void)
+@@ -456,7 +471,11 @@
+ 	SetSemiTrans(prim, 1);
+ 	prim->tpage = getTPage(1, 2, 832, 256);
+ 	prim->clut = getClut(0, 487);
+-	setXYWH(prim, -0xa0, -0x78, 320, 240);
++	{
++		extern int dw_ws_margin_px(void);
++		int m = dw_ws_margin_px();
++		setXYWH(prim, -0xa0 - m, -0x78, 320 + 2 * m, 240);
++	}
+ 	setUVWH(prim, 0, 0x80, 3, 3);
+ 	setRGB0(prim, color->vx, color->vy, color->vz);
+ 	AddPrim(ACTIVE_ORDERING_TABLE->org + layer, prim);
+@@ -617,6 +636,7 @@
+ 		prim->tpage = getTPage(1, 2, 832, 256);
+ 		prim->clut = getClut(0, 487);
+ 		setUVWH(prim, 0, 0x80, 3, 3);
++		{ extern int dw_ws_margin_px(void); int m = dw_ws_margin_px(); lx -= m; lw += m; }
+ 		setXYWH(prim, lx, ly, lw, lh);
+ 		AddPrim(ACTIVE_ORDERING_TABLE->org + layer, prim++);
+ 	}
+@@ -632,6 +652,7 @@
+ 		prim->tpage = getTPage(1, 2, 832, 256);
+ 		prim->clut = getClut(0, 487);
+ 		setUVWH(prim, 0, 0x80, 3, 3);
++		{ extern int dw_ws_margin_px(void); rw += dw_ws_margin_px(); }
+ 		setXYWH(prim, rx, ry, rw, rh);
+ 		AddPrim(ACTIVE_ORDERING_TABLE->org + layer, prim++);
+ 	}
+@@ -756,6 +777,7 @@
+ 		return scene->timer;
+ 	}
+ 
++	dwMurdFadeOn = 0;
+ 	addObject(0x60a, id, MURD_tickScene, (RenderFunction)MURD_renderScene);
+ 
+ 	scene->timer = 0;
