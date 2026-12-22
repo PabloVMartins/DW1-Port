@@ -1304,7 +1304,7 @@ Pausa
 
 #B2AA1450
 =
-Iniciar    Como jogar 
+Iniciar|Como jogar
 
 #60AD9EC4
 =

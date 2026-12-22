@@ -56,6 +56,7 @@ static const Comp COMPS[] = {
     { "Tree |Fresh|Training               |\201\242Select", 19 },
     { "Rookie|Champion", 14 },
     { "Year|Day", 2 },
+    { "Start Game|Explain Game", 15 },   /* curling start menu: two rows cut from one string at 83 px */
 };
 #define N_COMPS ((int)(sizeof COMPS / sizeof COMPS[0]))
 #define MAX_GROUPS 8
