@@ -3,8 +3,9 @@ Digimon World - port nativo para Windows (experimental)
 
 JOGAR
   Menu Iniciar > Digimon World, ou o atalho na area de trabalho.
-  Os dados do jogo foram copiados da sua imagem para DigimonWorld.dat nesta pasta;
-  a imagem original nao e mais necessaria.
+  Na primeira vez, o menu abre direto e pede o disco do seu jogo (.bin, .cue, .img ou .iso):
+  cole o caminho ou use Procurar, e aperte Instalar. Os dados sao copiados para
+  DigimonWorld.dat nesta pasta; depois o botao vira Jogar e o disco nao e mais necessario.
 
 CONTROLES
   Controle (gamepad): botoes pela posicao do controle de PlayStation; pode conectar com o

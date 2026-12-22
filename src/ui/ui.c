@@ -437,8 +437,77 @@ static float lang_row(float y)
     return y + 70;
 }
 
+/* the right-most part of s that fits in w pixels (long paths are cut on the left) */
+static const char *fit_tail(int f, float size, const char *s, float w)
+{
+    size_t n = strlen(s), i = 0;
+    while (i < n && text_w(f, size, s + i) > w) { i++; while (i < n && ((unsigned char)s[i] & 0xC0) == 0x80) i++; }
+    return s + i;
+}
+
+static int button(float x, float y, float w, float h, const char *t, int primary);
+
+static int roms_ready(const Ui *ui)
+{
+    int i;
+    for (i = 0; i < ui->nrom; i++) if (ui->rom[i].state != 1) return 0;
+    return ui->nrom > 0;
+}
+
+/* first run: the game data is not installed yet. Ask for the ROMs, then install. */
+static void page_install(Ui *ui, float y)
+{
+    int i;
+    char s[1300];
+    rrect(MAIN_X, y, MAIN_W, 62, 10, 0x2A1A1E, 255);
+    rrect(MAIN_X, y, 4, 62, 2, C_RED, 255);
+    text(F_BOLD, 14, MAIN_X + 22, y + 26, C_TEXT, 0, T("Falta instalar o jogo", "The game still needs to be installed"));
+    text(F_REG, 12.5f, MAIN_X + 22, y + 46, C_MUTED, 0, T("Indique o disco do seu jogo e aperte Instalar. É feito uma vez só; depois o disco não é mais necessário.", "Point to your game disc and press Install. It is done once; the disc is not needed afterwards."));
+    y += 94;
+    section(y, T("DISCOS NECESSÁRIOS", "REQUIRED DISCS"), NULL, 0, ui);
+    y += 16;
+    for (i = 0; i < ui->nrom; i++) {
+        float fx = MAIN_X, fw = MAIN_W - 130, fh = 38;
+        int foc = ui->rom_focus == i, hvf = hover(fx, y + 26, fw, fh);
+        const char *shown;
+        snprintf(s, sizeof s, "%s  ·  %s", ui->rom[i].title, ui->rom[i].serial);
+        text(F_BOLD, 15, MAIN_X, y + 16, C_TEXT, 0, s);
+        rrect_border(fx, y + 26, fw, fh, 8, foc ? 2 : 1, foc ? C_YELLOW : (hvf ? C_MUTED : C_LINE), 0x0A1522, 255);
+        if (ui->rom[i].path[0]) {
+            shown = fit_tail(F_MED, 14, ui->rom[i].path, fw - 28);
+            text(F_MED, 14, fx + 14, y + 51, C_TEXT, 0, shown);
+            if (foc && ((int)(IN->time * 2) & 1)) rrect(fx + 14 + text_w(F_MED, 14, shown) + 2, y + 35, 2, 20, 0, C_YELLOW, 255);
+        } else {
+            text(F_REG, 14, fx + 14, y + 51, C_DIM, 0, T("Caminho do .bin, .iso ou .cue (cole aqui ou use Procurar)", "Path of the .bin, .iso or .cue (paste here or use Browse)"));
+            if (foc && ((int)(IN->time * 2) & 1)) rrect(fx + 14, y + 35, 2, 20, 0, C_YELLOW, 255);
+        }
+        if (clicked(fx, y + 26, fw, fh)) ui->rom_focus = i;
+        else if (IN->mclick && !hvf) { if (ui->rom_focus == i && !hover(MAIN_X + fw + 12, y + 26, 118, fh)) ui->rom_focus = -1; }
+        if (!ui->installing && button(MAIN_X + fw + 12, y + 26, 118, fh, T("Procurar...", "Browse..."), 0)) { ui->action = UI_ROM_BROWSE; ui->rom_act = i; }
+        switch (ui->rom[i].state) {
+        case 1: dot(MAIN_X + 6, y + 84, C_GREEN, 0); text(F_REG, 13, MAIN_X + 20, y + 89, C_GREEN, 0, T("Disco reconhecido", "Disc recognized")); break;
+        case 2: dot(MAIN_X + 6, y + 84, C_RED, 0); text(F_REG, 13, MAIN_X + 20, y + 89, C_RED, 0, T("Não consegui abrir este arquivo", "Could not open this file")); break;
+        case 3: dot(MAIN_X + 6, y + 84, C_RED, 0); text(F_REG, 13, MAIN_X + 20, y + 89, C_RED, 0, T("Este não é o disco certo (precisa ser o americano, SLUS-01032)", "This is not the right disc (it must be the US one, SLUS-01032)")); break;
+        default: dot(MAIN_X + 6, y + 84, C_MUTED, 1); text(F_REG, 13, MAIN_X + 20, y + 89, C_MUTED, 0, T("Aguardando o caminho", "Waiting for the path")); break;
+        }
+        y += 112;
+    }
+    if (ui->installing || ui->inst_err) {
+        float bw = MAIN_W;
+        rrect(MAIN_X, y, bw, 14, 7, C_PANEL2, 255);
+        if (ui->installing && ui->inst_pct > 0) rrect(MAIN_X, y, bw * (float)ui->inst_pct / 100.0f, 14, 7, C_YELLOW, 255);
+        if (ui->installing) {
+            snprintf(s, sizeof s, T("Instalando... %d%%  (não feche o menu)", "Installing... %d%%  (do not close the menu)"), ui->inst_pct);
+            text(F_REG, 13, MAIN_X, y + 36, C_TEXT, 0, s);
+        } else
+            text(F_REG, 13, MAIN_X, y + 36, C_RED, 0, ui->inst_err == 4 ? T("Falhou ao gravar: falta espaço no disco ou a pasta não permite gravar.", "Failed to write: out of disk space or the folder is read-only.") :
+                                                                           T("A instalação falhou. Confira o arquivo do disco e tente de novo.", "The install failed. Check the disc file and try again."));
+    }
+}
+
 static void page_play(Ui *ui, float y)
 {
+    if (!ui->data_ok) { page_install(ui, y); return; }
     /* faixa de dicas, como o aviso de atualizacao da referencia */
     rrect(MAIN_X, y, MAIN_W, 62, 10, 0x2A2412, 255);
     rrect(MAIN_X, y, 4, 62, 2, C_YELLOW, 255);
@@ -664,6 +733,7 @@ void ui_init(Ui *ui)
 {
     memset(ui, 0, sizeof *ui);
     ui->page = UI_PAGE_PLAY;
+    ui->rom_focus = -1;
     ui->version = "";
     ui->url = "";
 }
@@ -739,6 +809,22 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
     default: page_about(ui, y + 10); break;
     }
 
+    /* text field of the ROM path */
+    if (ui->rom_focus >= 0 && ui->rom_focus < ui->nrom && !ui->installing) {
+        char *pth = ui->rom[ui->rom_focus].path;
+        size_t l = strlen(pth);
+        int changed = 0;
+        if (in->text[0]) {
+            size_t k = strlen(in->text);
+            if (l + k < sizeof ui->rom[0].path) { memcpy(pth + l, in->text, k + 1); changed = 1; }
+        }
+        if (in->key_back && l > 0) {
+            do l--; while (l > 0 && ((unsigned char)pth[l] & 0xC0) == 0x80);
+            pth[l] = 0; changed = 1;
+        }
+        if (changed) { ui->action = UI_ROM_CHANGED; ui->rom_act = ui->rom_focus; }
+    }
+
     /* rodape */
     rrect(220, UI_H - 62, UI_W - 220, 1, 0, C_LINE, 255);
     {
@@ -756,13 +842,26 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
     {
         float bx = UI_W - 32 - 190, by = UI_H - 52;
         int hv = hover(bx, by, 190, 42);
+        if (!ui->data_ok) {   /* the big button is Install until the game data exists */
+            int can = roms_ready(ui) && !ui->installing;
+            char lb[48];
+            if (can) rrect_grad(bx, by, 190, 42, 10, hv ? 0xFFD54A : C_YELLOW, hv ? 0xFF8C2A : C_ORANGE);
+            else rrect(bx, by, 190, 42, 10, C_PANEL2, 255);
+            if (ui->installing) snprintf(lb, sizeof lb, T("Instalando %d%%", "Installing %d%%"), ui->inst_pct);
+            else snprintf(lb, sizeof lb, "%s", T("Instalar", "Install"));
+            text(F_BOLD, 16, bx + 95, by + 27, can ? C_DARK : C_DIM, 1, lb);
+            if (can && clicked(bx, by, 190, 42)) ui->action = UI_INSTALL;
+        } else {
         rrect_grad(bx, by, 190, 42, 10, hv ? 0xFFD54A : C_YELLOW, hv ? 0xFF8C2A : C_ORANGE);
         tri(bx + 62, by + 14, bx + 62, by + 28, bx + 74, by + 21, C_DARK);
         text(F_BOLD, 16, bx + 84, by + 27, C_DARK, 0, T("Jogar", "Play"));
         if (clicked(bx, by, 190, 42)) ui->action = UI_PLAY;
+        }
     }
     if (!ui->capturing) {
-        if (in->key_enter || in->pad_start) ui->action = UI_PLAY;
+        if (ui->data_ok && ui->rom_focus < 0 && (in->key_enter || in->pad_start)) ui->action = UI_PLAY;
+        else if (!ui->data_ok && ui->rom_focus >= 0 && in->key_enter) ui->rom_focus = -1;
+        else if (!ui->data_ok && in->key_enter && roms_ready(ui) && !ui->installing) ui->action = UI_INSTALL;
         if (in->key_esc) ui->action = UI_QUIT;
     }
 }

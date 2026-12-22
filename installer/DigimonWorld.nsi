@@ -28,10 +28,6 @@ VIAddVersionKey /LANG=1046 "LegalCopyright" "Projeto aberto. Os dados do jogo ve
 VIAddVersionKey /LANG=1046 "FileVersion" "${VERSAO}"
 VIAddVersionKey /LANG=1046 "ProductVersion" "${VERSAO}"
 
-Var Imagem
-Var CampoImagem
-Var Dialogo
-
 !ifdef ICONE
   !define MUI_ICON "${ICONE}"
   !define MUI_UNICON "${ICONE}"
@@ -39,14 +35,17 @@ Var Dialogo
 !define MUI_ABORTWARNING
 !define MUI_COMPONENTSPAGE_NODESC
 !define MUI_WELCOMEPAGE_TITLE "Instalação do ${NOME}"
-!define MUI_WELCOMEPAGE_TEXT "Este instalador prepara o port nativo do Digimon World (PlayStation, versão americana) para rodar no Windows.$\r$\n$\r$\nO port não inclui nada do jogo: você vai indicar a imagem do SEU disco (.bin, .cue, .img ou .iso). Os dados são copiados para a pasta do jogo e, depois de instalado, a imagem não é mais necessária.$\r$\n$\r$\nSão necessários cerca de 400 MB livres."
+!define MUI_WELCOMEPAGE_TEXT "Este instalador coloca o port nativo do Digimon World (PlayStation, versão americana) no seu computador.$$
+$$
+O port não inclui nada do jogo. Na primeira vez que você abrir o Digimon World, o menu pede o disco do SEU jogo (.bin, .cue, .img ou .iso) e faz a instalação dos dados; depois disso o disco não é mais necessário.$$
+$$
+São necessários cerca de 400 MB livres."
 !insertmacro MUI_PAGE_WELCOME
-Page custom PaginaImagem PaginaImagemSair
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\DigimonWorld.exe"
-!define MUI_FINISHPAGE_RUN_TEXT "Jogar agora"
+!define MUI_FINISHPAGE_RUN_TEXT "Abrir o Digimon World agora"
 !define MUI_FINISHPAGE_SHOWREADME "$INSTDIR\LEIA-ME.txt"
 !define MUI_FINISHPAGE_SHOWREADME_TEXT "Abrir o LEIA-ME"
 !define MUI_FINISHPAGE_SHOWREADME_NOTCHECKED
@@ -55,64 +54,14 @@ Page custom PaginaImagem PaginaImagemSair
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "PortugueseBR"
 
-Function .onInit
-  InitPluginsDir
-  File "/oname=$PLUGINSDIR\DigimonWorld.exe" "${ORIGEM}\DigimonWorld.exe"
-FunctionEnd
-
-Function PaginaImagem
-  !insertmacro MUI_HEADER_TEXT "Imagem do disco" "Indique a imagem do seu Digimon World (EUA)."
-  nsDialogs::Create 1018
-  Pop $Dialogo
-  ${NSD_CreateLabel} 0 0 100% 36u "Escolha o arquivo da imagem do disco americano (SLUS-01032). Formatos aceitos: .bin, .cue, .img, .iso.$\r$\nCom .iso de 2048 bytes os vídeos ficam desativados; prefira .bin ou .cue."
-  Pop $0
-  ${NSD_CreateText} 0 44u 80% 12u "$Imagem"
-  Pop $CampoImagem
-  ${NSD_CreateBrowseButton} 82% 43u 18% 14u "Procurar..."
-  Pop $0
-  ${NSD_OnClick} $0 Procurar
-  nsDialogs::Show
-FunctionEnd
-
-Function Procurar
-  ${NSD_GetText} $CampoImagem $1
-  nsDialogs::SelectFileDialog open "$1" "Imagens de disco (*.bin;*.cue;*.img;*.iso)|*.bin;*.cue;*.img;*.iso|Todos os arquivos (*.*)|*.*"
-  Pop $1
-  ${If} $1 != ""
-    ${NSD_SetText} $CampoImagem $1
-  ${EndIf}
-FunctionEnd
-
-Function PaginaImagemSair
-  ${NSD_GetText} $CampoImagem $Imagem
-  ${If} $Imagem == ""
-    MessageBox MB_ICONEXCLAMATION "Escolha a imagem do disco."
-    Abort
-  ${EndIf}
-  nsExec::ExecToStack '"$PLUGINSDIR\DigimonWorld.exe" --verificar "$Imagem"'
-  Pop $0
-  Pop $1
-  ${If} $0 != 0
-    MessageBox MB_ICONSTOP "Esta imagem não pode ser usada:$\r$\n$\r$\n$1"
-    Abort
-  ${EndIf}
-FunctionEnd
-
 Section "Jogo (obrigatório)" SecJogo
   SectionIn RO
-  AddSize 380000
+  AddSize 400000
   SetOutPath "$INSTDIR"
   File "${ORIGEM}\DigimonWorld.exe"
   File "${ORIGEM}\LEIA-ME.txt"
   File "${ORIGEM}\README.txt"
   File "${ORIGEM}\LICENCA-dw1horizon.txt"
-  DetailPrint "Copiando os dados do jogo da sua imagem (pode levar alguns instantes)..."
-  nsExec::ExecToLog '"$INSTDIR\DigimonWorld.exe" --instalar "$Imagem" "$INSTDIR\DigimonWorld.dat"'
-  Pop $0
-  ${If} $0 != 0
-    MessageBox MB_ICONSTOP "Não foi possível copiar os dados do jogo (código $0). Veja os detalhes na lista acima."
-    Abort
-  ${EndIf}
 
   WriteUninstaller "$INSTDIR\Desinstalar.exe"
   WriteRegStr HKCU "${UNINST}" "DisplayName" "${NOME}"

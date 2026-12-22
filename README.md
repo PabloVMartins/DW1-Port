@@ -23,7 +23,7 @@ Experimental, but playable through everything tested so far:
   interpreter, on top of an emulated SPU (24 ADPCM voices, ADSR, reverb);
 - STR movies (MDEC + XA audio), memory card in a `.mcd` file (emulator format),
   keyboard and controller (SDL3);
-- a launcher menu (image, sound, controls, saves, mods) and an installer that copies the data
+- a launcher menu (image, sound, controls, saves, mods) and a first-run install (the launcher asks for your disc and copies the data)
   from the user's disc image.
 
 PS1 behaviours the game relies on and that the port emulates: reads and writes through null
@@ -40,8 +40,11 @@ and fixed RAM addresses (2 MB window at `0x80000000`).
 
 ## Playing
 
-Use the installer (`Instalar Digimon World.exe`) and point it to your disc image
-(`.bin`/`.cue`/`.img`/`.iso`). Or run it directly with the image:
+Run the installer (`Instalar Digimon World.exe`), then open the game. The first time, the launcher
+opens directly with Play disabled and asks for the disc of each required game (today only
+Digimon World, US): paste the path of the image (`.bin`/`.cue`/`.img`/`.iso`) or use Browse, then press
+**Install**. The data is copied once to `DigimonWorld.dat`; when it finishes, the button becomes **Play**.
+Or run it directly with the image:
 
 ```
 DigimonWorld.exe "path\Digimon World.bin" [--sem-som] [--sem-videos] [--cartao file.mcd]

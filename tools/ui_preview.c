@@ -30,6 +30,14 @@ int main(int argc, char **argv)
     ui.data_ok = 1; ui.card_exists = 1; ui.card_saves = 1; ui.card_blocks = 1;
     snprintf(ui.card_path, sizeof ui.card_path, "C:\\Users\\Pablo\\AppData\\Local\\Programs\\Digimon World\\cartao1.mcd");
     snprintf(ui.pad_name, sizeof ui.pad_name, "8BitDo Pro 2");
+    if (getenv("UI_NODATA")) {   /* first run: ask for the disc */
+        const char *st = getenv("UI_NODATA");
+        ui.data_ok = 0; ui.nrom = 1; ui.rom[0].title = "Digimon World"; ui.rom[0].serial = "SLUS-01032";
+        ui.rom_focus = 0;
+        if (st[0] == '1') { snprintf(ui.rom[0].path, sizeof ui.rom[0].path, "Z:\\Jogos\\Emuladores\\PS1\\Rom\\Digimon World 1.bin"); ui.rom[0].state = 1; }
+        if (st[0] == '2') { snprintf(ui.rom[0].path, sizeof ui.rom[0].path, "Z:\\Jogos\\Outro Jogo.bin"); ui.rom[0].state = 3; }
+        if (st[0] == '3') { snprintf(ui.rom[0].path, sizeof ui.rom[0].path, "Z:\\Jogos\\Emuladores\\PS1\\Rom\\Digimon World 1.bin"); ui.rom[0].state = 1; ui.installing = 1; ui.inst_pct = 43; }
+    }
     for (p = 0; p < UI_NPAGES; p++) {
         memset(&in, 0, sizeof in);
         in.mx = -1; in.my = -1;

@@ -3,8 +3,9 @@ Digimon World - native port for Windows (experimental)
 
 PLAYING
   Start menu > Digimon World, or the desktop shortcut.
-  The game data was copied from your disc image to DigimonWorld.dat in this folder;
-  the original image is no longer needed.
+  The first time, the menu opens directly and asks for your game disc (.bin, .cue, .img or .iso):
+  paste the path or use Browse, then press Install. The data is copied to DigimonWorld.dat
+  in this folder; after that the button becomes Play and the disc is no longer needed.
 
 CONTROLS
   Controller (gamepad): buttons follow the PlayStation controller layout; it can be connected

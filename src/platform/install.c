@@ -97,6 +97,17 @@ static int check(const char *img, char *why, size_t wsz)
     return 0;
 }
 
+/* used by the launcher: 0 = a valid Digimon World (USA) image; 2 = cannot open; 3 = other game */
+int dw_image_check(const char *in)
+{
+    char img[1024], why[256];
+    resolve(in, img, sizeof img);
+    return check(img, why, sizeof why);
+}
+
+/* progress of dw_install_image, read by the launcher thread (0..100, -1 = failed) */
+volatile int dw_inst_pct;
+
 int dw_verify_image(const char *in)
 {
     char img[1024], why[256];
@@ -117,6 +128,7 @@ int dw_install_image(const char *in, const char *dst)
     int r, last = -1;
     size_t k;
     resolve(in, img, sizeof img);
+    dw_inst_pct = 0;
     if (!buf) return 4;
     if ((r = check(img, why, sizeof why))) { printf("ERRO: %s\n", why); return r; }
     s = fopen(img, "rb");
@@ -132,15 +144,18 @@ int dw_install_image(const char *in, const char *dst)
     o = fopen(tmp, "wb");
     if (!o) { fclose(s); printf("ERRO: nao consegui criar %s\n", tmp); return 4; }
     printf("Copiando os dados do jogo...\n");
+    dw_inst_pct = 0;
     while ((k = fread(buf, 1, 1 << 20, s)) > 0) {
         if (fwrite(buf, 1, k, o) != k) { fclose(s); fclose(o); remove(tmp); printf("ERRO: falta espaco no disco?\n"); return 4; }
         done += (long long)k;
+        if (total > 0) dw_inst_pct = (int)(done * 100 / total);
         if (total > 0 && (int)(done * 10 / total) != last) { last = (int)(done * 10 / total); printf("  %d%%\n", last * 10); fflush(stdout); }
     }
     fclose(s);
     if (fclose(o)) { remove(tmp); printf("ERRO: falha ao gravar\n"); return 4; }
     remove(dst);
     if (rename(tmp, dst)) { remove(tmp); printf("ERRO: nao consegui gravar %s\n", dst); return 4; }
+    dw_inst_pct = 100;
     printf("Pronto.\n");
     return 0;
 }
