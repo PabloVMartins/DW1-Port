@@ -1,0 +1,34 @@
+# port: widescreen -- the far mist layer follows the camera 1:1 on both axes (the original 1.2x stays in 4:3)
+--- a/src/main/overworld.c
++++ b/src/main/overworld.c
+@@ -961,7 +961,7 @@
+ 		MIST_X_OFFSETS[1] += 0x280;
+ 	}
+ 
+-	MAIN_D_80134228[0] += (int16_t)(cameraDeltaX * 12 / 10);
++	{ extern int dw_ws_margin_px(void); MAIN_D_80134228[0] += (int16_t)(dw_ws_margin_px() > 0 ? cameraDeltaX : cameraDeltaX * 12 / 10); }
+ 	if (PLAYTIME_FRAMES % 2 == 0) {
+ 		MAIN_D_80134228[0]++;
+ 	}
+@@ -986,7 +986,7 @@
+ 		MAIN_D_80134228[1] += 0x280;
+ 	}
+ 
+-	MIST_FAR_Y[0] += (int16_t)(cameraDeltaY * 12 / 10);
++	{ extern int dw_ws_margin_px(void); MIST_FAR_Y[0] += (int16_t)(dw_ws_margin_px() > 0 ? cameraDeltaY : cameraDeltaY * 12 / 10); }
+ 	if (MIST_FAR_Y[0] >= 0x78) {
+ 		MIST_FAR_Y[0] -= 0x1e0;
+ 	}
+--- a/src/main/main.c
++++ b/src/main/main.c
+@@ -4969,8 +4969,8 @@
+ 			}
+ 			MOD_MIST_SHIFT[0] = sx;
+ 			MOD_MIST_SHIFT[1] = sy;
+-			MOD_MIST_SHIFT_FAR_Y = sy * 12 / 10;
+-			MOD_MIST_SHIFT[2] = sx * 12 / 10;
++			MOD_MIST_SHIFT_FAR_Y = modMistExternal() ? sy : sy * 12 / 10;
++			MOD_MIST_SHIFT[2] = modMistExternal() ? sx : sx * 12 / 10;
+ 		}
+ 		modCamApplied = 1;
+ 		modInterpLastPassLerped = 1;
