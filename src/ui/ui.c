@@ -929,9 +929,11 @@ int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
         if (changed) { ch_sel = 0; ch_ptop = 0; }
         if (o->up && ch_sel > 0) ch_sel--;
         if (o->down && ch_sel < ch_nidx - 1) ch_sel++;
-        if (o->wheel != 0) { ch_ptop += o->wheel > 0 ? -3 : 3; }
-        if (ch_sel < ch_ptop) ch_ptop = ch_sel;
-        if (ch_sel >= ch_ptop + PROWS) ch_ptop = ch_sel - PROWS + 1;
+        if (o->up || o->down || changed || o->back || was_pick == 0) {   /* teclado: a lista segue a selecao */
+            if (ch_sel < ch_ptop) ch_ptop = ch_sel;
+            if (ch_sel >= ch_ptop + PROWS) ch_ptop = ch_sel - PROWS + 1;
+        }
+        if (o->wheel != 0) ch_ptop += o->wheel > 0 ? -3 : 3;   /* roda: rola livre, a selecao fica onde esta */
         if (ch_ptop > ch_nidx - PROWS) ch_ptop = ch_nidx - PROWS;
         if (ch_ptop < 0) ch_ptop = 0;
         rrect(0, 0, CHEAT_W, CHEAT_H, 0, 0x000000, 170);

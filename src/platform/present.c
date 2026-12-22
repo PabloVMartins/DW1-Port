@@ -210,7 +210,7 @@ int dw_present_frame(void)
             if (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) { if (dwc_open) SDL_ShowCursor(); else SDL_HideCursor(); }
         }
         else if (dwc_open && (e.type == SDL_EVENT_MOUSE_MOTION || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
-                              e.type == SDL_EVENT_MOUSE_WHEEL ||
+                              e.type == SDL_EVENT_MOUSE_WHEEL || e.type == SDL_EVENT_TEXT_INPUT ||
                               (e.type == SDL_EVENT_KEY_DOWN && e.key.key != SDLK_F12 && e.key.key != SDLK_F10 &&
                                e.key.key != SDLK_F11 && !(e.key.mod & SDL_KMOD_ALT)))) cheat_event(&e);
         else if (e.type == SDL_EVENT_QUIT) running = 0;
