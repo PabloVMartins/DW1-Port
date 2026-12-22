@@ -17,3 +17,8 @@ SLUS_*
 *.wav
 log.txt
 controles.txt
+# models converted from other games
+*.MMD
+*.TIM
+*_skeleton.bin
+New Digimon/

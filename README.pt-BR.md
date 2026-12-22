@@ -52,6 +52,10 @@ e o memory card do começo na pasta `Depuracao`. `--gravar controles.txt` grava 
 quadro a quadro e `--reproduzir` repete a partida exatamente (o jogo é determinístico);
 `--debug` gera log detalhado.
 
+### Digimon novos
+
+Espécies que não existem no disco são lidas de `New Digimon/<número>_<nome>/`, ao lado do executável, com números de 180 a 211. Cada pasta tem o modelo (`.MMD`), a textura (`.TIM`), o esqueleto (`*_skeleton.bin`) e um `digimon.txt` com nome, tamanho, nível, técnicas e qual espécie original empresta o esqueleto (`body`) e os dados de criação (`care`). Eles não substituem ninguém, aparecem na lista de Digimon do painel de testes e ficam guardados no save. Uma pasta com problema é ignorada e o motivo vai para `New Digimon/problems.txt`; um save cuja espécie sumiu abre como Agumon. Ainda não fazem parte da árvore de evolução. As chaves do `digimon.txt` estão listadas no início de `src/platform/new_digimon.c`. Os modelos saem dos discos do próprio jogador e não devem ir para o repositório.
+
 ### Painel de testes (F1)
 
 Ligue o **Painel de testes** na aba Mods do menu (`painel_de_testes = 1` no `DigimonWorld.ini`) e aperte **F1** no jogo para abrir um painel sobre a janela (teclado e mouse); o jogo continua rodando, mas ignora a própria entrada enquanto o painel está aberto. **Tab** troca de grupo, **↑/↓** escolhe a linha, **←/→** muda o valor (**Shift** = passo grande), **Enter** executa uma ação. Clique em um número para digitá-lo. Listas longas (Digimon, técnicas, mapas, itens) abrem um seletor com busca. Grupos: stats e cuidado do parceiro, evolução e técnicas, teleporte e tempo (mais flags da história), itens e dinheiro. Evoluir e teleportar só funcionam no campo, fora de menus e cenas. As alterações valem direto no save atual.

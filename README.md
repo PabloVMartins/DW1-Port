@@ -52,6 +52,10 @@ recording), which saves the controls, the log and the starting memory card in th
 folder. `--gravar controles.txt` records the controls frame by frame and `--reproduzir`
 replays the session exactly (the game is deterministic); `--debug` writes a detailed log.
 
+### New Digimon
+
+Species that are not on the disc are read from `New Digimon/<number>_<name>/` next to the executable, numbers 180 to 211. Each folder has the model (`.MMD`), the texture (`.TIM`), the skeleton (`*_skeleton.bin`) and a `digimon.txt` with name, size, level, techniques and which original species lends the skeleton (`body`) and the raising data (`care`). They replace nobody, show up in the test panel's Digimon list and are kept in the save. A folder with a problem is skipped and the reason is written to `New Digimon/problems.txt`; a save whose species is missing opens as Agumon. They are not in the evolution tree yet. The keys of `digimon.txt` are listed at the top of `src/platform/new_digimon.c`. Models come from the player's own discs and must not be committed.
+
 ### Test panel (F1)
 
 Turn on **Test panel** in the launcher's Mods tab (`painel_de_testes = 1` in `DigimonWorld.ini`), then press **F1** in the game to open a panel over the window (keyboard and mouse); the game keeps running but ignores its own input meanwhile. **Tab** changes group, **Up/Down** picks a row, **Left/Right** changes the value (**Shift** = big step), **Enter** runs an action. Click a number to type it. Long lists (Digimon, moves, maps, items) open a searchable picker. Groups: partner stats and care, evolution and moves, teleport and time (plus story flags), items and money. Evolution and teleport only work in the field, outside menus and scenes. Changes apply directly to the current save.
