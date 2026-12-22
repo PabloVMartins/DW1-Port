@@ -17695,3 +17695,61 @@ Mas temos itens demais.
 #4FCC564D
 =
 Segure firme!
+#6241C9E3
+=
+Ei, pessoal, se querem
+passar por aqui,
+não deixem suas coisas!
+
+#081A86B8
+=
+Tirei a pedra!
+Isto é...
+
+#A144E404
+=
+Às vezes, se MetalGreymon
+enfraquece, ele digivolve
+para SkullGreymon.
+
+#151AFFB1
+=
+Provavelmente. Enfim, vou
+ver como está a ilha.
+Até mais!
+
+#D9E4BE63
+=
+Você pode juntar cartas,
+pontos de Mérito e
+trocá-los por Itens.
+
+#46F4114E
+=
+Quero lutar na Arena.
+Parece que nós,
+a Tribo Gekomon,
+
+#EABEF501
+=
+É, somos do interior,
+mas também temos orgulho!
+Croac.
+
+#A341704A
+=
+Se eu ganhar, você vem
+comigo para a cidade. Certo?
+Então, vamos lá.
+
+#EE633EED
+=
+Tentar por 100 bits
+Agora não
+
+#5A91780E
+=
+Monochromon veio aqui falar
+sobre trabalhar como
+gerente da loja de Itens.
+

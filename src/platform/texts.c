@@ -74,7 +74,11 @@ static int parse_page(const uint8_t *s, int n, int p)
     int q = p, chars = 0;
     while (q < n) {
         int c = s[q++];
-        if (c == 0) return -1;
+        if (c == 0) {
+            /* a blank 00 00 pair left inside a few original pages (the game draws nothing after it) */
+            if (q < n && s[q] == 0 && chars) { q++; chars++; continue; }
+            return -1;
+        }
         if (is_control(c)) {
             int k = operand_len(c);
             if (q + k > n) return -1;
