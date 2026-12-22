@@ -54,7 +54,7 @@ quadro a quadro e `--reproduzir` repete a partida exatamente (o jogo é determin
 
 ### Painel de testes (F1)
 
-Aperte **F1** no jogo para abrir um painel sobre a janela (teclado e mouse); o jogo continua rodando, mas ignora a própria entrada enquanto o painel está aberto. **Tab** troca de grupo, **↑/↓** escolhe a linha, **←/→** muda o valor (**Shift** = passo grande), **Enter** executa uma ação. Clique em um número para digitá-lo. Listas longas (Digimon, técnicas, mapas, itens) abrem um seletor com busca. Grupos: stats e cuidado do parceiro, evolução e técnicas, teleporte e tempo (mais flags da história), itens e dinheiro. Evoluir e teleportar só funcionam no campo, fora de menus e cenas. As alterações valem direto no save atual.
+Ligue o **Painel de testes** na aba Mods do menu (`painel_de_testes = 1` no `DigimonWorld.ini`) e aperte **F1** no jogo para abrir um painel sobre a janela (teclado e mouse); o jogo continua rodando, mas ignora a própria entrada enquanto o painel está aberto. **Tab** troca de grupo, **↑/↓** escolhe a linha, **←/→** muda o valor (**Shift** = passo grande), **Enter** executa uma ação. Clique em um número para digitá-lo. Listas longas (Digimon, técnicas, mapas, itens) abrem um seletor com busca. Grupos: stats e cuidado do parceiro, evolução e técnicas, teleporte e tempo (mais flags da história), itens e dinheiro. Evoluir e teleportar só funcionam no campo, fora de menus e cenas. As alterações valem direto no save atual.
 
 ## Compilar
 

@@ -203,7 +203,7 @@ int dw_present_frame(void)
     SDL_Event e;
     int w = 0, h = 0, running = 1;
     while (SDL_PollEvent(&e))
-        if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_F1 && !e.key.repeat) {
+        if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_F1 && !e.key.repeat && dw_cfg.mod_trapacas) {
             dwc_open = !dwc_open;
             if (dwc_open) SDL_StartTextInput(win); else SDL_StopTextInput(win);
             ch_in.mclick = 0;

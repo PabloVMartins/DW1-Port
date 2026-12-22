@@ -624,6 +624,11 @@ static void page_mods(Ui *ui, float y)
     row(y, T("Bonus Try com super ajuda", "Bonus Try super help"), T("Roletas procuram o símbolo certo na volta toda (do Vicen04)", "Reels look for the right symbol all the way round (by Vicen04)"));
     dw_cfg.mod_bonus_super = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_bonus_super);
     y += 70;
+    section(y, T("DESENVOLVIMENTO", "DEVELOPMENT"), NULL, 0, ui);
+    y += 12;
+    row(y, T("Painel de testes (F1)", "Test panel (F1)"), T("Abre um painel no jogo: stats, evolução, teleporte, tempo, itens e dinheiro", "Opens an in-game panel: stats, evolution, teleport, time, items and money"));
+    dw_cfg.mod_trapacas = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_trapacas);
+    y += 70;
     section(y, T("CONTROLES", "CONTROLS"), NULL, 0, ui);
     y += 12;
     row(y, T("Correr no R1", "Run with R1"), T("Segurar R1 no mapa corre; andar devagar passa para o R2", "Hold R1 in the field to run; slow walk moves to R2"));
