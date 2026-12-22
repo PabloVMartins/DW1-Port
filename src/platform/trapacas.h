@@ -15,6 +15,11 @@ int dwc_nitems(int g);
 int dwc_item(int g, int i, char *label, int ln, char *value, int vn);
 /* dir: -1/+1 change the value; 0 = run the action. big: 1 = large step. */
 void dwc_adjust(int g, int i, int dir, int big);
+/* rows that choose one entry of a long list (Digimon, move, map, item) get a searchable picker */
+int dwc_choice_count(int g, int i);                    /* 0 = not a list row */
+void dwc_choice_name(int g, int i, int idx, char *out, int n);   /* "" = invalid entry */
+int dwc_choice_get(int g, int i);
+void dwc_choice_set(int g, int i, int idx);
 const char *dwc_status(void);
 /* called once per frame from the game loop (applies queued work, test hook) */
 void dwc_frame(long frame);

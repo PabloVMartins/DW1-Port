@@ -259,6 +259,40 @@ void dwc_adjust(int g, int i, int dir, int big)
 	}
 }
 
+/* ---- searchable picker support ---- */
+int dwc_choice_count(int g, int i)
+{
+	if (g == G_EVO && i == E_SEL) return NUM_DIGIMON;
+	if (g == G_EVO && i == E_MSEL) return 64;
+	if (g == G_TELE && i == T_MAP) return NUM_SCREENS;
+	if (g == G_ITEM && i == I_SEL) return NUM_ITEMS;
+	return 0;
+}
+void dwc_choice_name(int g, int i, int idx, char *out, int n)
+{
+	char nm[40];
+	out[0] = 0;
+	if (g == G_EVO && i == E_SEL && digi_ok(idx)) { trim(nm, sizeof nm, DIGIMON_NAME(idx)); snprintf(out, (size_t)n, "%03d  %s", idx, nm); }
+	else if (g == G_EVO && i == E_MSEL && move_ok(idx)) { trim(nm, sizeof nm, MOVE_NAMES[idx]); snprintf(out, (size_t)n, "%02d  %s", idx, nm); }
+	else if (g == G_TELE && i == T_MAP && map_ok(idx)) { trim(nm, sizeof nm, MAP_NAME_PTR[MAP_ENTRIES[idx].loadingName]); snprintf(out, (size_t)n, "%03d  %s", idx, nm); }
+	else if (g == G_ITEM && i == I_SEL && item_ok(idx)) { trim(nm, sizeof nm, ITEM_PARA[idx].name); snprintf(out, (size_t)n, "%03d  %s", idx, nm); }
+}
+int dwc_choice_get(int g, int i)
+{
+	if (g == G_EVO && i == E_SEL) return sel_digi;
+	if (g == G_EVO && i == E_MSEL) return sel_move;
+	if (g == G_TELE && i == T_MAP) return sel_map;
+	if (g == G_ITEM && i == I_SEL) return sel_item;
+	return 0;
+}
+void dwc_choice_set(int g, int i, int idx)
+{
+	if (g == G_EVO && i == E_SEL) sel_digi = idx;
+	else if (g == G_EVO && i == E_MSEL) sel_move = idx;
+	else if (g == G_TELE && i == T_MAP) sel_map = idx;
+	else if (g == G_ITEM && i == I_SEL) sel_item = idx;
+}
+
 /* test hook: DW_CHEAT_TEST="frame:group:item:dir[:big];..." runs actions at given frames */
 void dwc_frame(long frame)
 {

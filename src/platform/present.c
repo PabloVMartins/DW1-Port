@@ -4,6 +4,7 @@
 #include <SDL3/SDL.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include "config.h"
 #include "trapacas.h"
 #include "../ui/ui.h"
@@ -45,15 +46,19 @@ static void cheat_event(const SDL_Event *e)
     else if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN && e->button.button == SDL_BUTTON_LEFT) {
         ch_in.mx = (e->button.x - ch_x) / ch_k; ch_in.my = (e->button.y - ch_y) / ch_k; ch_in.mclick = 1;
     } else if (e->type == SDL_EVENT_MOUSE_WHEEL) ch_in.wheel += e->wheel.y;
-    else if (e->type == SDL_EVENT_KEY_DOWN) {
+    else if (e->type == SDL_EVENT_TEXT_INPUT) {
+        size_t l = strlen(ch_in.text), n = strlen(e->text.text);
+        if (l + n < sizeof ch_in.text) memcpy(ch_in.text + l, e->text.text, n + 1);
+    } else if (e->type == SDL_EVENT_KEY_DOWN) {
         switch (e->key.key) {
         case SDLK_UP: ch_in.up = 1; break;
         case SDLK_DOWN: ch_in.down = 1; break;
         case SDLK_LEFT: ch_in.left = 1; break;
         case SDLK_RIGHT: ch_in.right = 1; break;
-        case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_SPACE: ch_in.enter = 1; break;
+        case SDLK_RETURN: case SDLK_KP_ENTER: ch_in.enter = 1; break;
+        case SDLK_BACKSPACE: ch_in.back = 1; break;
         case SDLK_TAB: ch_in.tab = 1; break;
-        case SDLK_ESCAPE: dwc_open = 0; break;
+        case SDLK_ESCAPE: ch_in.esc = 1; break;
         default: break;
         }
         ch_in.shift = (e->key.mod & SDL_KMOD_SHIFT) != 0;
@@ -68,7 +73,8 @@ static const uint32_t *cheat_draw(int ow, int oh)
     if (!ch_fb || !ch_rgba) return NULL;
     cheat_rect(ow, oh);
     if (SDL_GetModState() & SDL_KMOD_SHIFT) ch_in.shift = 1;
-    ui_cheat_frame(ch_fb, &ch_in);
+    if (ui_cheat_frame(ch_fb, &ch_in)) { dwc_open = 0; SDL_StopTextInput(win); }
+    ch_in.text[0] = 0; ch_in.back = ch_in.esc = 0;
     ch_in.mclick = 0; ch_in.wheel = 0; ch_in.up = ch_in.down = ch_in.left = ch_in.right = ch_in.enter = ch_in.tab = ch_in.shift = 0;
     for (i = 0; i < CHEAT_W * CHEAT_H; i++) {
         uint32_t c = ch_fb[i];
@@ -199,6 +205,7 @@ int dw_present_frame(void)
     while (SDL_PollEvent(&e))
         if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_F1 && !e.key.repeat) {
             dwc_open = !dwc_open;
+            if (dwc_open) SDL_StartTextInput(win); else SDL_StopTextInput(win);
             ch_in.mclick = 0;
             if (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) { if (dwc_open) SDL_ShowCursor(); else SDL_HideCursor(); }
         }
