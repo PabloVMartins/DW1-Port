@@ -1,0 +1,24 @@
+# port: scripted turns finish when both directions are equally short (exact half-turn softlock; same fix as the Horizon mod)
+--- a/src/main/overworld.c
++++ b/src/main/overworld.c
+@@ -1558,8 +1558,10 @@
+ 	target = *targetAngle;
+ 	cc = *ccDiff;
+ 	cw = *cwDiff;
++	/* port: choose a direction for an exact half-turn too (idea from the Horizon mod, MIT): with both
++	   distances equal no direction was chosen and a scripted turn never finished */
+ 	if (rotation->vy < target) {
+-		if (cc < cw) {
++		if (cc <= cw) {
+ 			rotation->vy -= speed;
+ 			if ((target - 4096) > rotation->vy) {
+ 				rotation->vy = target;
+@@ -1573,7 +1575,7 @@
+ 			}
+ 		}
+ 	} else if (target < rotation->vy) {
+-		if (cc < cw) {
++		if (cc <= cw) {
+ 			rotation->vy -= speed;
+ 			if (rotation->vy < target) {
+ 				rotation->vy = target;
