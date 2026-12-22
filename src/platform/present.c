@@ -30,7 +30,7 @@ void ggl_overlay(int ow, int oh, float dx, float dy, float dw, float dh, const u
 
 /* ---- painel de trapacas (F1) ---- */
 static CheatIn ch_in;
-static uint32_t ch_fb[CHEAT_W * CHEAT_H], ch_rgba[CHEAT_W * CHEAT_H];
+static uint32_t *ch_fb, *ch_rgba;   /* fora do .bss (limite de 16 MB de dados) */
 static SDL_Texture *ch_tex;
 static float ch_x, ch_y, ch_k = 1;      /* retangulo do painel na janela */
 static void cheat_rect(int ow, int oh)
@@ -64,6 +64,8 @@ static const uint32_t *cheat_draw(int ow, int oh)
 {
     int i;
     if (!dwc_open) return NULL;
+    if (!ch_fb) { ch_fb = SDL_malloc(CHEAT_W * CHEAT_H * 4); ch_rgba = SDL_malloc(CHEAT_W * CHEAT_H * 4); }
+    if (!ch_fb || !ch_rgba) return NULL;
     cheat_rect(ow, oh);
     if (SDL_GetModState() & SDL_KMOD_SHIFT) ch_in.shift = 1;
     ui_cheat_frame(ch_fb, &ch_in);
