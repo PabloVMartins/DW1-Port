@@ -19,7 +19,7 @@
  		SetRotMatrix(&GsWSMATRIX);
  		SetTransMatrix(&GsWSMATRIX);
  		copyVector(&target, &CAMERA_TARGET);
-@@ -5252,6 +5258,29 @@
+@@ -5252,6 +5258,30 @@
  
  	cameraIsAtEdge(&atEdgeX, &atEdgeY);
  
@@ -40,6 +40,7 @@
 +		DRAWING_OFFSET_Y = CAMERA_MOVE_DIFF_Y;
 +		MAP_TILE_DATA.cameraX = CAMERA_MOVE_FINAL_X;
 +		MAP_TILE_DATA.cameraY = CAMERA_MOVE_FINAL_Y;
++		cameraIsAtEdge(&atEdgeX, &atEdgeY); /* put the camera back inside the map limits (no black border) */
 +		atEdgeX = 0;
 +		atEdgeY = 0;
 +		dwCamFrames = 0;
