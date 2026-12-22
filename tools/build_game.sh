@@ -122,7 +122,7 @@ python3 "$ROOT/tools/embed_fonts.py" "$OBJ/fonts_data.c"
 python3 "$ROOT/tools/gen_menu_strings.py" "$OBJ/gen/text" "$OBJ/menu_strings.c"
 PSRC="src/gs/*.c src/gte/gte.c src/gte/libgte_math.c src/gpu/libgpu_api.c src/gpu/gpu.c \
       src/platform/psx_cd.c src/platform/psx_sys.c src/platform/psx_pad.c src/platform/psx_stubs.c src/platform/psx_card.c src/platform/psx_snd.c src/platform/psx_movie.c src/platform/install.c src/platform/texts.c src/platform/menu_texts.c src/platform/label_patch.c $OBJ/menu_strings.c src/platform/fatal_msg.c src/platform/config.c src/platform/png_write.c src/ui/launcher_sdl.c src/spu/spu.c \
-      src/platform/game_main.c src/platform/psx_ram.c src/platform/nullpage.c src/psx/psx_mem.c src/psx/mips.c src/disc/disc.c"
+      src/platform/game_main.c src/platform/psx_ram.c src/platform/nullpage.c src/platform/watchdog.c src/psx/psx_mem.c src/psx/mips.c src/disc/disc.c"
 [ -n "$SDL" ] && PSRC="$PSRC src/platform/present.c src/ui/ui.c $OBJ/fonts_data.c"
 cd "$ROOT"
 # executable icon (Windows): DW_ICON=file.ico; without it, the port's icon (installer/DigimonWorld.ico)

@@ -1,0 +1,52 @@
+# port: force-finish a scripted camera move that stalls or never reaches its target (froze the dialogue box)
+--- a/src/main/map.c
++++ b/src/main/map.c
+@@ -1,3 +1,4 @@
++#include <stdio.h>
+ #include <string.h>
+ 
+ #include <inline_n.h>
+@@ -5154,7 +5155,12 @@
+ 	int16_t oldCameraY;
+ 	uint32_t flags;
+ 
++	static int dwCamFrames, dwCamStall;
++	static long dwCamLastX, dwCamLastY;
+ 	if (CAMERA_HAS_TARGET == 0) {
++		dwCamFrames = 0;
++		dwCamStall = 0;
++		dwCamLastX = dwCamLastY = -99999;
+ 		SetRotMatrix(&GsWSMATRIX);
+ 		SetTransMatrix(&GsWSMATRIX);
+ 		copyVector(&target, &CAMERA_TARGET);
+@@ -5252,6 +5258,30 @@
+ 
+ 	cameraIsAtEdge(&atEdgeX, &atEdgeY);
+ 
++	if (DRAWING_OFFSET_X == dwCamLastX && DRAWING_OFFSET_Y == dwCamLastY) {
++		dwCamStall++;
++	} else {
++		dwCamStall = 0;
++	}
++	dwCamLastX = DRAWING_OFFSET_X;
++	dwCamLastY = DRAWING_OFFSET_Y;
++
++	if (++dwCamFrames > 300 || dwCamStall > 10) {
++		/* port: a scripted camera move that never reaches its target would freeze the script (and its
++		   dialogue box) forever; finish it by force */
++		fprintf(stderr, "[camera] scripted move stalled or did not finish in 300 frames; forcing the end (diffX=%d offX=%d diffY=%d offY=%d)\n",
++		        (int)CAMERA_MOVE_DIFF_X, (int)DRAWING_OFFSET_X, (int)CAMERA_MOVE_DIFF_Y, (int)DRAWING_OFFSET_Y);
++		DRAWING_OFFSET_X = CAMERA_MOVE_DIFF_X;
++		DRAWING_OFFSET_Y = CAMERA_MOVE_DIFF_Y;
++		MAP_TILE_DATA.cameraX = CAMERA_MOVE_FINAL_X;
++		MAP_TILE_DATA.cameraY = CAMERA_MOVE_FINAL_Y;
++		cameraIsAtEdge(&atEdgeX, &atEdgeY); /* put the camera back inside the map limits (no black border) */
++		atEdgeX = 0;
++		atEdgeY = 0;
++		dwCamFrames = 0;
++		dwCamStall = 0;
++	}
++
+ 	if (atEdgeX == 1) {
+ 		if ((CAMERA_MOVE_DIFF_X - CAMERA_DATA) < 0) {
+ 			if (DRAWING_OFFSET_X < CAMERA_MOVE_DIFF_X) {

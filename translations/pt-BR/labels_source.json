@@ -369,6 +369,22 @@
    ],
    "bg": 12,
    "fg": 14
+  },
+  {
+   "name": "title PRESS START",
+   "file": "TITLE256.TIM",
+   "orig": "Press Start Button",
+   "text": "Aperte Start",
+   "style": "title",
+   "usebox": true,
+   "window": [
+    0,
+    241,
+    128,
+    251
+   ],
+   "bg": 255,
+   "fg": 0
   }
  ]
 }

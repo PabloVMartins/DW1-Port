@@ -290,6 +290,7 @@ int main(int argc, char **argv)
     fprintf(stderr, "[port] v" DW_VERSION " starting\n");
     if (dw_psx_ram_init()) { fprintf(stderr, "[port] failed to reserve the PS1 memory\n"); return 1; }
     { extern void dw_nullpage_install(void); dw_nullpage_install(); }
+    { extern void dw_watchdog_start(void); dw_watchdog_start(); }
     for (i = 1; i < argc; i++) if (argv[i][0] == '-' && argv[i][1] == '-') has_opts = 1;
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--frames") && i + 1 < argc) { frame_limit = atol(argv[++i]); windowed = 0; }

@@ -28,7 +28,19 @@ F = {
  '.': ["0","0","0","0","1"], ' ': ["00","00","00","00","00"],
 }
 NARROW = {'I': ["1","1","1","1","1"], 'M': ["1001","1111","1111","1001","1001"], 'N': ["110","101","101","101","101"]}   # 1-px wide I for the proportional styles
-ROWMAP = {5: [0,1,2,3,4], 6: [0,1,2,2,3,4], 7: [0,1,1,2,3,3,4], 8: [0,1,1,2,2,3,3,4]}
+
+# mixed-case 2 px stroke font of the title screen label: (top row, rows)
+TITLE_FONT = {
+ 'A': (0, [".####..", ".##.##.", ".##.##.", "##...##", "##...##", "#######", "##...##", "##...##", "##...##"]),
+ 'S': (0, [".#####.", "##...##", "##.....", "##.....", ".#####.", ".....##", ".....##", "##...##", ".#####."]),
+ 'e': (2, [".####.", "##..##", "######", "##....", "##....", "##..##", ".####."]),
+ 'r': (2, ["##.###", "#####.", "###...", "##....", "##....", "##....", "##...."]),
+ 't': (1, [".##..", ".##..", "#####", ".##..", ".##..", ".##..", ".##..", "..###"]),
+ 'a': (2, [".####.", "....##", ".#####", "##..##", "##..##", "##..##", ".#####"]),
+ 'p': (2, ["#####.", "##..##", "##..##", "##..##", "##..##", "##..##", "#####.", "##...."]),
+ ' ': (0, ["....", "....", "....", "....", "....", "....", "....", "....", "...."]),
+}
+ROWMAP = {9: [0,1,1,2,2,3,3,4,4], 5: [0,1,2,3,4], 6: [0,1,2,2,3,4], 7: [0,1,1,2,3,3,4], 8: [0,1,1,2,2,3,3,4]}
 
 def glyph(ch, rows, narrow=False, bold=False):
     g = NARROW[ch] if (narrow and ch in NARROW) else F[ch]
@@ -53,18 +65,21 @@ def text_cells(text, rows, pitch=None, narrow=False, bold=False):
 def read_tim(path):
     d = open(path, 'rb').read()
     flag = struct.unpack_from('<I', d, 4)[0]; p = 8
-    assert flag & 3 == 0, "only 4-bit textures"
+    bpp = {0: 4, 1: 8}[flag & 3]
     clut = [0] * 16
     if flag & 8:
         bl = struct.unpack_from('<I', d, p)[0]
         clut = list(struct.unpack_from('<16H', d, p + 12)); p += bl
     bl, x, y, w, h = struct.unpack_from('<IHHHH', d, p)
-    px = d[p+12:p+bl]; W = w * 4
-    a = [[0]*W for _ in range(h)]
-    for yy in range(h):
-        for xx in range(w*2):
-            b = px[yy*w*2+xx]; a[yy][xx*2] = b & 15; a[yy][xx*2+1] = b >> 4
-    return a, x, y, clut
+    px = d[p+12:p+bl]
+    if bpp == 4:
+        W = w * 4; a = [[0]*W for _ in range(h)]
+        for yy in range(h):
+            for xx in range(w*2):
+                b = px[yy*w*2+xx]; a[yy][xx*2] = b & 15; a[yy][xx*2+1] = b >> 4
+    else:
+        W = w * 2; a = [[px[yy*W+xx] for xx in range(W)] for yy in range(h)]
+    return a, x, y, clut, bpp
 
 def crc_of(a, x0, y0, w, h):
     return zlib.crc32(bytes(a[y0+j][x0+i] for j in range(h) for i in range(w))) & 0xFFFFFFFF
@@ -88,14 +103,27 @@ def render(spec, a):
     out = {}   # (x, y) -> index, relative to the box
     for y in range(H):
         for x in range(W): out[(x, y)] = bgat(by0 + y) if x < W0 else a[by0 + y][bx0 + x]
-    style = spec['style']; text = spec['text'].upper()
+    style = spec['style']; text = spec['text'] if style == 'title' else spec['text'].upper()
     if style == 'tiny':
         rows = spec.get('rows', 5)
-        cells, w = text_cells(text, rows, None, True)
+        cells, w = text_cells(text, rows, None, not spec.get('bold'), spec.get('bold', False))
         if w > W: raise SystemExit("%s: '%s' is %d px wide, only %d available" % (spec['name'], text, w, W))
         ax = (W - w) // 2 if spec.get('align') == 'center' else 0
         for (x, y) in cells:
             if y < H: out[(x + ax, y)] = spec['fg']
+    elif style == 'title':
+        gap = spec.get('gap', 2); cells = set(); x = 0
+        for ch in spec['text']:
+            top, g = TITLE_FONT[ch]
+            for gy, row in enumerate(g):
+                for gx, c in enumerate(row):
+                    if c == '#': cells.add((x + gx, top + gy))
+            x += len(g[0]) + gap
+        w = max(c[0] for c in cells) + 1
+        if w > W: raise SystemExit("%s: '%s' is %d px wide, only %d available" % (spec['name'], spec['text'], w, W))
+        ax = (W - w) // 2
+        for (cx, cy) in cells:
+            if cy < H: out[(cx + ax, cy)] = spec['fg']
     elif style == 'outline':
         inner = H - 2
         fill = set(); n = len(text)
@@ -145,13 +173,13 @@ def main():
     for spec in cfg['labels']:
         f = spec['file']
         if f not in tims: tims[f] = read_tim(src + '/' + f)
-        a, vx, vy, _ = tims[f]
+        a, vx, vy, _, bpp = tims[f]
         bx, by, w, h, new = render(spec, a)
-        X = vx * 4 + bx; Y = vy + by
+        X = vx * (16 // bpp) + bx; Y = vy + by
         crc = crc_of(a, bx, by, w, h)
-        lines.append("\n# %s: %s -> %s\n@ %d %d %d %d %08x\n" % (spec['name'], spec.get('orig', ''), spec['text'], X, Y, w, h, crc))
+        lines.append("\n# %s: %s -> %s\n@%s %d %d %d %d %08x\n" % (spec['name'], spec.get('orig', ''), spec['text'], '' if bpp == 4 else '8', X, Y, w, h, crc))
         for row in new:
-            lines.append(''.join('.' if v is None else '0123456789abcdef'[v] for v in row) + "\n")
+            lines.append(''.join(('.' * (bpp // 4)) if v is None else ('%0*x' % (bpp // 4, v)) for v in row) + "\n")
         pre.setdefault(f, []).append((bx, by, w, h, new))
     open(out_path, 'w', newline='\n').write(''.join(lines))
     print("wrote %s (%d labels)" % (out_path, len(cfg['labels'])))
@@ -164,7 +192,7 @@ def main():
                 for y in range(h):
                     for x in range(w):
                         if new[y][x] is not None: a[by+y][bx+x] = new[y][x]
-            pal = tims[f][3]
+            pal = tims[f][3] if tims[f][4] == 4 else [(((i >> 3) << 10) | ((i >> 3) << 5) | (i >> 3)) or 1 for i in range(256)]
             H = len(a); W = len(a[0]); im = Image.new('RGB', (W, H))
             for y in range(H):
                 for x in range(W):

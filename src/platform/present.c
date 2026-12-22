@@ -200,8 +200,10 @@ void dw_present_snapshot(void)
 
 int dw_present_frame(void)
 {
+    extern void dw_watchdog_tick(void);
     SDL_Event e;
     int w = 0, h = 0, running = 1;
+    dw_watchdog_tick();
     while (SDL_PollEvent(&e))
         if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_F1 && !e.key.repeat && dw_cfg.mod_test_panel) {
             dwc_open = !dwc_open;

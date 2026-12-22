@@ -4,7 +4,7 @@
 !include "LogicLib.nsh"
 
 !define NAME "Digimon World (native port)"
-!define VERSION "0.9.46 experimental"
+!define VERSION "0.9.47 experimental"
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\DigimonWorldNativePort"
 
 Name "${NAME}"
@@ -100,20 +100,25 @@ Section "$(SecGame)" SecGame
   File "${SOURCE}\README.txt"
   File "${SOURCE}\LICENSE-dw1horizon.txt"
 
-  ; Brazilian Portuguese: install the bundled translation and make Portuguese the default
-  ; language (an existing DigimonWorld.ini is never touched)
-  ${If} $LANGUAGE == ${LANG_PORTUGUESEBR}
-    SetOutPath "$INSTDIR\Translation"
-    File "${SOURCE}\translations\dialogues_bundled_pt-BR.txt"
-    File "${SOURCE}\translations\menus_bundled_pt-BR.txt"
-    File "${SOURCE}\translations\menus_new_bundled_pt-BR.txt"
-    File "${SOURCE}\translations\labels_bundled_pt-BR.txt"
-    SetOutPath "$INSTDIR"
-    ${IfNot} ${FileExists} "$INSTDIR\DigimonWorld.ini"
-      FileOpen $0 "$INSTDIR\DigimonWorld.ini" w
+  ; The Brazilian Portuguese translation is always installed, so it can be picked later in the
+  ; launcher; it is only used when the game language is Portuguese (English never applies it)
+  SetOutPath "$INSTDIR\Translation"
+  File "${SOURCE}\translations\dialogues_bundled_pt-BR.txt"
+  File "${SOURCE}\translations\menus_bundled_pt-BR.txt"
+  File "${SOURCE}\translations\menus_new_bundled_pt-BR.txt"
+  File "${SOURCE}\translations\labels_bundled_pt-BR.txt"
+  SetOutPath "$INSTDIR"
+
+  ; the installer language decides the game language at first install (an existing
+  ; DigimonWorld.ini is never touched)
+  ${IfNot} ${FileExists} "$INSTDIR\DigimonWorld.ini"
+    FileOpen $0 "$INSTDIR\DigimonWorld.ini" w
+    ${If} $LANGUAGE == ${LANG_PORTUGUESEBR}
       FileWrite $0 "[general]$\r$\nlanguage = pt$\r$\n"
-      FileClose $0
+    ${Else}
+      FileWrite $0 "[general]$\r$\nlanguage = en$\r$\n"
     ${EndIf}
+    FileClose $0
   ${EndIf}
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
