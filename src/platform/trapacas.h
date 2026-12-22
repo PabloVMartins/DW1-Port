@@ -20,6 +20,9 @@ int dwc_choice_count(int g, int i);                    /* 0 = not a list row */
 void dwc_choice_name(int g, int i, int idx, char *out, int n);   /* "" = invalid entry */
 int dwc_choice_get(int g, int i);
 void dwc_choice_set(int g, int i, int idx);
+/* numeric rows can be typed: returns 1 and fills the current value and the limits */
+int dwc_num_range(int g, int i, int *val, int *mn, int *mx);
+void dwc_num_set(int g, int i, int v);   /* clamps to the row limits */
 const char *dwc_status(void);
 /* called once per frame from the game loop (applies queued work, test hook) */
 void dwc_frame(long frame);

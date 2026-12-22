@@ -766,6 +766,8 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
 static int ch_group, ch_row, ch_top;
 static int ch_pick, ch_pg, ch_pi, ch_sel, ch_ptop;   /* seletor com busca */
 static char ch_q[40];
+static int ch_edit, ch_eg, ch_ei, ch_efresh;   /* edicao digitada de um valor numerico */
+static char ch_eb[16];
 static unsigned ch_blink;
 static int ch_idx[512], ch_nidx;
 
@@ -803,14 +805,15 @@ int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
 {
     CheatIn nin;
     const CheatIn *in = orig;
-    int want_close = 0, was_pick = ch_pick;
+    int want_close = 0, was_pick = ch_pick, was_edit = ch_edit;
     static const CheatIn blank = { -1000, -1000 };
+    ch_blink++;
     enum { ROWH = 36, X0 = 236, ROWS = 11 };
     UiInput ui_in;
     int n, i, ng, k, act_g = -1, act_i = 0, act_dir = 0, act_big = 0;
     char label[64], value[96];
     const char *st;
-    if (ch_pick) {   /* o seletor tem o foco: o resto do painel nao recebe entrada */
+    if (ch_pick || ch_edit) {   /* o seletor / a edicao tem o foco: o resto do painel nao recebe entrada */
         nin = *orig;
         nin.mclick = 0; nin.wheel = 0; nin.up = nin.down = nin.left = nin.right = nin.enter = nin.tab = nin.esc = 0;
         nin.mx = nin.my = -1000;
@@ -839,9 +842,9 @@ int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
         if (hv && in->mclick) { ch_group = i; ch_row = ch_top = 0; }
     }
     text(F_REG, 11.5f, 20, CHEAT_H - 100, C_DIM, 0, T("↑ ↓ escolhe a linha", "↑ ↓ pick a row"));
-    text(F_REG, 11.5f, 20, CHEAT_H - 82, C_DIM, 0, T("← → muda o valor", "← → change the value"));
+    text(F_REG, 11.5f, 20, CHEAT_H - 82, C_DIM, 0, T("← → muda; clique digita", "← → change; click to type"));
     text(F_REG, 11.5f, 20, CHEAT_H - 64, C_DIM, 0, T("Shift: passo grande", "Shift: big step"));
-    text(F_REG, 11.5f, 20, CHEAT_H - 46, C_DIM, 0, T("Enter: ação / busca", "Enter: action / search"));
+    text(F_REG, 11.5f, 20, CHEAT_H - 46, C_DIM, 0, T("Enter: ação / editar", "Enter: action / edit"));
     text(F_REG, 11.5f, 20, CHEAT_H - 28, C_DIM, 0, T("Tab: troca de grupo", "Tab: change group"));
 
     text(F_BOLD, 22, X0, 40, C_TEXT, 0, dwc_group_name(ch_group));
@@ -878,6 +881,20 @@ int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
                 if (hv2) rrect(cx - 135, y + 3, 270, ROWH - 10, 6, 0x21445F, 255);
                 if (clicked(cx - 135, y + 2, 270, ROWH - 8)) { pick_open(ch_group, r); ch_row = r; }
             }
+            {
+                int cur, mn, mx;
+                if (dwc_num_range(ch_group, r, &cur, &mn, &mx)) {
+                    int hv2 = hover(cx - 80, y + 2, 160, ROWH - 8);
+                    if (hv2 && !(ch_edit && ch_eg == ch_group && ch_ei == r)) rrect(cx - 80, y + 3, 160, ROWH - 10, 6, 0x21445F, 255);
+                    if (clicked(cx - 80, y + 2, 160, ROWH - 8)) { ch_edit = 1; ch_eg = ch_group; ch_ei = r; ch_efresh = 1; snprintf(ch_eb, sizeof ch_eb, "%d", cur); ch_row = r; }
+                }
+            }
+            if (ch_edit && ch_eg == ch_group && ch_ei == r) {
+                rrect(cx - 80, y + 3, 160, ROWH - 10, 6, 0x0A1522, 255);
+                rrect(cx - 80, y + ROWH - 8, 160, 2, 0, C_YELLOW, 255);
+                text(F_BOLD, 14, cx, y + 23, C_YELLOW, 1, ch_eb);
+                if (ch_blink / 30 & 1) rrect(cx + text_w(F_BOLD, 14, ch_eb) / 2 + 2, y + 9, 2, 18, 0, C_YELLOW, 255);
+            } else
             text(F_BOLD, 14, cx, y + 23, C_CYAN, 1, value);
             if (clicked(lx - 14, y + 2, 28, ROWH - 8)) { act_g = ch_group; act_i = r; act_dir = -1; act_big = in->shift; ch_row = r; }
             else if (clicked(rx - 14, y + 2, 28, ROWH - 8)) { act_g = ch_group; act_i = r; act_dir = 1; act_big = in->shift; ch_row = r; }
@@ -899,6 +916,10 @@ int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
         if (kd == 0 && (in->left || in->right)) { act_g = ch_group; act_i = ch_row; act_dir = in->right ? 1 : -1; act_big = in->shift; }
         else if (kd == 1 && in->enter) { act_g = ch_group; act_i = ch_row; act_dir = 0; }
         else if (kd == 0 && in->enter && dwc_choice_count(ch_group, ch_row) > 0) pick_open(ch_group, ch_row);
+        else if (kd == 0 && in->enter) {
+            int cur, mn, mx;
+            if (dwc_num_range(ch_group, ch_row, &cur, &mn, &mx)) { ch_edit = 1; ch_eg = ch_group; ch_ei = ch_row; ch_efresh = 1; snprintf(ch_eb, sizeof ch_eb, "%d", cur); }
+        }
     }
     if (act_g >= 0) dwc_adjust(act_g, act_i, act_dir, act_big);
     st = dwc_status();
@@ -942,7 +963,7 @@ int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
         text(F_BOLD, 18, PX + 24, PY + 38, C_YELLOW, 0, lab);
         rrect(PX + 24, PY + 54, PW - 48, 36, 8, 0x0F2033, 255);
         text(F_MED, 15, PX + 38, PY + 78, ch_q[0] ? C_TEXT : C_DIM, 0, ch_q[0] ? ch_q : T("Digite para buscar (nome ou número)", "Type to search (name or number)"));
-        if ((ch_blink++ / 30) & 1) rrect(PX + 38 + (ch_q[0] ? text_w(F_MED, 15, ch_q) : 0), PY + 62, 2, 20, 0, C_YELLOW, 255);
+        if ((ch_blink / 30) & 1) rrect(PX + 38 + (ch_q[0] ? text_w(F_MED, 15, ch_q) : 0), PY + 62, 2, 20, 0, C_YELLOW, 255);
         for (k = 0; k < PROWS && ch_ptop + k < ch_nidx; k++) {
             int r = ch_ptop + k;
             float y = PY + 100 + (float)k * PRH, w = PW - 48;
@@ -962,7 +983,23 @@ int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
         if (o->enter && ch_nidx > 0) chosen = ch_idx[ch_sel];
         if (chosen >= 0) { dwc_choice_set(ch_pg, ch_pi, chosen); ch_pick = 0; }
         else if (o->esc) ch_pick = 0;
-    } else if (orig->esc) want_close = 1;
+    } else if (ch_edit && was_edit) {
+        int cur, mn, mx, len = (int)strlen(ch_eb);
+        const char *t;
+        if (dwc_num_range(ch_eg, ch_ei, &cur, &mn, &mx)) {
+            for (t = orig->text; *t; t++) {
+                int ok = (*t >= '0' && *t <= '9') || (*t == '-' && mn < 0);
+                if (!ok) continue;
+                if (ch_efresh) { len = 0; ch_eb[0] = 0; ch_efresh = 0; }
+                if (len < 9) { ch_eb[len++] = *t; ch_eb[len] = 0; }
+            }
+            if (orig->back) { if (ch_efresh) { len = 0; ch_efresh = 0; } else if (len > 0) len--; ch_eb[len] = 0; }
+            if (orig->enter) {
+                if (ch_eb[0] && strcmp(ch_eb, "-")) dwc_num_set(ch_eg, ch_ei, atoi(ch_eb));
+                ch_edit = 0;
+            } else if (orig->esc) ch_edit = 0;
+        } else ch_edit = 0;
+    } else if (orig->esc && !ch_edit) want_close = 1;
     rrect(0, 0, CHEAT_W, 2, 0, C_CYAN, 255); rrect(0, CHEAT_H - 2, CHEAT_W, 2, 0, C_CYAN, 255);
     rrect(0, 0, 2, CHEAT_H, 0, C_CYAN, 255); rrect(CHEAT_W - 2, 0, 2, CHEAT_H, 0, C_CYAN, 255);
     return want_close;

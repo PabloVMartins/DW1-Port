@@ -259,6 +259,75 @@ void dwc_adjust(int g, int i, int dir, int big)
 	}
 }
 
+/* ---- typed numeric values ---- */
+int dwc_num_range(int g, int i, int *val, int *mn, int *mx)
+{
+	BaseStats *b = &PARTNER_ENTITY.digimonEntity.stats.base;
+	int v = 0, lo = 0, hi = 0;
+	if (g == G_DIGI) switch (i) {
+	case D_HP: v = b->hp; lo = 1; hi = 9999; break;
+	case D_MP: v = b->mp; lo = 1; hi = 9999; break;
+	case D_OFF: v = b->off; hi = 999; break;
+	case D_DEF: v = b->def; hi = 999; break;
+	case D_SPD: v = b->speed; hi = 999; break;
+	case D_BRA: v = b->brain; hi = 999; break;
+	case D_WEIGHT: v = PARTNER_PARA.weight; lo = 1; hi = 99; break;
+	case D_HAPPY: v = PARTNER_PARA.happiness; lo = -100; hi = 100; break;
+	case D_DISC: v = PARTNER_PARA.discipline; hi = 100; break;
+	case D_TIRED: v = PARTNER_PARA.tiredness; hi = 100; break;
+	case D_LIFE: v = PARTNER_PARA.remainingLifetime; hi = 999; break;
+	case D_MISTAKES: v = PARTNER_PARA.careMistakes; hi = 99; break;
+	case D_BATTLES: v = PARTNER_PARA.battles; hi = 9999; break;
+	default: return 0;
+	} else if (g == G_TELE) switch (i) {
+	case T_EXIT: v = sel_exit; hi = 9; break;
+	case T_HOUR: v = HOUR; hi = 23; break;
+	case T_MIN: v = MINUTE; hi = 59; break;
+	case T_DAY: v = DAY; hi = 29; break;
+	case T_YEAR: v = YEAR; hi = 255; break;
+	case T_TRIG: v = sel_trig; hi = 1023; break;
+	default: return 0;
+	} else if (g == G_ITEM) switch (i) {
+	case I_MONEY: v = MONEY; hi = 999999; break;
+	case I_QTY: v = sel_qty; lo = 1; hi = 99; break;
+	default: return 0;
+	} else return 0;
+	*val = v; *mn = lo; *mx = hi;
+	return 1;
+}
+void dwc_num_set(int g, int i, int v)
+{
+	BaseStats *b = &PARTNER_ENTITY.digimonEntity.stats.base;
+	int cur, lo, hi;
+	if (!dwc_num_range(g, i, &cur, &lo, &hi)) return;
+	v = clampi(v, lo, hi);
+	if (g == G_DIGI) switch (i) {
+	case D_HP: b->hp = (int16_t)v; break;
+	case D_MP: b->mp = (int16_t)v; break;
+	case D_OFF: b->off = (int16_t)v; break;
+	case D_DEF: b->def = (int16_t)v; break;
+	case D_SPD: b->speed = (int16_t)v; break;
+	case D_BRA: b->brain = (int16_t)v; break;
+	case D_WEIGHT: PARTNER_PARA.weight = (int16_t)v; break;
+	case D_HAPPY: PARTNER_PARA.happiness = (int16_t)v; break;
+	case D_DISC: PARTNER_PARA.discipline = (int16_t)v; break;
+	case D_TIRED: PARTNER_PARA.tiredness = (int16_t)v; break;
+	case D_LIFE: PARTNER_PARA.remainingLifetime = (int16_t)v; break;
+	case D_MISTAKES: PARTNER_PARA.careMistakes = (int16_t)v; break;
+	case D_BATTLES: PARTNER_PARA.battles = (int16_t)v; break;
+	} else if (g == G_TELE) switch (i) {
+	case T_EXIT: sel_exit = v; break;
+	case T_HOUR: HOUR = (int16_t)v; break;
+	case T_MIN: MINUTE = (int16_t)v; break;
+	case T_DAY: DAY = (int16_t)v; break;
+	case T_YEAR: YEAR = (uint8_t)v; break;
+	case T_TRIG: sel_trig = v; break;
+	} else if (g == G_ITEM) switch (i) {
+	case I_MONEY: MONEY = v; break;
+	case I_QTY: sel_qty = v; break;
+	}
+}
+
 /* ---- searchable picker support ---- */
 int dwc_choice_count(int g, int i)
 {
