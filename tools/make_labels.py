@@ -28,6 +28,18 @@ F = {
  '.': ["0","0","0","0","1"], ' ': ["00","00","00","00","00"],
 }
 NARROW = {'I': ["1","1","1","1","1"], 'M': ["1001","1111","1111","1001","1001"], 'N': ["110","101","101","101","101"]}   # 1-px wide I for the proportional styles
+
+# mixed-case 2 px stroke font of the title screen label: (top row, rows)
+TITLE_FONT = {
+ 'A': (0, [".####..", ".##.##.", ".##.##.", "##...##", "##...##", "#######", "##...##", "##...##", "##...##"]),
+ 'S': (0, [".#####.", "##...##", "##.....", "##.....", ".#####.", ".....##", ".....##", "##...##", ".#####."]),
+ 'e': (2, [".####.", "##..##", "######", "##....", "##....", "##..##", ".####."]),
+ 'r': (2, ["##.###", "#####.", "###...", "##....", "##....", "##....", "##...."]),
+ 't': (1, [".##..", ".##..", "#####", ".##..", ".##..", ".##..", ".##..", "..###"]),
+ 'a': (2, [".####.", "....##", ".#####", "##..##", "##..##", "##..##", ".#####"]),
+ 'p': (2, ["#####.", "##..##", "##..##", "##..##", "##..##", "##..##", "#####.", "##...."]),
+ ' ': (0, ["....", "....", "....", "....", "....", "....", "....", "....", "...."]),
+}
 ROWMAP = {9: [0,1,1,2,2,3,3,4,4], 5: [0,1,2,3,4], 6: [0,1,2,2,3,4], 7: [0,1,1,2,3,3,4], 8: [0,1,1,2,2,3,3,4]}
 
 def glyph(ch, rows, narrow=False, bold=False):
@@ -91,7 +103,7 @@ def render(spec, a):
     out = {}   # (x, y) -> index, relative to the box
     for y in range(H):
         for x in range(W): out[(x, y)] = bgat(by0 + y) if x < W0 else a[by0 + y][bx0 + x]
-    style = spec['style']; text = spec['text'].upper()
+    style = spec['style']; text = spec['text'] if style == 'title' else spec['text'].upper()
     if style == 'tiny':
         rows = spec.get('rows', 5)
         cells, w = text_cells(text, rows, None, not spec.get('bold'), spec.get('bold', False))
@@ -99,6 +111,19 @@ def render(spec, a):
         ax = (W - w) // 2 if spec.get('align') == 'center' else 0
         for (x, y) in cells:
             if y < H: out[(x + ax, y)] = spec['fg']
+    elif style == 'title':
+        gap = spec.get('gap', 2); cells = set(); x = 0
+        for ch in spec['text']:
+            top, g = TITLE_FONT[ch]
+            for gy, row in enumerate(g):
+                for gx, c in enumerate(row):
+                    if c == '#': cells.add((x + gx, top + gy))
+            x += len(g[0]) + gap
+        w = max(c[0] for c in cells) + 1
+        if w > W: raise SystemExit("%s: '%s' is %d px wide, only %d available" % (spec['name'], spec['text'], w, W))
+        ax = (W - w) // 2
+        for (cx, cy) in cells:
+            if cy < H: out[(cx + ax, cy)] = spec['fg']
     elif style == 'outline':
         inner = H - 2
         fill = set(); n = len(text)
