@@ -124,26 +124,26 @@
 ....fd.d..d..dddfddd..d..d..f.fd.....d...
 
 # stat SPEED: SPEED -> VELOC.
-@ 1493 200 22 8 3d1e5adf
-.fe.....efffe..fe..f..
-e..d...dedffede.ed..f.
-ede....fedf.edededf.ff
-.ded....edffed.dedf.ff
-e..d....edffede.edf.ff
-ed......edf.edededf.ff
-f....ee.e..fe..de..fef
-.f....dd.d..fd..fd..fd
+@ 1492 200 23 8 77857d5c
+ef..e..fe.ff.e.f.e.ff..
+.deded...dffe...e.d.ff.
+..ededf...ffed..edff.ff
+ed.de..fe.ff.d.d.dff.ff
+ededed..edffe...e.ff.ff
+.dededf.edffed..edff.ff
+..fde.e.ee.f.e.d.e.f..f
+...f.d.d.dd.f.d.f.d.f..
 
 # stat BRAINS: BRAINS -> INTEL.
-@ 1493 212 26 8 b559f9e2
-..e.....ee.fee.....f..ff..
-fedd..ed..d..dd....fff.ff.
-fedf..edf.....ff.d.ffff..f
-f.df.d.df.df.e.f.dfff.ff..
-fed...ed...f..d...fff..ff.
-fedf..edf.....ff...fff..ff
-..ef..edf....e.f.eefe.ff.f
-f..d...df.....d...ddfd.ff.
+@ 1492 212 27 8 ab4e84e4
+....e..feeef.eefef..f..ff..
+fe.dede.feddedddedf.fff.ff.
+fedfededfedfedffedf.ffff..f
+f.d.ed.d.edf..efedffff.ff..
+fe.fede.fedfed.dedffff..ff.
+fedfededfedfedffedf.fff..ff
+....ededfedfe.efe.e..f.ff.f
+.....dfd.fdf.d.dfd.d....ff.
 
 # menu ITEM: ITEM -> ITEM
 @ 3665 467 15 7 23fbbcb6
