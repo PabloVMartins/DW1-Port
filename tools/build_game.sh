@@ -110,6 +110,12 @@ if [ ! -f "$tj" ] || [ "$ROOT/src/platform/trapacas_jogo.c" -nt "$tj" ] || [ "$R
   (cd "$DECOMP" && $CC -c $(echo "$CF" | sed "s/CP932/UTF-8/") -include "$ROOT/src/compat/dw_prelude.h" \
     -I"$ROOT/src/compat" -I"$ROOT/src/platform" -I"$PSYQ" -Iinclude $GENI "$ROOT/src/platform/trapacas_jogo.c" -o "$tj") || exit 1
 fi
+# new Digimon (outside the disc): uses the tables of the game
+tj="$OBJ/zz_new_digimon.o"
+if [ ! -f "$tj" ] || [ "$ROOT/src/platform/new_digimon.c" -nt "$tj" ] || [ "$ROOT/src/platform/new_digimon.h" -nt "$tj" ] || [ "$DECOMP/include/dw/ids.h" -nt "$tj" ]; then
+  (cd "$DECOMP" && $CC -c $(echo "$CF" | sed "s/CP932/UTF-8/") -include "$ROOT/src/compat/dw_prelude.h" \
+    -I"$ROOT/src/compat" -I"$ROOT/src/platform" -I"$PSYQ" -Iinclude $GENI "$ROOT/src/platform/new_digimon.c" -o "$tj") || exit 1
+fi
 # enderecos de carga dos overlays no PS1 (config/us/overlay.ld do decomp)
 for o in btl:80052AE0 std:80052AE0 vs:80052AE0 kar:80053800 eab:80060000 endi:80060000 evl:80060000 \
          doo2:80070000 fish:80070000 murd:8007C000 dooa:80080000 dget:80080800 mov:80010000 \
