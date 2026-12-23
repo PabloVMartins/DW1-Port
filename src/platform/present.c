@@ -31,6 +31,8 @@ void ggl_overlay(int ow, int oh, float dx, float dy, float dw, float dh, const u
 
 /* ---- test panel (F1) ---- */
 static CheatIn ch_in;
+static int ch_pad_hold = -1, ch_pad_shift;
+static uint64_t ch_pad_next;
 static uint32_t *ch_fb, *ch_rgba;   /* outside .bss (16 MB data limit) */
 static SDL_Texture *ch_tex;
 static float ch_x, ch_y, ch_k = 1;      /* panel rectangle in the window */
@@ -72,7 +74,7 @@ static const uint32_t *cheat_draw(int ow, int oh)
     if (!ch_fb) { ch_fb = SDL_malloc(CHEAT_W * CHEAT_H * 4); ch_rgba = SDL_malloc(CHEAT_W * CHEAT_H * 4); }
     if (!ch_fb || !ch_rgba) return NULL;
     cheat_rect(ow, oh);
-    if (SDL_GetModState() & SDL_KMOD_SHIFT) ch_in.shift = 1;
+    if ((SDL_GetModState() & SDL_KMOD_SHIFT) || ch_pad_shift) ch_in.shift = 1;
     if (ui_cheat_frame(ch_fb, &ch_in)) { dwc_open = 0; SDL_StopTextInput(win); }
     ch_in.text[0] = 0; ch_in.back = ch_in.esc = 0;
     ch_in.mclick = 0; ch_in.wheel = 0; ch_in.up = ch_in.down = ch_in.left = ch_in.right = ch_in.enter = ch_in.tab = ch_in.shift = 0;
@@ -198,6 +200,45 @@ void dw_present_snapshot(void)
     }
 }
 
+/* F1 / L3+R3: opens or closes the test panel */
+static void cheat_toggle(void)
+{
+    dwc_open = !dwc_open;
+    if (dwc_open) SDL_StartTextInput(win); else SDL_StopTextInput(win);
+    ch_in.mclick = 0;
+    if (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) { if (dwc_open) SDL_ShowCursor(); else SDL_HideCursor(); }
+}
+/* controller in the panel: d-pad = arrows (with auto-repeat), A = Enter, B = Esc, X held = big step,
+   LB/RB = previous/next group */
+static void cheat_pad_press(int b)
+{
+    switch (b) {
+    case SDL_GAMEPAD_BUTTON_DPAD_UP: ch_in.up = 1; break;
+    case SDL_GAMEPAD_BUTTON_DPAD_DOWN: ch_in.down = 1; break;
+    case SDL_GAMEPAD_BUTTON_DPAD_LEFT: ch_in.left = 1; break;
+    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: ch_in.right = 1; break;
+    case SDL_GAMEPAD_BUTTON_SOUTH: ch_in.enter = 1; break;
+    case SDL_GAMEPAD_BUTTON_EAST: ch_in.esc = 1; break;
+    case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: ch_in.tab = 1; ch_in.shift = 1; break;
+    case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: ch_in.tab = 1; break;
+    default: break;
+    }
+}
+static void cheat_pad_event(const SDL_Event *e)
+{
+    int b = e->gbutton.button, down = e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+    SDL_Gamepad *g = SDL_GetGamepadFromID(e->gbutton.which);
+    if (down && g && (b == SDL_GAMEPAD_BUTTON_LEFT_STICK || b == SDL_GAMEPAD_BUTTON_RIGHT_STICK) &&
+        SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_LEFT_STICK) && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_RIGHT_STICK)) {
+        cheat_toggle(); ch_pad_hold = -1; return;
+    }
+    if (!dwc_open) return;
+    if (b == SDL_GAMEPAD_BUTTON_WEST) { ch_pad_shift = down; return; }
+    if (!down) { if (b == ch_pad_hold) ch_pad_hold = -1; return; }
+    cheat_pad_press(b);
+    if (b >= SDL_GAMEPAD_BUTTON_DPAD_UP && b <= SDL_GAMEPAD_BUTTON_DPAD_RIGHT) { ch_pad_hold = b; ch_pad_next = SDL_GetTicks() + 350; }
+}
+
 int dw_present_frame(void)
 {
     extern void dw_watchdog_tick(void);
@@ -206,15 +247,13 @@ int dw_present_frame(void)
     dw_watchdog_tick();
     while (SDL_PollEvent(&e))
         if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_F1 && !e.key.repeat && dw_cfg.mod_test_panel) {
-            dwc_open = !dwc_open;
-            if (dwc_open) SDL_StartTextInput(win); else SDL_StopTextInput(win);
-            ch_in.mclick = 0;
-            if (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) { if (dwc_open) SDL_ShowCursor(); else SDL_HideCursor(); }
+            cheat_toggle();
         }
         else if (dwc_open && (e.type == SDL_EVENT_MOUSE_MOTION || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
                               e.type == SDL_EVENT_MOUSE_WHEEL || e.type == SDL_EVENT_TEXT_INPUT ||
                               (e.type == SDL_EVENT_KEY_DOWN && e.key.key != SDLK_F12 && e.key.key != SDLK_F10 &&
                                e.key.key != SDLK_F11 && !(e.key.mod & SDL_KMOD_ALT)))) cheat_event(&e);
+        else if ((e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || e.type == SDL_EVENT_GAMEPAD_BUTTON_UP) && dw_cfg.mod_test_panel) cheat_pad_event(&e);
         else if (e.type == SDL_EVENT_QUIT) running = 0;
         else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_F12 && !e.key.repeat) dw_present_snapshot();
         else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_F10 && !e.key.repeat) {
@@ -235,6 +274,7 @@ int dw_present_frame(void)
             dw_ot_dump = fopen(nm, "w");
         }
 
+    if (dwc_open && ch_pad_hold >= 0 && SDL_GetTicks() >= ch_pad_next) { cheat_pad_press(ch_pad_hold); ch_pad_next += 90; }
     if (glctx) {
         /* graphics card: the high-resolution picture goes straight from the framebuffer to the window */
         int ow = 0, oh = 0, hires = ggl_display_size(&dw_gpu, &w, &h);

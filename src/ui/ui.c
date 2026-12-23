@@ -914,7 +914,7 @@ int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
     ch_blink++;
     enum { ROWH = 36, X0 = 236, ROWS = 11 };
     UiInput ui_in;
-    int n, i, ng, k, act_g = -1, act_i = 0, act_dir = 0, act_big = 0;
+    int wheel_on_value = 0, n, i, ng, k, act_g = -1, act_i = 0, act_dir = 0, act_big = 0;
     char label[64], value[96];
     const char *st;
     if (ch_pick || ch_edit) {   /* the picker / editor has focus: the rest of the panel receives no input */
@@ -933,7 +933,7 @@ int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
     for (i = 0; i < CHEAT_W * CHEAT_H; i++) fb[i] = 0xFF000000u | C_BG;
     rrect(0, 0, 220, CHEAT_H, 0, C_SIDE, 255);
     text(F_BOLD, 20, 20, 40, C_YELLOW, 0, T("Painel de testes", "Test panel"));
-    text(F_REG, 12, 20, 60, C_MUTED, 0, T("F1 ou Esc fecha", "F1 or Esc closes"));
+    text(F_REG, 12, 20, 60, C_MUTED, 0, T("F1, Esc ou B fecha (L3+R3 abre)", "F1, Esc or B closes (L3+R3 opens)"));
     ng = dwc_ngroups();
     if (ch_group >= ng) ch_group = 0;
     if (in->tab) { ch_group = (ch_group + (in->shift ? ng - 1 : 1)) % ng; ch_row = ch_top = 0; }
@@ -947,17 +947,25 @@ int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
     }
     text(F_REG, 11.5f, 20, CHEAT_H - 100, C_DIM, 0, T("↑ ↓ escolhe a linha", "↑ ↓ pick a row"));
     text(F_REG, 11.5f, 20, CHEAT_H - 82, C_DIM, 0, T("← → muda; clique digita", "← → change; click to type"));
-    text(F_REG, 11.5f, 20, CHEAT_H - 64, C_DIM, 0, T("Shift: passo grande", "Shift: big step"));
-    text(F_REG, 11.5f, 20, CHEAT_H - 46, C_DIM, 0, T("Enter: ação / editar", "Enter: action / edit"));
-    text(F_REG, 11.5f, 20, CHEAT_H - 28, C_DIM, 0, T("Tab: troca de grupo", "Tab: change group"));
+    text(F_REG, 11.5f, 20, CHEAT_H - 64, C_DIM, 0, T("Shift / X: passo grande", "Shift / X: big step"));
+    text(F_REG, 11.5f, 20, CHEAT_H - 46, C_DIM, 0, T("Enter / A: ação / editar", "Enter / A: action / edit"));
+    text(F_REG, 11.5f, 20, CHEAT_H - 28, C_DIM, 0, T("Tab / LB RB: troca de grupo", "Tab / LB RB: change group"));
 
     text(F_BOLD, 22, X0, 40, C_TEXT, 0, dwc_group_name(ch_group));
     n = dwc_nitems(ch_group);
     if (in->up) ch_row = (ch_row + n - 1) % n;
     if (in->down) ch_row = (ch_row + 1) % n;
-    if (ch_row < ch_top) ch_top = ch_row;
-    if (ch_row >= ch_top + ROWS) ch_top = ch_row - ROWS + 1;
-    if (in->wheel != 0 && hover(X0, 60, CHEAT_W - X0, ROWS * ROWH)) {
+    if (in->up || in->down) {   /* only the keys/d-pad bring the list back to the chosen row; the wheel scrolls freely */
+        if (ch_row < ch_top) ch_top = ch_row;
+        if (ch_row >= ch_top + ROWS) ch_top = ch_row - ROWS + 1;
+    }
+    {   /* the wheel over the value of a row changes the value; anywhere else on the list it scrolls */
+        float cxv = X0 + (CHEAT_W - X0 - 24) - 175;
+        int hk = (int)((IN->my - 60) / ROWH);
+        wheel_on_value = in->wheel != 0 && hover(X0, 60, CHEAT_W - X0, ROWS * ROWH) && hk >= 0 && hk < ROWS && ch_top + hk < n &&
+                         IN->mx >= cxv - 165 && IN->mx <= cxv + 165 && dwc_item(ch_group, ch_top + hk, label, sizeof label, value, sizeof value) == 0;
+    }
+    if (in->wheel != 0 && !wheel_on_value && hover(X0, 60, CHEAT_W - X0, ROWS * ROWH)) {
         ch_top += in->wheel > 0 ? -1 : 1;
         if (ch_top > n - ROWS) ch_top = n - ROWS;
         if (ch_top < 0) ch_top = 0;
@@ -1003,7 +1011,7 @@ int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
             if (clicked(lx - 14, y + 2, 28, ROWH - 8)) { act_g = ch_group; act_i = r; act_dir = -1; act_big = in->shift; ch_row = r; }
             else if (clicked(rx - 14, y + 2, 28, ROWH - 8)) { act_g = ch_group; act_i = r; act_dir = 1; act_big = in->shift; ch_row = r; }
             else if (in->mclick && hv) ch_row = r;
-            if (in->wheel != 0 && hv) { act_g = ch_group; act_i = r; act_dir = in->wheel > 0 ? 1 : -1; act_big = in->shift; }
+            if (wheel_on_value && hv) { act_g = ch_group; act_i = r; act_dir = in->wheel > 0 ? 1 : -1; act_big = in->shift; }
         } else {
             text(F_BOLD, 14, X0 + w - 16, y + 23, C_MUTED, 2, value);
             if (in->mclick && hv) ch_row = r;
