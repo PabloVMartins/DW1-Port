@@ -1,0 +1,22 @@
+# Overdell: the Bakemon made for the scenes has no "tired walk" animation. With little HP in a battle the
+# game read past its table and crashed (patch 0033).
+set videos 0
+set widescreen 1
+do 850 teleport 35 0
+do 990 mash 1
+do 1000 weak
+do 1000 talk 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+985 0
+expect 2700 map=35 game=1
+end 2710

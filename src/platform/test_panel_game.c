@@ -13,6 +13,8 @@
 #include <dw/script.h>
 #include <dw/partner.h>
 #include <dw/tamer.h>
+#include <dw/combat.h>
+#include <dw/world_object.h>
 #include "test_panel.h"
 #include "recording.h"
 
@@ -61,10 +63,13 @@ static void trim(char *dst, int n, const char *src)
 
 static int map_ok(int id)
 {
+	/* two entries of the list have no file on the disc: loading them crashes */
+	if (id >= 0 && id < NUM_SCREENS && (!strcmp(MAP_ENTRIES[id].filename, "YAKA01") || !strcmp(MAP_ENTRIES[id].filename, "YAKA21"))) return 0;
 	return id >= 0 && id < NUM_SCREENS && MAP_ENTRIES[id].filename[0] >= 'A' &&
 	       MAP_ENTRIES[id].loadingName >= 0 && MAP_ENTRIES[id].loadingName < 70;
 }
-static int digi_ok(int id) { return id >= 0 && id < NUM_DIGIMON && DIGIMON_NAME(id) && DIGIMON_NAME(id)[0] > ' '; }
+/* only the partner forms that have a model: the others (enemies, WereGarurumon) hang the evolution scene */
+static int digi_ok(int id) { return id > 0 && id < NUM_PARTNER_DIGIMON && DIGIMON_DATA[id].boneCount > 0 && DIGIMON_NAME(id) && DIGIMON_NAME(id)[0] > ' '; }
 static int move_ok(int id) { return id >= 0 && id < 64 && id < NUM_MOVE_NAMES && MOVE_NAMES[id] && MOVE_NAMES[id][0] > ' '; }
 static int item_ok(int id) { return id >= 0 && id < NUM_ITEMS && ITEM_PARA[id].name[0] > ' '; }
 
@@ -372,6 +377,15 @@ extern uint16_t CURRENT_SCRIPT_ID;
 extern int8_t TALKED_TO_ENTITY;
 extern Entity *ENTITY_TABLE[];
 
+static void run_tournament(int32_t i)
+{
+	extern void startTournament(void);
+	removeObject(0x7FF, i);
+	startTournament();
+}
+static int mash;   /* presses Cross again and again outside battles (in a battle it would repeat the same order) */
+int dwc_mash(long frame) { return mash && GAME_STATE != 1 && frame % 24 < 6; }
+
 int dwc_command(const char *name, int a, int b)
 {
 	/* changes of values: any time */
@@ -393,6 +407,32 @@ int dwc_command(const char *name, int a, int b)
 			for (n = 0; n < 100 && !rotateEntity(&r, &target, &half, &half, 100); n++) ;
 			if (n == 100) return -1;
 		}
+		return 1;
+	}
+	if (!strcmp(name, "only_move")) {   /* every attack of the partner's species (b = 1: of the map's characters) becomes move a */
+		int k, n;
+		if (a < 0 || a >= NUM_MOVES) return -1;
+		for (n = b ? 2 : 1; n < (b ? 10 : 2); n++) {
+			DigimonEntity *e = (DigimonEntity *)ENTITY_TABLE[n];
+			uint8_t *m;
+			if (!e) continue;
+			m = DIGIMON_DATA[e->entity.type].moves;
+			for (k = 0; k < 16; k++) if (m[k] != 0xFF) m[k] = (uint8_t)a;
+			if (b) e->stats.base.moves[3] = e->stats.base.moves[0];   /* the slot of the finisher */
+		}
+		return 1;
+	}
+	if (!strcmp(name, "weak")) {   /* the characters of the map have 1 HP: short battles */
+		int k;
+		if (!in_field() || !IS_SCRIPT_PAUSED) return 0;
+		for (k = 2; k < 10; k++) if (ENTITY_TABLE[k]) ((DigimonEntity *)ENTITY_TABLE[k])->stats.current.currentHP = 1;
+		return 1;
+	}
+	if (!strcmp(name, "mash")) { mash = a != 0; return 1; }
+	if (!strcmp(name, "finishers")) {   /* in a battle: the enemies' finisher bars become full (1 = the partner's) */
+		int k;
+		if (GAME_STATE != 1 || !COMBAT_DATA_PTR) return 0;
+		for (k = a ? 0 : 1; k < (a ? 1 : 4); k++) COMBAT_DATA_PTR->fighter[k].finisherProgress = COMBAT_DATA_PTR->fighter[k].finisherGoal;
 		return 1;
 	}
 	/* scenes: only while the player walks freely */
@@ -417,11 +457,20 @@ int dwc_command(const char *name, int a, int b)
 	}
 	if (!strcmp(name, "talk")) {   /* character a (0-7) of the map; wild Digimon start their battle */
 		if (a < 0 || a > 7) return -1;
-		if (!in_field() || !IS_SCRIPT_PAUSED || !ENTITY_TABLE[a + 2]) return 0;
+		if (!in_field() || !IS_SCRIPT_PAUSED) return 0;
+		if (!ENTITY_TABLE[a + 2]) return b ? 1 : 0;   /* b = 1: nobody there, go on */
+		if (b && ((DigimonEntity *)ENTITY_TABLE[a + 2])->stats.current.currentHP <= 0) return 1;   /* beaten in this run */
 		TALKED_TO_ENTITY = (int8_t)(a + 2);
 		fprintf(stderr, "[replay] talking to character %d at x=%d z=%d\n", a, (int)ENTITY_TABLE[a + 2]->posData->location.vx,
 		        (int)ENTITY_TABLE[a + 2]->posData->location.vz);
 		callScriptSection(CURRENT_SCRIPT_ID, NPC_ENTITIES[a].scriptId, 1);
+		return 1;
+	}
+	if (!strcmp(name, "finish")) return in_field() && IS_SCRIPT_PAUSED ? 2 : 0;
+	if (!strcmp(name, "tournament")) {   /* plays cup a from start to end; run it in the arena (map 208) */
+		if (!in_field() || !IS_SCRIPT_PAUSED) return 0;
+		writePStat(3, (uint8_t)a);
+		addObject(0x7FF, 0, run_tournament, NULL);   /* it takes many frames: it must run inside the game loop */
 		return 1;
 	}
 	if (!strcmp(name, "section")) {   /* section a of the map's script */

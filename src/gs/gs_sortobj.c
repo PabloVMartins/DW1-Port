@@ -8,6 +8,10 @@
    palavra 0 (olen/ilen) guarda a quantidade do grupo, byte 2 = flag, byte 3 = mode. */
 #include "gs_internal.h"
 #include <stdio.h>
+#include "../platform/config.h"
+
+extern void dw_hud_begin(int side);
+extern void dw_hud_end(void);
 
 /* routines without lighting (no normals table) */
 typedef PACKET *(*GsTmdNFn)(u_long *prim, SVECTOR *vert, PACKET *pk, int n, int shift,
@@ -32,7 +36,7 @@ void GsSortObject4J(GsDOBJ2 *objp, GsOT *otp, int shift, u_long *scratch)
     div = 0;
     if (GsNDIV != 0) {
         scratch[0] = GsNDIV;
-        scratch[1] = HWD0;
+        scratch[1] = HWD0 + (dw_cfg.widescreen ? 2 * 53 : 0);   /* also keep what is in the margins */
         scratch[2] = VWD0;
         div = 1;
     }
@@ -47,6 +51,9 @@ void GsSortObject4J(GsDOBJ2 *objp, GsOT *otp, int shift, u_long *scratch)
     vert = (SVECTOR *)(uintptr_t)obj[0];
     norm = (SVECTOR *)(uintptr_t)obj[2];
     if (left == 0) return;
+    /* the pieces of a subdivided object have no projected-vertex identity,
+       so the widescreen margins need the mark */
+    if (div) dw_hud_begin(2);
 
 #define CALL_L(fn) ((GsTmdFn)(fn))((u_long *)p, vert, norm, GsOUT_PACKET_P, cnt, shift, otp, scratch)
 #define CALL_N(fn) ((GsTmdNFn)(fn))((u_long *)p, vert, GsOUT_PACKET_P, cnt, shift, otp, scratch)
@@ -79,12 +86,14 @@ void GsSortObject4J(GsDOBJ2 *objp, GsOT *otp, int shift, u_long *scratch)
         default:
             /* the original prints and loops forever (does not advance); here it just returns */
             printf("non supported code %x %x\n", mode, (u_int)(uintptr_t)p);
+            if (div) dw_hud_end();
             return;
         }
         cnt = DW_LD16((uintptr_t)p); /* the original rereads the count after the call */
         left -= cnt;
         p += cnt * sz;
     } while (left != 0);
+    if (div) dw_hud_end();
 #undef CALL_L
 #undef CALL_N
 }

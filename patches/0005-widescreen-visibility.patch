@@ -1,6 +1,6 @@
 --- a/src/main/model.c
 +++ b/src/main/model.c
-@@ -2892,7 +2892,14 @@
+@@ -2892,7 +2892,16 @@
  			return;
  		}
  		if (ENTITY_TABLE[instanceId]->isOnScreen == 0) {
@@ -9,8 +9,10 @@
 +			      drawing, the wide screen applies */
 +			extern int dw_ws_margin_px(void);
 +			extern int32_t entityIsOffScreen(Entity *entity, int32_t width, int32_t height);
++			extern int dw_hidden_on_purpose(void); /* arena: the game hides the tamer this way */
 +			int wm = dw_ws_margin_px();
-+			if (wm == 0 || entityIsOffScreen(ENTITY_TABLE[instanceId], 320 + 2 * wm, 240)) {
++			if (wm == 0 || dw_hidden_on_purpose() ||
++			    entityIsOffScreen(ENTITY_TABLE[instanceId], 320 + 2 * wm, 240)) {
 +				return;
 +			}
  		}

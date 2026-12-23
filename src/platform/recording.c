@@ -21,7 +21,7 @@ typedef struct { long f; uint32_t b; } Pad;
 typedef struct { long f; char kind; int v[4]; } Panel;
 typedef struct { long f; char name[24]; int a, b; } Action;
 typedef struct { long f; char text[200]; } State;   /* also the expectations */
-typedef struct { long f; int x, y, w, h; } Black;
+typedef struct { long f; int x, y, w, h, lit; } Black;
 static Pad *pads; static size_t n_pad, i_pad;
 static Panel *pans; static size_t n_pan, i_pan;
 static Action *acts; static size_t n_act, i_act;
@@ -114,9 +114,10 @@ int rec_load(const char *path)
                     snprintf(s.text, sizeof s.text, "%s", line + at);
                     exps = grow(exps, n_ex, sizeof *exps); exps[n_ex++] = s; ok = 1;
                 }
-            } else if (!strcmp(w, "black")) {
+            } else if (!strcmp(w, "black") || !strcmp(w, "lit")) {
                 Black b;
-                if (sscanf(line, "black %ld %d %d %d %d", &b.f, &b.x, &b.y, &b.w, &b.h) == 5) {
+                b.lit = w[0] == 'l';
+                if (sscanf(line, "%*s %ld %d %d %d %d", &b.f, &b.x, &b.y, &b.w, &b.h) == 5) {
                     blks = grow(blks, n_bl, sizeof *blks); blks[n_bl++] = b; ok = 1;
                 }
             } else if (!strcmp(w, "end")) ok = sscanf(line, "end %ld", &end_frame) == 1;
@@ -164,6 +165,7 @@ void rec_frame_actions(long frame)
         in_action = 1; r = dwc_command(a->name, a->a, a->b); in_action = 0;
         if (r) {
             i_act++;
+            if (r == 2) end_frame = frame + 1;
             if (r < 0) { bad = 1; fprintf(stderr, "[replay] %ld: unknown action or bad value: %s %d %d\n", frame, a->name, a->a, a->b); }
             else {
                 fprintf(stderr, "[replay] %ld: %s %d %d\n", frame, a->name, a->a, a->b);
@@ -172,6 +174,8 @@ void rec_frame_actions(long frame)
         }
     }
 }
+
+int rec_finished(long frame) { return n_act && i_act == n_act && end_frame >= 0 && frame >= end_frame; }
 
 long rec_end_frame(void) { return end_frame >= 0 ? end_frame : n_st ? sts[n_st - 1].f : -1; }
 
@@ -201,7 +205,7 @@ static void check(int ok, long frame, const char *what, const char *got)
 
 static void run_checks(long frame)
 {
-    extern int dw_screen_black(int x, int y, int w, int h, char *got, int n);
+    extern int dw_screen_lit(int x, int y, int w, int h, char *got, int n);
     char s[200], what[240];
     while (i_ex < n_ex && exps[i_ex].f <= frame) {
         const State *e = &exps[i_ex++];
@@ -211,8 +215,9 @@ static void run_checks(long frame)
     }
     while (i_bl < n_bl && blks[i_bl].f <= frame) {
         const Black *b = &blks[i_bl++];
-        int ok = dw_screen_black(b->x, b->y, b->w, b->h, s, sizeof s);
-        snprintf(what, sizeof what, "expected a black area at %d,%d %dx%d", b->x, b->y, b->w, b->h);
+        int lit = dw_screen_lit(b->x, b->y, b->w, b->h, s, sizeof s);
+        int ok = b->lit ? lit >= 98 : lit == 0;
+        snprintf(what, sizeof what, "expected a %s area at %d,%d %dx%d", b->lit ? "lit" : "black", b->x, b->y, b->w, b->h);
         check(ok, frame, what, s);
     }
 }
@@ -220,7 +225,7 @@ static void run_checks(long frame)
 uint32_t rec_frame_pad(long frame)
 {
     while (i_pad < n_pad && pads[i_pad].f <= frame) cur_pad = pads[i_pad++].b;
-    return cur_pad;
+    return dwc_mash(frame) ? cur_pad | 0x40 : cur_pad;
 }
 
 void rec_frame_end(long frame, uint32_t pad)
