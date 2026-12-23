@@ -724,7 +724,7 @@ static void page_about(Ui *ui, float y)
     if (button(MAIN_X + MAIN_W - 150, y + 18, 130, 34, T("Abrir", "Open"), 0)) ui->action = UI_OPEN_URL;
     y += 104;
     section(y, T("ATALHOS NO JOGO", "IN-GAME SHORTCUTS"), NULL, 0, ui);
-    text(F_REG, 13.5f, MAIN_X, y + 30, C_TEXT, 0, T("Select ou F1  configurações     Alt+Enter  tela cheia     F12  foto da tela     Shift ao abrir  este menu", "Select or F1  settings     Alt+Enter  fullscreen     F12  screenshot     Shift on start  this menu"));
+    text(F_REG, 13.5f, MAIN_X, y + 30, C_TEXT, 0, T("F1 ou Select  configurações     Alt+Enter  tela cheia     F12  foto da tela     Shift ao abrir  este menu", "F1 or Select  settings     Alt+Enter  fullscreen     F12  screenshot     Shift on start  this menu"));
     y += 66;
     text(F_REG, 11.5f, MAIN_X, y + 20, C_DIM, 0, T("Digimon World © Bandai. Fontes Poppins e Archivo Black (SIL Open Font License).", "Digimon World © Bandai. Poppins and Archivo Black fonts (SIL Open Font License)."));
 }
@@ -958,7 +958,7 @@ int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
     for (i = 0; i < CHEAT_W * CHEAT_H; i++) fb[i] = 0xFF000000u | C_BG;
     rrect(0, 0, 220, CHEAT_H, 0, C_SIDE, 255);
     text(F_BOLD, 20, 20, 40, C_YELLOW, 0, T("Configurações", "Settings"));
-    text(F_REG, 12, 20, 60, C_MUTED, 0, T("Select ou F1 abre e fecha", "Select or F1 opens and closes"));
+    text(F_REG, 12, 20, 60, C_MUTED, 0, T("F1 ou Select (controle) fecha", "F1 or Select (controller) closes"));
     ng = pnl_ngroups();
     if (ch_group >= ng) ch_group = 0;
     if (in->tab) { ch_group = (ch_group + (in->shift ? ng - 1 : 1)) % ng; ch_row = ch_top = 0; }

@@ -104,7 +104,14 @@ static SDL_AudioStream *audio;
 static void audio_sink(const int16_t *pcm, int frames)
 {
     static const int16_t zeros[44100 * 2 * 6 / 100];
+    static float avg = 70, ratio = 1;
     int q = SDL_GetAudioStreamQueued(audio);
+    float r = 1;
+    /* keeps the reserve around 70 ms: outside 45..110 ms it plays up to 0.4% slower or faster (not audible), also
+       because the clock of the sound card is never exactly the one of the computer */
+    avg += ((float)q / (44100 * 4 / 1000.0f) - avg) / 32;
+    if (avg < 45) r = 0.996f; else if (avg > 110) r = 1.004f; else if (ratio != 1 && (avg < 65 || avg > 80)) r = ratio;
+    if (r != ratio && SDL_SetAudioStreamFrequencyRatio(audio, r)) ratio = r;
     /* at most ~200 ms queued: if the game falls behind, drop instead of accumulating delay */
     if (q > 44100 * 4 * 20 / 100) return;
     /* queue ran empty (late frame): restart with ~60 ms of slack, so a one-off delay
@@ -445,7 +452,9 @@ void dw_present_pace(void)
     }
     next_ns += 16666667ull;
     if (next_ns > now) SDL_DelayNS(next_ns - now);
-    else next_ns = now;
+    else if (now - next_ns > 100000000ull) next_ns = now;   /* long stop (loading): start again from here */
+    /* else: a little late; the next frames wait less until the lost time is recovered. Restarting the clock at every
+       late frame lost that time for good, and the reserve of sound shrank until it ran out */
     perf_wake = SDL_GetTicksNS();
 }
 

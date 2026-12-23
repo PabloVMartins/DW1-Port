@@ -73,14 +73,12 @@ void dw_busy_poll(void)
     static int last_frame = -1, polls;
     if (frame_count != last_frame) { last_frame = frame_count; polls = 0; return; }
     if (++polls < 8) return;
-    /* only counts as a busy wait if a frame's time has passed since the last
-       vblank (Horizon's 60 fps reads VSync(-1) several times per frame without waiting) */
-    if (dw_no_real_time) {   /* only the number of queries counts: a loop that really waits gets there at once,
-                               a normal frame makes far fewer */
-        static int most;
-        if (polls > most && getenv("DW_POLLS")) { most = polls; fprintf(stderr, "[polls] %d at frame %d\n", polls, frame_count); }
-        if (polls < 256) return;
-    } else if (last_vblank_ns && dw_now_ns() - last_vblank_ns < 16666667ull) return;
+    /* A loop that really waits reaches 256 queries at once; a normal frame makes fewer than 20 (Horizon's 60 fps
+       reads VSync(-1) several times without waiting). The vblank then comes right away and the window does the
+       waiting: waiting here for a whole frame before drawing made the pause run below 60 Hz, and the sound ran dry.
+       Fewer queries only count when a frame's time has already passed (never in recordings, which must not depend
+       on the speed of the computer). */
+    if (polls < 256 && (dw_no_real_time || (last_vblank_ns && dw_now_ns() - last_vblank_ns < 16666667ull))) return;
     polls = 0;
     frame_count++;
     hblank_total += 263;

@@ -111,7 +111,10 @@ uint32_t dw_pad_state(void)
         }
     }
     if (pad) {
-        int i, j;
+        static int was;
+        uint32_t keyboard = b;
+        int i, j, sel;
+        b = 0;
         for (i = 0; i < DW_NBUTTONS; i++)
             for (j = 0; j < MAXK; j++) {
                 int v = padb[i][j];
@@ -126,12 +129,10 @@ uint32_t dw_pad_state(void)
             if (y < -16000) b |= P_UP;
             if (y > 16000) b |= P_DOWN;
         }
-    }
-    {   /* Select (whatever key or button it is) opens the settings; the Select of a replay goes to the game */
-        static int was;
-        int sel = (b & ~dw_pad_script & P_SEL) != 0, hit = sel && !was;
-        was = sel;
-        if (hit && !let_go && dwc_select_free()) { dw_present_toggle_panel(); let_go = 1; return 0; }
+        sel = (b & P_SEL) != 0;   /* Select of the controller opens the settings (the keyboard has F1) */
+        i = sel && !was; was = sel;
+        b |= keyboard;
+        if (i && !let_go && dwc_select_free()) { dw_present_toggle_panel(); let_go = 1; return 0; }
     }
 #endif
     if (let_go) { if (b) return 0; let_go = 0; }

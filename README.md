@@ -56,9 +56,9 @@ folder. `--record inputs.txt` records the controls frame by frame and `--replay`
 replays the session, including the settings and the test panel actions, on a copy of the card
 (format and test scenarios: [docs/RECORDINGS.md](docs/RECORDINGS.md)); `--debug` writes a detailed log.
 
-### Settings in the game (Select or F1)
+### Settings in the game (F1 or Select)
 
-Press **Select** or **F1** (or **L3+R3** on the controller) while playing to change the picture, sound, keyboard, controller and extras. Changes take effect at once and are saved in `DigimonWorld.ini`. The game keeps running but ignores its own input while the panel is open. In battle, Select keeps its original function (it shows the enemies' life bars): pause with Start first, or use F1 or L3+R3. The graphics card/processor choice, sound on/off and the language stay in the launcher.
+Press **F1** on the keyboard or **Select** on the controller while playing to change the picture, sound, keyboard, controller and extras. Changes take effect at once and are saved in `DigimonWorld.ini`. The game keeps running but ignores its own input while the panel is open. In battle, Select keeps its original function (it shows the enemies' life bars): pause with Start first, or use L3+R3. The graphics card/processor choice, sound on/off and the language stay in the launcher.
 
 ### Test panel
 
