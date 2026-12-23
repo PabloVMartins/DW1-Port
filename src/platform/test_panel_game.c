@@ -384,6 +384,14 @@ static void run_tournament(int32_t i)
 	startTournament();
 }
 static int mash;   /* presses Cross again and again outside battles (in a battle it would repeat the same order) */
+/* Select opens the F1 panel, except where the game uses it: in battle it shows the enemies' life bars.
+   With the battle paused it is free again. */
+int dwc_select_free(void)
+{
+	extern uint8_t PAUSE_STATE;
+	return GAME_STATE == 0 || PAUSE_STATE != 0;
+}
+
 int dwc_mash(long frame) { return mash && GAME_STATE != 1 && frame % 24 < 6; }
 
 int dwc_command(const char *name, int a, int b)

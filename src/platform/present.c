@@ -272,7 +272,7 @@ static int capture_event(const SDL_Event *e)
     return e->type == SDL_EVENT_TEXT_INPUT || e->type == SDL_EVENT_MOUSE_BUTTON_DOWN || e->type == SDL_EVENT_MOUSE_WHEEL;
 }
 
-/* F1 / L3+R3: opens or closes the panel (settings and, if turned on, the test groups) */
+/* Select (psx_pad.c), F1 or L3+R3: opens or closes the panel (settings and, if turned on, the test groups) */
 static void cheat_toggle(void)
 {
     dwc_open = !dwc_open;
@@ -281,6 +281,8 @@ static void cheat_toggle(void)
     ch_in.mclick = 0; ch_redraw = 1;
     if (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) { if (dwc_open) SDL_ShowCursor(); else SDL_HideCursor(); }
 }
+void dw_present_toggle_panel(void) { cheat_toggle(); ch_pad_hold = -1; }
+
 /* controller in the panel: d-pad = arrows (with auto-repeat), A = Enter, B = Esc, X held = big step,
    LB/RB = previous/next group */
 static void cheat_pad_press(int b)
@@ -306,6 +308,7 @@ static void cheat_pad_event(const SDL_Event *e)
         cheat_toggle(); ch_pad_hold = -1; return;
     }
     if (!dwc_open) return;
+    if (down && b == SDL_GAMEPAD_BUTTON_BACK) { dw_present_toggle_panel(); return; }   /* Select also closes it */
     if (b == SDL_GAMEPAD_BUTTON_WEST) { ch_pad_shift = down; return; }
     if (!down) { if (b == ch_pad_hold) ch_pad_hold = -1; return; }
     cheat_pad_press(b);

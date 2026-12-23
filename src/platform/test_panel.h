@@ -28,6 +28,7 @@ const char *dwc_status(void);
 void dwc_frame(long frame);
 /* scenario actions (docs/RECORDINGS.md): 1 = done, 2 = done and the run ends, 0 = the game cannot take it yet, -1 = unknown or bad value */
 int dwc_command(const char *name, int a, int b);
+int dwc_select_free(void);  /* 1 = the game does not use Select now: it opens the panel */
 int dwc_mash(long frame);   /* the action "mash" is holding Cross in this frame */
 /* one line with the main values of the game (checkpoints of the recordings) */
 void dwc_state(char *out, int n);

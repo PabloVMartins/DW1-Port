@@ -18,6 +18,7 @@ uint32_t dw_pad_script;   /* automatic input (tests): ORed into the state */
 #include <string.h>
 #include "config.h"
 static SDL_Gamepad *pad;
+void dw_present_toggle_panel(void);   /* present.c */
 /* mapping from DigimonWorld.ini, in dw_cfg_button_names order */
 static const uint32_t bit_of[DW_NBUTTONS] = { P_UP, P_DOWN, P_LEFT, P_RIGHT, P_CRO, P_CIR, P_SQU, P_TRI,
                                               P_L1, P_R1, P_L2, P_R2, P_STA, P_SEL };
@@ -125,6 +126,12 @@ uint32_t dw_pad_state(void)
             if (y < -16000) b |= P_UP;
             if (y > 16000) b |= P_DOWN;
         }
+    }
+    {   /* Select (whatever key or button it is) opens the settings; the Select of a replay goes to the game */
+        static int was;
+        int sel = (b & ~dw_pad_script & P_SEL) != 0, hit = sel && !was;
+        was = sel;
+        if (hit && !let_go && dwc_select_free()) { dw_present_toggle_panel(); let_go = 1; return 0; }
     }
 #endif
     if (let_go) { if (b) return 0; let_go = 0; }

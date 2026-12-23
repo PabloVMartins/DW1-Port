@@ -56,9 +56,9 @@ quadro a quadro e `--replay` repete a partida, com as configurações e as açõ
 do memory card (formato e cenários de teste: [docs/RECORDINGS.md](docs/RECORDINGS.md), em inglês);
 `--debug` gera log detalhado.
 
-### Configurações no jogo (F1)
+### Configurações no jogo (Select ou F1)
 
-Aperte **F1** (ou **L3+R3** no controle) durante o jogo para mudar imagem, som, teclado, controle e extras. As mudanças valem na hora e ficam gravadas no `DigimonWorld.ini`. O jogo continua rodando, mas ignora a própria entrada enquanto o painel está aberto. A escolha entre placa de vídeo e processador, o som ligado/desligado e o idioma ficam no menu inicial.
+Aperte **Select** ou **F1** (ou **L3+R3** no controle) durante o jogo para mudar imagem, som, teclado, controle e extras. As mudanças valem na hora e ficam gravadas no `DigimonWorld.ini`. O jogo continua rodando, mas ignora a própria entrada enquanto o painel está aberto. Na batalha, o Select mantém a função original (mostra as barras de vida dos inimigos): pause com Start antes, ou use F1 ou L3+R3. A escolha entre placa de vídeo e processador, o som ligado/desligado e o idioma ficam no menu inicial.
 
 ### Painel de testes
 

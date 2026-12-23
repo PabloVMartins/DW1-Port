@@ -18,7 +18,7 @@ CONTROLES
   A musica continua tocando entre telas que usam a mesma musica.
   Digimon que o jogo desenhava como figura plana (como o do sofa na casa do Jijimon)
   aparecem com o modelo 3D do proprio jogo; da para desligar na aba Mods.
-  F1 (ou L3+R3 no controle) = configuracoes durante o jogo.
+  Select ou F1 (L3+R3 na batalha) = configuracoes durante o jogo.
   Alt+Enter = tela cheia. F12 = salva uma foto da tela em PNG na pasta Screenshots. Feche pelo X da janela.
 
 F10 durante o jogo: mostra no titulo da janela quanto tempo cada quadro leva

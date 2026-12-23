@@ -23,8 +23,8 @@ enum { E_3D, E_BONUS, E_RUN, E_SPEED, E_TEST, E_N };
 int stg_ngroups(void) { return SG_N; }
 const char *stg_group_name(int g)
 {
-    static const char *const n[2][SG_N] = { { "Imagem", "Som", "Teclado", "Controle", "Extras" },
-                                            { "Picture", "Sound", "Keyboard", "Controller", "Extras" } };
+    static const char *const n[2][SG_N] = { { "Imagem", "Som e vídeos", "Teclado", "Controle", "Extras" },
+                                            { "Picture", "Sound and movies", "Keyboard", "Controller", "Extras" } };
     return n[dw_ui_en ? 1 : 0][g];
 }
 int stg_nitems(int g)
