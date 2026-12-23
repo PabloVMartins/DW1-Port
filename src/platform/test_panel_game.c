@@ -429,10 +429,10 @@ int dwc_command(const char *name, int a, int b)
 		return 1;
 	}
 	if (!strcmp(name, "mash")) { mash = a != 0; return 1; }
-	if (!strcmp(name, "finishers")) {   /* in a battle: the enemies' finisher bars become full */
+	if (!strcmp(name, "finishers")) {   /* in a battle: the enemies' finisher bars become full (1 = the partner's) */
 		int k;
 		if (GAME_STATE != 1 || !COMBAT_DATA_PTR) return 0;
-		for (k = 1; k < 4; k++) COMBAT_DATA_PTR->fighter[k].finisherProgress = COMBAT_DATA_PTR->fighter[k].finisherGoal;
+		for (k = a ? 0 : 1; k < (a ? 1 : 4); k++) COMBAT_DATA_PTR->fighter[k].finisherProgress = COMBAT_DATA_PTR->fighter[k].finisherGoal;
 		return 1;
 	}
 	/* scenes: only while the player walks freely */

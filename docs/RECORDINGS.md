@@ -36,7 +36,7 @@ Actions:
 | `death`, `battle_death` | plays the death scene only (it does not take a life or run the story after it) |
 | `only_move MOVE [1]` | all attacks of the partner's species (with 1: of the characters of the map) become this move |
 | `weak` | the characters of the map have 1 HP (short battles) |
-| `finishers` | in a battle, fills the enemies' finisher bars |
+| `finishers [1]` | in a battle, fills the enemies' finisher bars (1 = the partner's) |
 | `check_half_turn` | checks that turns of exactly 180 degrees end |
 | `flag N 0/1`, `item ID AMOUNT`, `money AMOUNT` | changes values |
 

@@ -401,6 +401,23 @@
    "bg": 0,
    "fg": 7,
    "dk": 8
+  },
+  {
+   "name": "finisher PUSH",
+   "file": "BI_IN.TIM",
+   "orig": "PUSH",
+   "text": "APERTE",
+   "style": "outline",
+   "window": [
+    137,
+    8,
+    165,
+    17
+   ],
+   "bg": 0,
+   "edge": 1,
+   "fill": 10,
+   "xoff": 1
   }
  ]
 }
