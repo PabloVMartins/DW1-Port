@@ -14,6 +14,7 @@
 #include <dw/partner.h>
 #include <dw/tamer.h>
 #include "test_panel.h"
+#include "recording.h"
 
 extern int8_t GAME_STATE;
 extern int8_t PARTNER_STATE;
@@ -178,6 +179,7 @@ void dwc_adjust(int g, int i, int dir, int big)
 {
 	BaseStats *b = &PARTNER_ENTITY.digimonEntity.stats.base;
 	CurrentStats *c = &PARTNER_ENTITY.digimonEntity.stats.current;
+	rec_panel('a', g, i, dir, big);
 	if (g == G_DIGI) switch (i) {
 	case D_HP: if (dir) b->hp = (int16_t)clampi(b->hp + step(dir, big, 10, 100), 1, 9999); return;
 	case D_MP: if (dir) b->mp = (int16_t)clampi(b->mp + step(dir, big, 10, 100), 1, 9999); return;
@@ -301,6 +303,7 @@ void dwc_num_set(int g, int i, int v)
 	int cur, lo, hi;
 	if (!dwc_num_range(g, i, &cur, &lo, &hi)) return;
 	v = clampi(v, lo, hi);
+	rec_panel('n', g, i, v, 0);
 	if (g == G_DIGI) switch (i) {
 	case D_HP: b->hp = (int16_t)v; break;
 	case D_MP: b->mp = (int16_t)v; break;
@@ -356,10 +359,92 @@ int dwc_choice_get(int g, int i)
 }
 void dwc_choice_set(int g, int i, int idx)
 {
+	rec_panel('c', g, i, idx, 0);
 	if (g == G_EVO && i == E_SEL) sel_digi = idx;
 	else if (g == G_EVO && i == E_MSEL) sel_move = idx;
 	else if (g == G_TELE && i == T_MAP) sel_map = idx;
 	else if (g == G_ITEM && i == I_SEL) sel_item = idx;
+}
+
+/* ---- scenario actions ---- */
+extern int32_t IS_SCRIPT_PAUSED;
+extern uint16_t CURRENT_SCRIPT_ID;
+extern int8_t TALKED_TO_ENTITY;
+extern Entity *ENTITY_TABLE[];
+
+int dwc_command(const char *name, int a, int b)
+{
+	/* changes of values: any time */
+	if (!strcmp(name, "flag")) {
+		if (a < 0 || a > 1023) return -1;
+		if (b) setTrigger((uint16_t)a); else unsetTrigger((uint16_t)a);
+		return 1;
+	}
+	if (!strcmp(name, "money")) { MONEY = clampi(a, 0, 999999); return 1; }
+	if (!strcmp(name, "item")) return item_ok(a) && giveItem((ItemId)a, (uint8_t)clampi(b, 1, 99)) ? 1 : -1;
+	if (!strcmp(name, "check_half_turn")) {   /* turns of exactly 180 degrees must end, in both directions */
+		extern int32_t rotateEntity(SVECTOR *, int16_t *, int16_t *, int16_t *, int16_t);
+		int k, n;
+		for (k = 0; k < 2; k++) {
+			SVECTOR r;
+			int16_t target = k ? 0 : 2048, half = 2048;
+			memset(&r, 0, sizeof r);
+			r.vy = k ? 2048 : 0;
+			for (n = 0; n < 100 && !rotateEntity(&r, &target, &half, &half, 100); n++) ;
+			if (n == 100) return -1;
+		}
+		return 1;
+	}
+	/* scenes: only while the player walks freely */
+	if (!strcmp(name, "teleport")) {
+		if (!map_ok(a) || b < 0 || b > 9) return -1;
+		if (!in_field() || !IS_SCRIPT_PAUSED) return 0;
+		sel_map = a; sel_exit = b;
+		dwc_adjust(G_TELE, T_GO, 0, 0);
+		return 1;
+	}
+	if (!strcmp(name, "evolve")) {
+		if (!digi_ok(a)) return -1;
+		if (!in_field() || !IS_SCRIPT_PAUSED) return 0;
+		sel_digi = a;
+		dwc_adjust(G_EVO, E_EVOLVE, 0, 0);
+		return 1;
+	}
+	if (!strcmp(name, "death") || !strcmp(name, "battle_death")) {   /* only the scene: it does not take a life */
+		if (!in_field() || !IS_SCRIPT_PAUSED) return 0;
+		tamerSetState(name[0] == 'd' ? 17 : 19);
+		return 1;
+	}
+	if (!strcmp(name, "talk")) {   /* character a (0-7) of the map; wild Digimon start their battle */
+		if (a < 0 || a > 7) return -1;
+		if (!in_field() || !IS_SCRIPT_PAUSED || !ENTITY_TABLE[a + 2]) return 0;
+		TALKED_TO_ENTITY = (int8_t)(a + 2);
+		fprintf(stderr, "[replay] talking to character %d at x=%d z=%d\n", a, (int)ENTITY_TABLE[a + 2]->posData->location.vx,
+		        (int)ENTITY_TABLE[a + 2]->posData->location.vz);
+		callScriptSection(CURRENT_SCRIPT_ID, NPC_ENTITIES[a].scriptId, 1);
+		return 1;
+	}
+	if (!strcmp(name, "section")) {   /* section a of the map's script */
+		if (!in_field() || !IS_SCRIPT_PAUSED) return 0;
+		callScriptSection(CURRENT_SCRIPT_ID, a, 0);
+		return 1;
+	}
+	return -1;
+}
+
+void dwc_state(char *out, int n)
+{
+	extern uint32_t dw_rand_state(void);
+	const CurrentStats *c = &PARTNER_ENTITY.digimonEntity.stats.current;
+	const Entity *t = ENTITY_TABLE[0];
+	int x = 0, z = 0, k;
+	uint32_t items = 2166136261u;   /* summary of the whole inventory */
+	for (k = 0; k < NUM_ITEMS; k++) items = (items ^ (uint32_t)getItemCount((ItemId)k)) * 16777619u;
+	if (t && t->posData) { x = (int)t->posData->location.vx; z = (int)t->posData->location.vz; }
+	snprintf(out, (size_t)n, "map=%d x=%d z=%d time=%d/%d/%02d:%02d game=%d tamer=%d partner=%d digimon=%d hp=%d mp=%d money=%d rng=%08X items=%08X",
+	         (int)CURRENT_SCREEN, x, z, (int)YEAR, (int)DAY, (int)HOUR, (int)MINUTE, (int)GAME_STATE, (int)tamerGetState(),
+	         (int)PARTNER_STATE, (int)PARTNER_ENTITY.digimonEntity.entity.type, (int)c->currentHP, (int)c->currentMP, (int)MONEY,
+	         (unsigned)dw_rand_state(), (unsigned)items);
 }
 
 /* test hook: DW_TEST_PANEL_TEST="frame:group:item:dir[:big];..." runs actions at given frames */

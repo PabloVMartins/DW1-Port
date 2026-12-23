@@ -53,7 +53,8 @@ DigimonWorld.exe "path\Digimon World.bin" [--no-sound] [--no-videos] [--card fil
 Debugging: the launcher's Saves tab has **"Play while recording"** (play while
 recording), which saves the controls, the log and the starting memory card in the `Debug`
 folder. `--record inputs.txt` records the controls frame by frame and `--replay`
-replays the session exactly (the game is deterministic); `--debug` writes a detailed log.
+replays the session, including the settings and the test panel actions, on a copy of the card
+(format and test scenarios: [docs/RECORDINGS.md](docs/RECORDINGS.md)); `--debug` writes a detailed log.
 
 ### Test panel (F1)
 

@@ -1,0 +1,60 @@
+# Recordings and test scenarios
+
+`--record FILE` writes a text file with everything needed to repeat a session, and `--replay FILE`
+repeats it. "Play while recording" in the launcher does the same with `Debug/controles.txt`
+(plus `Debug/card1_start.mcd`, the memory card at the start, and `Debug/log.txt`).
+The same format, written by hand, describes test scenarios. Old recordings (controls only) still work.
+
+One item per line; `#` starts a comment. Frames are emulated vblanks (60 per second).
+
+| Line | Meaning |
+|---|---|
+| `FRAME HEX` | buttons held from this frame on |
+| `set NAME VALUE` | setting that changes what the game does; later command-line options win |
+| `panel FRAME KIND GROUP ROW A B` | change made in the test panel (`a` adjust, `n` typed number, `c` list choice) |
+| `do FRAME ACTION [A] [B]` | scenario action; runs from this frame on, in file order, as soon as the game can take it |
+| `expect FRAME NAME=VALUE ...` | the game state must have these values at this frame |
+| `black FRAME X Y W H` | this area of the picture must be black (320x240 pixels, or 426x240 in widescreen) |
+| `end FRAME` | where the scenario ends (`--frames 0` runs up to here, or to the last checkpoint) |
+| `state FRAME ...` | checkpoint of the game state (one a second), compared during the replay |
+
+Settings: `smooth_60`, `widescreen`, `bonus_super`, `run`, `battle_speed`, `digimon_3d`,
+`original_text`, `no_sound`, `videos`. The resolution and other drawing-only settings are not saved.
+
+Actions:
+
+| Action | Effect |
+|---|---|
+| `teleport MAP ENTRANCE` | goes to a map |
+| `talk N` | talks to character N (0-7) of the map; a wild Digimon starts its battle |
+| `section N` | runs section N of the map's script |
+| `evolve DIGIMON` | evolves the partner |
+| `death`, `battle_death` | plays the death scene only (it does not take a life or run the story after it) |
+| `check_half_turn` | checks that turns of exactly 180 degrees end |
+| `flag N 0/1`, `item ID AMOUNT`, `money AMOUNT` | changes values |
+
+Example: teleport, start a battle and press Cross once.
+
+```
+set videos 0
+do 850 teleport 20 0
+do 1200 talk 0
+1400 40
+1406 0
+```
+
+The save must be loaded first, so a scenario also needs the controls that go through the title
+screen (copy them from a recording) and a memory card.
+
+- The replay plays on a copy of the card (`FILE.card.mcd`). It uses `--card`, or the
+  `card1_start.mcd` next to the file, or the normal card.
+- At the first checkpoint that does not match, the log shows both states (`[replay] DIVERGED`).
+  With `--frames N` the program ends with code 3 if the replay diverged or an action never ran.
+- While recording or replaying, the game does not look at the computer's clock: a slow frame does not
+  skip a game frame, so the result does not depend on the speed of the computer. On a computer that
+  cannot keep up, the game runs slower instead.
+- The translation files are not part of the recording. Use the same ones: text length can change
+  how long a dialogue takes.
+- `tests/run_scenarios.sh GAME DISC PRIVATE_FOLDER` runs every file of `tests/scenarios` and your own
+  recordings, without a window. The memory cards stay in the private folder.
+- Never commit memory cards or anything extracted from the game.

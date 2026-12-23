@@ -1,0 +1,35 @@
+# DW1-Port: notes for agents
+
+Native PC port of Digimon World (PS1, USA). The game code comes from the jype0/dw_decomp decompilation
+(a separate clone) and is compiled as a 32-bit program together with the port's libraries.
+
+## Rules
+- Never commit anything from the game: disc images, `SLUS_*`, `.dat`, memory cards, extracted textures
+  or original text, Sony headers. Translation files hold only ids and translated text.
+- Code, comments, documentation and commit messages in English. `README.pt-BR.md` follows `README.md`.
+- Work on `fix/...` or `feat/...` branches; `main` only changes through pull requests.
+- Change `DW_VERSION` (`src/platform/version.h` and `installer/DigimonWorld.nsi`) only for a release.
+
+## Where a change goes
+- `src/`: the port itself (`gpu`, `gte`, `gs`, `spu`, `disc`, `platform`, `ui`).
+- `patches/NNNN-*.patch`: changes to the decomp sources, applied in order to a copy at build time.
+  First line `# port: why`; no timestamps in the `---`/`+++` lines. Keep new logic in `src/` and the hook small.
+- `base/`: patches that prepare the decomp clone (`tools/prepare_base.sh`).
+- `translations/`: bundled translation. `assets/`, `installer/`: icon, fonts, installer.
+
+## Build
+    tools/build_game.sh <decomp> auto <output> linux              # no window; for tests
+    tools/build_game.sh <decomp> auto <output.exe> win <sdl3>     # Windows
+Objects stay in `<output>.obj`; use a new output name when switching branches with other patches.
+Game data must stay below 16 MB (the build checks the highest address).
+
+## Test
+    tests/run_scenarios.sh <linux build> <disc image> <private folder>
+See `docs/RECORDINGS.md` for recordings, replays and scenarios. A bug fix should come with a scenario
+that fails without it. Useful variables: `DW_SNAP=N`, `DW_SNAP_FROM=F` (a picture every N frames),
+`DW_TRANSLATION=<folder>`. Sound, controllers, the graphics card and the installer need a test on Windows.
+
+## Pitfalls
+- 60 fps: a game tick (20 per second) is drawn up to 3 times. Draw in render functions, not in the tick.
+- Widescreen: the margins are 53 pixels on each side. Only world drawing reaches them
+  (`ws_world` in `src/gpu/gpu.c`); mark other drawing with `dw_hud_begin(2)` / `dw_hud_end()`.

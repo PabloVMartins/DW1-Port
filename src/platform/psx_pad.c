@@ -128,7 +128,11 @@ uint32_t dw_pad_state(void)
     return b;
 }
 
+/* the controls are read once per frame, so the game sees exactly what a recording saves */
+static uint32_t pad_now;
+uint32_t dw_pad_sample(void) { return pad_now = dw_pad_state(); }
+
 void PadInit(int mode) { (void)mode; }
 /* pad 1 in the low 16 bits; pad 2 (unsupported) in the high ones */
 void dw_busy_poll(void);
-unsigned long PadRead(int id) { (void)id; dw_busy_poll(); return dw_pad_state(); }
+unsigned long PadRead(int id) { (void)id; dw_busy_poll(); return pad_now; }

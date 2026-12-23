@@ -21,3 +21,4 @@ dialogues*.txt
 menus*.txt
 !translations/
 !translations/**
+translation_log.txt
