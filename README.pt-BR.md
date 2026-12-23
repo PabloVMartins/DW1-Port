@@ -52,7 +52,8 @@ DigimonWorld.exe "caminho\Digimon World.bin" [--no-sound] [--no-videos] [--card 
 
 Depuração: na aba Saves do menu, **"Jogar gravando para depuração"** grava os controles, o log
 e o memory card do começo na pasta `Debug`. `--record inputs.txt` grava os controles
-quadro a quadro e `--replay` repete a partida exatamente (o jogo é determinístico);
+quadro a quadro e `--replay` repete a partida, com as configurações e as ações do painel de testes, em uma cópia
+do memory card (formato e cenários de teste: [docs/RECORDINGS.md](docs/RECORDINGS.md), em inglês);
 `--debug` gera log detalhado.
 
 ### Painel de testes (F1)

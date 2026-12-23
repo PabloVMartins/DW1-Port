@@ -1,4 +1,5 @@
 #include "test_panel.h"
+#include "recording.h"
 #include <time.h>
 /* Port entry point: sets up the disc, memory and window, then calls the game's main()
    (compiled as dw_game_main).
@@ -49,11 +50,6 @@ static void save_ppm(const char *path)
     free(px);
 }
 
-/* input recording/replay: one "frame mask" line for each change */
-static FILE *rec_out;
-static struct { long f; uint32_t b; } *rep; static size_t rep_n, rep_i;
-static uint32_t rep_cur;
-
 /* called at every emulated VSync */
 static void on_vsync_body(void);
 static void on_vsync(void)
@@ -102,22 +98,17 @@ static void on_vsync_body(void)
                 for (j = 0; j < sizeof names / sizeof names[0]; j++) if (!strcmp(nm, names[j].n)) dw_pad_script |= names[j].b;
         }
     }
+    rec_frame_start(frames);
     dwc_frame(frames);
 #ifdef DW_HAVE_SDL3
     if (windowed) {
-        if (!dw_present_frame()) exit(0);
+        if (!dw_present_frame()) exit(rec_finish());
         dw_present_pace();
     }
 #endif
-    if (rep) {   /* replay: the recorded state holds until the next change */
-        while (rep_i < rep_n && rep[rep_i].f <= frames) rep_cur = rep[rep_i++].b;
-        dw_pad_script |= rep_cur;
-    }
-    if (rec_out) {
-        static uint32_t last = 0;
-        uint32_t b = dw_pad_state();
-        if (b != last) { fprintf(rec_out, "%ld %X\n", frames, (unsigned)b); fflush(rec_out); last = b; }
-    }
+    rec_frame_actions(frames);
+    if (rec_replaying()) dw_pad_script |= rec_frame_pad(frames);
+    rec_frame_end(frames, dw_pad_state());
     if (getenv("DW_HICHECK") && dw_gpu.hv && !dw_gpu.disp_rgb24) {   /* record_debug: alta resolucao x original */
         int S = dw_gpu.hs, x, y, bad = 0, bx = -1, by = -1;
         for (y = 0; y < dw_gpu.disp_h; y++)
@@ -177,7 +168,7 @@ static void on_vsync_body(void)
 #if !defined(_WIN32)
         if (getenv("DW_GL_PRESENT")) { extern void dw_gl_present_test(const char *); dw_gl_present_test(getenv("DW_GL_PRESENT")); }
 #endif
-        exit(0);
+        exit(rec_finish());
     }
     if (dw_debug && frames % 60 == 0) fprintf(stderr, "[port] frame %ld\n", frames);
 }
@@ -206,6 +197,7 @@ int main(int argc, char **argv)
     int i, have_disc = 0, card_given = 0;
     static char installed[1024], ini[1024];
     int launcher_done = 0, has_opts = 0, gpu_threads_opt = 0, record_debug = 0, child = 0;
+    const char *replay_path = NULL;
 
     if (argc >= 3 && !strcmp(argv[1], "--verify")) { extern int dw_verify_image(const char *); return dw_verify_image(argv[2]); }
     if (argc >= 2 && !strcmp(argv[1], "--export-texts")) {
@@ -292,6 +284,11 @@ int main(int argc, char **argv)
     { extern void dw_nullpage_install(void); dw_nullpage_install(); }
     { extern void dw_watchdog_start(void); dw_watchdog_start(); }
     for (i = 1; i < argc; i++) if (argv[i][0] == '-' && argv[i][1] == '-') has_opts = 1;
+    for (i = 1; i + 1 < argc; i++)   /* first the settings of the recording; the other options can still change them */
+        if (!strcmp(argv[i], "--replay")) {
+            replay_path = argv[i + 1];
+            if (!rec_load(replay_path)) { fprintf(stderr, "could not read %s\n", replay_path); return 1; }
+        }
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--frames") && i + 1 < argc) { frame_limit = atol(argv[++i]); windowed = 0; }
         else if (!strcmp(argv[i], "--png") && i + 1 < argc) ppm_out = argv[++i];
@@ -309,20 +306,9 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--no-sound")) { extern int dw_audio_off; dw_audio_off = 1; }
         else if (!strcmp(argv[i], "--card") && i + 1 < argc) { extern void dw_card_set_path(const char *); dw_card_set_path(argv[++i]); card_given = 1; }
         else if (!strcmp(argv[i], "--record") && i + 1 < argc) {
-            rec_out = fopen(argv[++i], "w");
-            if (!rec_out) { fprintf(stderr, "could not create %s\n", argv[i]); return 1; }
+            if (!rec_open(argv[++i])) { fprintf(stderr, "could not create %s\n", argv[i]); return 1; }
             fprintf(stderr, "[port] recording the controls to %s\n", argv[i]);
-        } else if (!strcmp(argv[i], "--replay") && i + 1 < argc) {
-            FILE *f = fopen(argv[++i], "r");
-            long fr; unsigned b; size_t cap = 0;
-            if (!f) { fprintf(stderr, "could not open %s\n", argv[i]); return 1; }
-            while (fscanf(f, "%ld %X", &fr, &b) == 2) {
-                if (rep_n == cap) { cap = cap ? cap * 2 : 1024; rep = realloc(rep, cap * sizeof *rep); }
-                rep[rep_n].f = fr; rep[rep_n].b = b; rep_n++;
-            }
-            fclose(f);
-            fprintf(stderr, "[port] replaying %zu control changes\n", rep_n);
-        }
+        } else if (!strcmp(argv[i], "--replay") && i + 1 < argc) i++;   /* loaded above */
         else if (!strcmp(argv[i], "--sparse") && i + 2 < argc) {
             char p[600];
             if (dw_cd_open_sparse(argv[i + 1], argv[i + 2])) { fprintf(stderr, "listagem invalida\n"); return 1; }
@@ -417,7 +403,7 @@ int main(int argc, char **argv)
             fclose(fi);
         }
         snprintf(dst, sizeof dst, "%s%ccontroles.txt", dir, sep);
-        if (!rec_out) rec_out = fopen(dst, "w");
+        if (!rec_is_open()) rec_open(dst);
         snprintf(dst, sizeof dst, "%s%clog.txt", dir, sep);
         if (!getenv("DW_NO_LOG")) {
             fprintf(stderr, "[port] recording for debugging in %s\n", dir);
@@ -426,9 +412,20 @@ int main(int argc, char **argv)
             setvbuf(stdout, NULL, _IONBF, 0);
             setvbuf(stderr, NULL, _IONBF, 0);
         }
-        fprintf(stderr, "[port] v" DW_VERSION " recording for debugging (inputs.txt: %s)\n", rec_out ? "ok" : "failed");
+        fprintf(stderr, "[port] v" DW_VERSION " recording for debugging (inputs.txt: %s)\n", rec_is_open() ? "ok" : "failed");
         dw_debug = 1;
     }
+    if (replay_path) {   /* the replay never changes the original card; without --card, the one saved with the recording */
+        extern const char *dw_card_get_path(void);
+        char src[1100];
+        const char *s1 = strrchr(replay_path, '/'), *s2 = strrchr(replay_path, '\\'), *sl = s1 > s2 ? s1 : s2;
+        FILE *t;
+        snprintf(src, sizeof src, "%.*scard1_start.mcd", sl ? (int)(sl - replay_path + 1) : 0, replay_path);
+        if (card_given || !(t = fopen(src, "rb"))) snprintf(src, sizeof src, "%s", dw_card_get_path());
+        else fclose(t);
+        if (!rec_card_copy(src, replay_path)) { fprintf(stderr, "[replay] could not copy the memory card\n"); return 1; }
+    }
+    rec_begin();
     dw_vsync_hook = on_vsync;
     printf("[port] starting the game\n");
     {   /* high-resolution GPU threads: one per processor (up to 16) */

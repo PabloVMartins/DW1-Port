@@ -78,6 +78,7 @@ void free3(void *p)
 static uint32_t rand_seed = 0x24040001u;   /* BIOS A(2Fh) */
 int rand(void) { rand_seed = rand_seed * 0x41C64E6Du + 0x3039u; return (int)((rand_seed >> 16) & 0x7FFF); }
 void srand(unsigned int s) { rand_seed = s; }
+uint32_t dw_rand_state(void) { return rand_seed; }
 
 int32_t dw_strlen(char *s) { return (int32_t)strlen(s); }
 void dw_memcpy(uint8_t *dst, uint8_t *src, uint32_t size) { memmove(dst, src, size); }
