@@ -67,7 +67,8 @@ static int map_ok(int id)
 	return id >= 0 && id < NUM_SCREENS && MAP_ENTRIES[id].filename[0] >= 'A' &&
 	       MAP_ENTRIES[id].loadingName >= 0 && MAP_ENTRIES[id].loadingName < 70;
 }
-static int digi_ok(int id) { return id >= 0 && id < NUM_DIGIMON && DIGIMON_NAME(id) && DIGIMON_NAME(id)[0] > ' '; }
+/* only the partner forms that have a model: the others (enemies, WereGarurumon) hang the evolution scene */
+static int digi_ok(int id) { return id > 0 && id < NUM_PARTNER_DIGIMON && DIGIMON_DATA[id].boneCount > 0 && DIGIMON_NAME(id) && DIGIMON_NAME(id)[0] > ' '; }
 static int move_ok(int id) { return id >= 0 && id < 64 && id < NUM_MOVE_NAMES && MOVE_NAMES[id] && MOVE_NAMES[id][0] > ' '; }
 static int item_ok(int id) { return id >= 0 && id < NUM_ITEMS && ITEM_PARA[id].name[0] > ' '; }
 
@@ -375,6 +376,9 @@ extern uint16_t CURRENT_SCRIPT_ID;
 extern int8_t TALKED_TO_ENTITY;
 extern Entity *ENTITY_TABLE[];
 
+static int mash;   /* presses Cross again and again outside battles (in a battle it would repeat the same order) */
+int dwc_mash(long frame) { return mash && GAME_STATE != 1 && frame % 24 < 6; }
+
 int dwc_command(const char *name, int a, int b)
 {
 	/* changes of values: any time */
@@ -411,6 +415,13 @@ int dwc_command(const char *name, int a, int b)
 		}
 		return 1;
 	}
+	if (!strcmp(name, "weak")) {   /* the characters of the map have 1 HP: short battles */
+		int k;
+		if (!in_field() || !IS_SCRIPT_PAUSED) return 0;
+		for (k = 2; k < 10; k++) if (ENTITY_TABLE[k]) ((DigimonEntity *)ENTITY_TABLE[k])->stats.current.currentHP = 1;
+		return 1;
+	}
+	if (!strcmp(name, "mash")) { mash = a != 0; return 1; }
 	if (!strcmp(name, "finishers")) {   /* in a battle: the enemies' finisher bars become full */
 		int k;
 		if (GAME_STATE != 1 || !COMBAT_DATA_PTR) return 0;
@@ -439,13 +450,16 @@ int dwc_command(const char *name, int a, int b)
 	}
 	if (!strcmp(name, "talk")) {   /* character a (0-7) of the map; wild Digimon start their battle */
 		if (a < 0 || a > 7) return -1;
-		if (!in_field() || !IS_SCRIPT_PAUSED || !ENTITY_TABLE[a + 2]) return 0;
+		if (!in_field() || !IS_SCRIPT_PAUSED) return 0;
+		if (!ENTITY_TABLE[a + 2]) return b ? 1 : 0;   /* b = 1: nobody there, go on */
+		if (b && ((DigimonEntity *)ENTITY_TABLE[a + 2])->stats.current.currentHP <= 0) return 1;   /* beaten in this run */
 		TALKED_TO_ENTITY = (int8_t)(a + 2);
 		fprintf(stderr, "[replay] talking to character %d at x=%d z=%d\n", a, (int)ENTITY_TABLE[a + 2]->posData->location.vx,
 		        (int)ENTITY_TABLE[a + 2]->posData->location.vz);
 		callScriptSection(CURRENT_SCRIPT_ID, NPC_ENTITIES[a].scriptId, 1);
 		return 1;
 	}
+	if (!strcmp(name, "finish")) return in_field() && IS_SCRIPT_PAUSED ? 2 : 0;
 	if (!strcmp(name, "section")) {   /* section a of the map's script */
 		if (!in_field() || !IS_SCRIPT_PAUSED) return 0;
 		callScriptSection(CURRENT_SCRIPT_ID, a, 0);

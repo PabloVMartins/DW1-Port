@@ -164,6 +164,7 @@ void rec_frame_actions(long frame)
         in_action = 1; r = dwc_command(a->name, a->a, a->b); in_action = 0;
         if (r) {
             i_act++;
+            if (r == 2) end_frame = frame + 1;
             if (r < 0) { bad = 1; fprintf(stderr, "[replay] %ld: unknown action or bad value: %s %d %d\n", frame, a->name, a->a, a->b); }
             else {
                 fprintf(stderr, "[replay] %ld: %s %d %d\n", frame, a->name, a->a, a->b);
@@ -172,6 +173,8 @@ void rec_frame_actions(long frame)
         }
     }
 }
+
+int rec_finished(long frame) { return n_act && i_act == n_act && end_frame >= 0 && frame >= end_frame; }
 
 long rec_end_frame(void) { return end_frame >= 0 ? end_frame : n_st ? sts[n_st - 1].f : -1; }
 
@@ -220,7 +223,7 @@ static void run_checks(long frame)
 uint32_t rec_frame_pad(long frame)
 {
     while (i_pad < n_pad && pads[i_pad].f <= frame) cur_pad = pads[i_pad++].b;
-    return cur_pad;
+    return dwc_mash(frame) ? cur_pad | 0x40 : cur_pad;
 }
 
 void rec_frame_end(long frame, uint32_t pad)

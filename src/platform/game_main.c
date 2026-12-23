@@ -152,7 +152,7 @@ static void on_vsync_body(void)
         if (every > 0 && frames >= from && frames % every == 0) { char nm[64]; snprintf(nm, sizeof nm, "snap_%05ld.ppm", frames); save_ppm(nm); }
     }
     if (getenv("DW_OTDUMP") && frame_limit >= 0 && frames == frame_limit - 2) { extern FILE *dw_ot_dump; dw_ot_dump = fopen(getenv("DW_OTDUMP"), "w"); }
-    if (frame_limit >= 0 && frames >= frame_limit) {
+    if (frame_limit >= 0 && (frames >= frame_limit || rec_finished(frames))) {
         if (ppm_out) save_ppm(ppm_out);
         if (getenv("DW_VRAM_DUMP")) {   /* debug: whole original VRAM as PPM */
             FILE *vf = fopen(getenv("DW_VRAM_DUMP"), "wb");

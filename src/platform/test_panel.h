@@ -26,8 +26,9 @@ void dwc_num_set(int g, int i, int v);   /* clamps to the row limits */
 const char *dwc_status(void);
 /* called once per frame from the game loop (applies queued work, test hook) */
 void dwc_frame(long frame);
-/* scenario actions (docs/RECORDINGS.md): 1 = done, 0 = the game cannot take it yet, -1 = unknown or bad value */
+/* scenario actions (docs/RECORDINGS.md): 1 = done, 2 = done and the run ends, 0 = the game cannot take it yet, -1 = unknown or bad value */
 int dwc_command(const char *name, int a, int b);
+int dwc_mash(long frame);   /* the action "mash" is holding Cross in this frame */
 /* one line with the main values of the game (checkpoints of the recordings) */
 void dwc_state(char *out, int n);
 

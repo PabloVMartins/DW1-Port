@@ -1172,7 +1172,7 @@ static void lines(Gpu *g, const uint32_t *w, int n)
             b = cur;
             if (dw_gpu_trace) fprintf(stderr, "[gpu] linha cmd %02X (%d,%d)-(%d,%d) cor %06X n=%d\n", cmd, a.x, a.y, b.x, b.y, col, n);
             line(g, a, b, semi);
-            if (g->hv) { HCmd *c = h_push(g, HC_LINE); c->semi = (uint8_t)semi; c->v[0] = a; c->v[1] = b; }
+            if (g->hv) { HCmd *c = h_push(g, HC_LINE); c->hud = (uint8_t)(g->wsb && dw_hud_cur == 2); c->semi = (uint8_t)semi; c->v[0] = a; c->v[1] = b; }
             a = b;
         }
         else { a = cur; have = 1; }

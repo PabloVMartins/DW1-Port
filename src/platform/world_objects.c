@@ -13,7 +13,8 @@ int dw_is_world_object(int id)
     case 0x501: /* stat items */
     case 0x502: /* particles around a character */
     case 0x600: case 0x601: case 0x602: /* particles, clouds, flashes */
-    case 0x607: case 0x609: case 0x60B: case 0x60C: case 0x60D: /* evolution and Machinedramon scenes */
+    case 0x604: case 0x605: case 0x608: case 0x80A: case 0x80B: case 0x80C: /* evolution and rebirth scenes */
+    case 0x607: case 0x609: case 0x60B: case 0x60C: case 0x60D: /* pieces of those scenes and Machinedramon's */
     case 0x805: case 0x806: case 0x808: /* poison, confusion */
     case 0x80D: case 0x80E: case 0x80F: case 0x810: /* finisher aura, butterfly, stun */
     case 0x814: case 0x815: case 0x816: case 0x817: case 0x818: /* stat and healing effects */
