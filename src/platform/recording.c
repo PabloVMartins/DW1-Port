@@ -20,10 +20,12 @@ static uint32_t out_pad;
 typedef struct { long f; uint32_t b; } Pad;
 typedef struct { long f; char kind; int v[4]; } Panel;
 typedef struct { long f; char name[24]; int a, b; } Action;
+typedef struct { long f; int k, v; } Change;
 typedef struct { long f; char text[200]; } State;   /* also the expectations */
 typedef struct { long f; int x, y, w, h, lit; } Black;
 static Pad *pads; static size_t n_pad, i_pad;
 static Panel *pans; static size_t n_pan, i_pan;
+static Change *chgs; static size_t n_ch, i_ch;
 static Action *acts; static size_t n_act, i_act;
 static State *sts; static size_t n_st, i_st;
 static State *exps; static size_t n_ex, i_ex;
@@ -47,8 +49,10 @@ static struct { const char *name; int *v; } sets[] = {
     { "bonus_super", &dw_cfg.mod_bonus_super }, { "run", &dw_cfg.mod_run },
     { "battle_speed", &dw_cfg.mod_battle_speed }, { "digimon_3d", &dw_cfg.mod_sprite_npcs },
     { "original_text", &dw_tx_off }, { "no_sound", &dw_audio_off }, { "videos", &dw_cd_enable_movies },
+    { "resolution", &dw_cfg.resolution },   /* drawing only: accepted, not recorded */
 };
-enum { NSETS = sizeof sets / sizeof sets[0] };
+enum { NSETS = sizeof sets / sizeof sets[0], NREC = NSETS - 1 };
+static int set_last[NREC];
 
 int rec_open(const char *path) { if (out) fclose(out); out = fopen(path, "w"); return out != NULL; }
 int rec_is_open(void) { return out != NULL; }
@@ -59,7 +63,7 @@ void rec_begin(void)
     int i;
     if (!out) return;
     fprintf(out, "# Digimon World native port recording, v%s\n", DW_VERSION);
-    for (i = 0; i < NSETS; i++) fprintf(out, "set %s %d\n", sets[i].name, *sets[i].v);
+    for (i = 0; i < NREC; i++) { set_last[i] = *sets[i].v; fprintf(out, "set %s %d\n", sets[i].name, set_last[i]); }
     fflush(out);
 }
 
@@ -92,6 +96,12 @@ int rec_load(const char *path)
                 char nm[24]; int v;
                 if (sscanf(line, "set %23s %d", nm, &v) == 2)
                     for (k = 0; k < NSETS; k++) if (!strcmp(nm, sets[k].name)) { *sets[k].v = v; ok = 1; }
+            } else if (!strcmp(w, "change")) {
+                char nm[24]; Change c;
+                if (sscanf(line, "change %ld %23s %d", &c.f, nm, &c.v) == 3)
+                    for (k = 0; k < NSETS; k++) if (!strcmp(nm, sets[k].name)) {
+                        c.k = k; chgs = grow(chgs, n_ch, sizeof *chgs); chgs[n_ch++] = c; ok = 1;
+                    }
             } else if (!strcmp(w, "panel")) {
                 Panel p;
                 if (sscanf(line, "panel %ld %c %d %d %d %d", &p.f, &p.kind, &p.v[0], &p.v[1], &p.v[2], &p.v[3]) == 6) {
@@ -152,6 +162,19 @@ void rec_frame_start(long frame) { now = frame; }
 
 void rec_frame_actions(long frame)
 {
+    extern void dw_settings_apply(void);
+    int k, applied = 0;
+    while (i_ch < n_ch && chgs[i_ch].f <= frame) {   /* settings changed in the middle of the game */
+        const Change *c = &chgs[i_ch++];
+        *sets[c->k].v = c->v; applied = 1;
+        fprintf(stderr, "[replay] %ld: change %s %d\n", frame, sets[c->k].name, c->v);
+    }
+    if (applied) dw_settings_apply();
+    if (out)
+        for (k = 0; k < NREC; k++) if (*sets[k].v != set_last[k]) {
+            set_last[k] = *sets[k].v;
+            fprintf(out, "change %ld %s %d\n", frame, sets[k].name, set_last[k]); fflush(out);
+        }
     while (i_pan < n_pan && pans[i_pan].f <= frame) {
         const Panel *p = &pans[i_pan++];
         if (p->kind == 'a') dwc_adjust(p->v[0], p->v[1], p->v[2], p->v[3]);

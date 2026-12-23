@@ -274,6 +274,7 @@ int dw_launcher_run(const char *ini_path, int data_ok)
             if (result == 0) result = -1;
             if (child_running(&child)) { SDL_Delay(150); continue; }
             child_on = 0; mdown = 0;
+            dw_config_load(ini_path);   /* the F1 panel of the game may have changed the settings */
             card_info(&ui);
             SDL_RestoreWindow(win);
             SDL_RaiseWindow(win);

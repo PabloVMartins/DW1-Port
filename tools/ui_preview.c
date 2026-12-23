@@ -5,6 +5,26 @@
 #include <string.h>
 #include "../src/ui/ui.h"
 #include "../src/platform/config.h"
+#include "../src/platform/settings.h"
+
+/* what the game provides to the F1 panel */
+int dw_cd_enable_movies = 1, dw_cd_movies_possible = 1, dwc_en, dwc_open;
+void dw_present_set_scale(int s) { (void)s; }
+void dw_present_set_fullscreen(int on) { (void)on; }
+int dw_present_is_fullscreen(void) { return dw_cfg.fullscreen; }
+void dw_pad_remap(void) {}
+int dwc_ngroups(void) { return 4; }
+const char *dwc_group_name(int g) { static const char *const n[] = { "Digimon", "Evolução e técnicas", "Teleporte e tempo", "Itens e dinheiro" }; return n[g]; }
+int dwc_nitems(int g) { (void)g; return 1; }
+int dwc_item(int g, int i, char *l, int ln, char *v, int vn) { (void)g; (void)i; snprintf(l, (size_t)ln, "HP"); snprintf(v, (size_t)vn, "1000"); return 0; }
+void dwc_adjust(int g, int i, int d, int b) { (void)g; (void)i; (void)d; (void)b; }
+int dwc_choice_count(int g, int i) { (void)g; (void)i; return 0; }
+void dwc_choice_name(int g, int i, int k, char *o, int n) { (void)g; (void)i; (void)k; (void)n; o[0] = 0; }
+int dwc_choice_get(int g, int i) { (void)g; (void)i; return 0; }
+void dwc_choice_set(int g, int i, int k) { (void)g; (void)i; (void)k; }
+int dwc_num_range(int g, int i, int *v, int *a, int *b) { (void)g; (void)i; (void)v; (void)a; (void)b; return 0; }
+void dwc_num_set(int g, int i, int v) { (void)g; (void)i; (void)v; }
+const char *dwc_status(void) { return ""; }
 
 static void save(const char *fn, const uint32_t *fb, int w, int h)
 {
@@ -48,6 +68,17 @@ int main(int argc, char **argv)
         ui_frame(&ui, fb, w, h, sc, &in);
         snprintf(fn, sizeof fn, "%s_%d.ppm", argv[1], p);
         save(fn, fb, w, h);
+    }
+    for (p = 0; p < 6; p++) {   /* F1 panel: each settings group, then waiting for a key */
+        CheatIn ci;
+        memset(&ci, 0, sizeof ci);
+        ci.mx = ci.my = -1;
+        dw_cfg.mod_test_panel = p >= 4;
+        if (p == 5) { ci.tab = ci.shift = 1; ui_cheat_frame(fb, &ci); ui_cheat_frame(fb, &ci); ci.tab = ci.shift = 0; ci.enter = 1; ui_cheat_frame(fb, &ci); ci.enter = 0; }
+        else if (p) ci.tab = 1;
+        ui_cheat_frame(fb, &ci);
+        snprintf(fn, sizeof fn, "%s_panel%d.ppm", argv[1], p);
+        save(fn, fb, CHEAT_W, CHEAT_H);
     }
     return 0;
 }

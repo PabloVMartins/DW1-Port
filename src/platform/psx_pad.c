@@ -65,12 +65,14 @@ static void build_map(void)
         }
     }
 }
+void dw_pad_remap(void) { mapped = 0; }   /* the commands changed in the F1 panel */
 #endif
 
 uint32_t dw_pad_state(void)
 {
     uint32_t b = dw_pad_script;
-    if (dwc_open) return 0;    /* test panel open: the game receives no input */
+    static int let_go;         /* panel just closed: the button that closed it does not reach the game */
+    if (dwc_open) { let_go = 1; return 0; }    /* panel open: the game receives no input */
 #ifdef DW_HAVE_SDL3
     const bool *k;
     if (!SDL_WasInit(SDL_INIT_VIDEO)) return b;
@@ -125,6 +127,7 @@ uint32_t dw_pad_state(void)
         }
     }
 #endif
+    if (let_go) { if (b) return 0; let_go = 0; }
     return b;
 }
 

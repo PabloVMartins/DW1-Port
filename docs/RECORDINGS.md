@@ -11,6 +11,7 @@ One item per line; `#` starts a comment. Frames are emulated vblanks (60 per sec
 |---|---|
 | `FRAME HEX` | buttons held from this frame on |
 | `set NAME VALUE` | setting that changes what the game does; later command-line options win |
+| `change FRAME NAME VALUE` | a setting changed in the middle of the game (same names as `set`, plus `resolution`) |
 | `panel FRAME KIND GROUP ROW A B` | change made in the test panel (`a` adjust, `n` typed number, `c` list choice) |
 | `do FRAME ACTION [A] [B]` | scenario action; runs from this frame on, in file order, as soon as the game can take it |
 | `expect FRAME NAME=VALUE ...` | the game state must have these values at this frame |

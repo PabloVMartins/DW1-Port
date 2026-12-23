@@ -16,6 +16,7 @@
 #endif
 #include "psx_platform.h"
 #include "config.h"
+#include "settings.h"
 #include "version.h"
 #include "../psx/psx_mem.h"
 #include "../gpu/gpu.h"
@@ -76,6 +77,9 @@ int dw_screen_lit(int x, int y, int w, int h, char *got, int n)
 }
 
 /* called at every emulated VSync */
+#ifdef DW_HAVE_SDL3
+static int ini_pending;   /* the F1 panel changed something that is not in the .ini yet */
+#endif
 static void on_vsync_body(void);
 static void on_vsync(void)
 {
@@ -127,7 +131,9 @@ static void on_vsync_body(void)
     dwc_frame(frames);
 #ifdef DW_HAVE_SDL3
     if (windowed) {
-        if (!dw_present_frame()) exit(rec_finish());
+        if (!dw_present_frame()) { dw_settings_save(); exit(rec_finish()); }
+        if (dw_settings_dirty) { dw_settings_dirty = 0; ini_pending = 1; dw_settings_apply(); }
+        if (!dwc_open) dw_settings_save();
         dw_present_pace();
     }
 #endif
@@ -213,6 +219,43 @@ static uint8_t *read_file(const char *path, size_t *n)
 void dw_fatal(const char *msg);   /* fatal_msg.c */
 char dw_capture_dir[1024] = "Screenshots";   /* F12 (present.c) */
 
+static char ini[1024];
+static int ini_locked;   /* options of the command line or of a recording are in dw_cfg: never write them to the .ini */
+
+/* puts the settings into effect: when the game starts and when the F1 panel changes them */
+void dw_settings_apply(void)
+{
+    extern int dw_mod_bonus_super, dw_mod_run, dw_mod_battle_speed, dw_mod_sprite_npcs;
+    extern int32_t MOD_FPS_MODE;
+    extern int dw_pgxp_enabled, dw_pgxp_draw;
+    static int res = -1, wide = -1;
+    dw_mod_bonus_super = dw_cfg.mod_bonus_super;
+    dw_mod_run = dw_cfg.mod_run;
+    dw_mod_battle_speed = dw_cfg.mod_battle_speed;
+    dw_mod_sprite_npcs = dw_cfg.mod_sprite_npcs;
+    /* Horizon 60 fps: the game itself draws 3 times per tick, interpolating camera, characters and bones */
+    MOD_FPS_MODE = dw_cfg.smooth_60 ? 2 : 0;
+    if (res == dw_cfg.resolution && wide == dw_cfg.widescreen) return;
+#ifdef DW_HAVE_SDL3
+    if (wide >= 0 && wide != dw_cfg.widescreen && windowed) { extern void dw_present_set_wide(int); dw_present_set_wide(dw_cfg.widescreen); }
+#endif
+    if (wide >= 0 && wide != dw_cfg.widescreen) { extern int dw_recenter_camera; dw_recenter_camera = 1; }   /* patch 0034 */
+    res = dw_cfg.resolution; wide = dw_cfg.widescreen;
+    gpu_ws_margin = dw_cfg.widescreen ? 53 : 0;   /* 320 + 2*53 = 426 wide = 16:9 */
+    gpu_set_scale(&dw_gpu, dw_cfg.resolution);
+    dw_pgxp_draw = dw_cfg.precise && dw_cfg.resolution > 1;
+    /* the widescreen margins also need the vertex identities: they tell the 3D world from the interface */
+    dw_pgxp_enabled = dw_pgxp_draw || dw_cfg.widescreen;
+}
+
+#ifdef DW_HAVE_SDL3
+void dw_settings_save(void)
+{
+    if (ini_pending && !ini_locked) dw_config_save(ini);
+    ini_pending = 0;
+}
+#endif
+
 int main(int argc, char **argv)
 {
     static Disc disc;
@@ -220,7 +263,7 @@ int main(int argc, char **argv)
     size_t exe_n = 0;
     PsxExeInfo info;
     int i, have_disc = 0, card_given = 0;
-    static char installed[1024], ini[1024];
+    static char installed[1024];
     int launcher_done = 0, has_opts = 0, gpu_threads_opt = 0, record_debug = 0, child = 0;
     const char *replay_path = NULL;
 
@@ -311,7 +354,7 @@ int main(int argc, char **argv)
     for (i = 1; i < argc; i++) if (argv[i][0] == '-' && argv[i][1] == '-') has_opts = 1;
     for (i = 1; i + 1 < argc; i++)   /* first the settings of the recording; the other options can still change them */
         if (!strcmp(argv[i], "--replay")) {
-            replay_path = argv[i + 1];
+            replay_path = argv[i + 1]; ini_locked = 1;
             if (!rec_load(replay_path)) { fprintf(stderr, "could not read %s\n", replay_path); return 1; }
         }
     for (i = 1; i < argc; i++) {
@@ -323,10 +366,10 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--lang") && i + 1 < argc) { extern int dw_tx_off; dw_tx_off = !strcmp(argv[++i], "en"); }
         else if (!strcmp(argv[i], "--window")) windowed = 1;
         else if (!strcmp(argv[i], "--threads") && i + 1 < argc) gpu_threads_opt = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--widescreen") && i + 1 < argc) dw_cfg.widescreen = atoi(argv[++i]) != 0;
-        else if (!strcmp(argv[i], "--smooth60") && i + 1 < argc) dw_cfg.smooth_60 = atoi(argv[++i]) != 0;
-        else if (!strcmp(argv[i], "--precise") && i + 1 < argc) dw_cfg.precise = atoi(argv[++i]) != 0;
-        else if (!strcmp(argv[i], "--resolution") && i + 1 < argc) dw_cfg.resolution = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--widescreen") && i + 1 < argc) { dw_cfg.widescreen = atoi(argv[++i]) != 0; ini_locked = 1; }
+        else if (!strcmp(argv[i], "--smooth60") && i + 1 < argc) { dw_cfg.smooth_60 = atoi(argv[++i]) != 0; ini_locked = 1; }
+        else if (!strcmp(argv[i], "--precise") && i + 1 < argc) { dw_cfg.precise = atoi(argv[++i]) != 0; ini_locked = 1; }
+        else if (!strcmp(argv[i], "--resolution") && i + 1 < argc) { dw_cfg.resolution = atoi(argv[++i]); ini_locked = 1; }
         else if (!strcmp(argv[i], "--no-videos")) { extern int dw_cd_enable_movies; dw_cd_enable_movies = 0; }
         else if (!strcmp(argv[i], "--no-sound")) { extern int dw_audio_off; dw_audio_off = 1; }
         else if (!strcmp(argv[i], "--card") && i + 1 < argc) { extern void dw_card_set_path(const char *); dw_card_set_path(argv[++i]); card_given = 1; }
@@ -348,6 +391,7 @@ int main(int argc, char **argv)
         }
     }
 #ifdef DW_HAVE_SDL3
+    { extern int dw_ui_en, dw_tx_off; dw_ui_en = dw_tx_off; }   /* language of the F1 panel */
     if (!have_disc && windowed && !has_opts) {   /* first run: without DigimonWorld.dat the launcher opens directly and asks for the disc */
         FILE *t = fopen(installed, "rb");
         if (t) fclose(t);
@@ -460,32 +504,13 @@ int main(int argc, char **argv)
         int n = gpu_threads_opt > 0 ? gpu_threads_opt : dw_cpu_count();
         gpu_set_threads(n > 16 ? 16 : n);
     }
-    {   /* mods (Mods page of the launcher) */
-        extern int dw_mod_bonus_super, dw_mod_run, dw_mod_battle_speed;
-        dw_mod_bonus_super = dw_cfg.mod_bonus_super;
-        dw_mod_run = dw_cfg.mod_run;
-        dw_mod_battle_speed = dw_cfg.mod_battle_speed;
-        { extern int dw_mod_sprite_npcs; dw_mod_sprite_npcs = dw_cfg.mod_sprite_npcs; }
-    }
-    {   /* Horizon 60 fps: the game itself draws 3 times per tick, interpolating camera,
-           characters and bones */
-        extern int32_t MOD_FPS_MODE;
-        MOD_FPS_MODE = dw_cfg.smooth_60 ? 2 : 0;
-    }
 #if !defined(_WIN32)
     if (getenv("DW_GL")) {   /* tests without a window: software OpenGL (OSMesa) */
         extern int dw_gl_headless(void);
         if (dw_gl_headless()) fprintf(stderr, "[port] DW_GL: no OpenGL, drawing on the CPU\n");
     }
 #endif
-    gpu_ws_margin = dw_cfg.widescreen ? 53 : 0;   /* 320 + 2*53 = 426 wide = 16:9 */
-    gpu_set_scale(&dw_gpu, dw_cfg.resolution);
-    {
-        extern int dw_pgxp_enabled, dw_pgxp_draw;
-        dw_pgxp_draw = dw_cfg.precise && dw_cfg.resolution > 1;
-        /* the widescreen margins also need the vertex identities: they tell the 3D world from the interface */
-        dw_pgxp_enabled = dw_pgxp_draw || dw_cfg.widescreen;
-    }
+    dw_settings_apply();
     return dw_game_main();
 }
 
