@@ -46,6 +46,9 @@ screen (copy them from a recording) and a memory card.
   `card1_start.mcd` next to the file, or the normal card.
 - At the first checkpoint that does not match, the log shows both states (`[replay] DIVERGED`).
   With `--frames N` the program ends with code 3 if the replay diverged or an action never ran.
+- While recording or replaying, the game does not look at the computer's clock: a slow frame does not
+  skip a game frame, so the result does not depend on the speed of the computer. On a computer that
+  cannot keep up, the game runs slower instead.
 - The translation files are not part of the recording. Use the same ones: text length can change
   how long a dialogue takes.
 - Never commit memory cards or anything extracted from the game.

@@ -108,7 +108,7 @@ static void on_vsync_body(void)
 #endif
     rec_frame_actions(frames);
     if (rec_replaying()) dw_pad_script |= rec_frame_pad(frames);
-    rec_frame_end(frames, dw_pad_state());
+    rec_frame_end(frames, dw_pad_sample());
     if (getenv("DW_HICHECK") && dw_gpu.hv && !dw_gpu.disp_rgb24) {   /* record_debug: alta resolucao x original */
         int S = dw_gpu.hs, x, y, bad = 0, bx = -1, by = -1;
         for (y = 0; y < dw_gpu.disp_h; y++)
@@ -425,6 +425,7 @@ int main(int argc, char **argv)
         else fclose(t);
         if (!rec_card_copy(src, replay_path)) { fprintf(stderr, "[replay] could not copy the memory card\n"); return 1; }
     }
+    if (rec_is_open() || rec_replaying()) { extern int dw_no_real_time; dw_no_real_time = 1; }
     rec_begin();
     dw_vsync_hook = on_vsync;
     printf("[port] starting the game\n");

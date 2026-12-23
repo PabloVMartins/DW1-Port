@@ -6,6 +6,7 @@
 
 #include <string.h>
 #include <stdlib.h>
+#include <stdio.h>
 
 #include "gpu.h"
 #include "gfx_platform.h"
@@ -65,6 +66,7 @@ int ResetCallback(void) { return 0; }
    On the PS1 vblanks keep arriving during the loop; here, after several
    queries in the same frame, we pass a vblank: window, controller and callbacks move. */
 static uint64_t last_vblank_ns;
+int dw_no_real_time;   /* recordings and replays: a slow frame of the computer must not change the game */
 uint64_t dw_now_ns(void);
 void dw_busy_poll(void)
 {
@@ -73,7 +75,12 @@ void dw_busy_poll(void)
     if (++polls < 8) return;
     /* only counts as a busy wait if a frame's time has passed since the last
        vblank (Horizon's 60 fps reads VSync(-1) several times per frame without waiting) */
-    if (last_vblank_ns && dw_now_ns() - last_vblank_ns < 16666667ull) return;
+    if (dw_no_real_time) {   /* only the number of queries counts: a loop that really waits gets there at once,
+                               a normal frame makes far fewer */
+        static int most;
+        if (polls > most && getenv("DW_POLLS")) { most = polls; fprintf(stderr, "[polls] %d at frame %d\n", polls, frame_count); }
+        if (polls < 256) return;
+    } else if (last_vblank_ns && dw_now_ns() - last_vblank_ns < 16666667ull) return;
     polls = 0;
     frame_count++;
     hblank_total += 263;
