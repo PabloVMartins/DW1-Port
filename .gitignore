@@ -22,3 +22,8 @@ menus*.txt
 !translations/
 !translations/**
 translation_log.txt
+# models converted from other games
+*.MMD
+*.TIM
+*_skeleton.bin
+New Digimon/

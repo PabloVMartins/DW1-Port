@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include "../disc/disc.h"
 #include "psx_platform.h"
+#include "new_digimon.h"
 
 static Disc *g_disc;
 
@@ -112,7 +113,10 @@ CdlFILE *CdSearchFile(CdlFILE *fp, char *name)
         size_t l = strlen(path);
         if (l > 4 && (!strcmp(path + l - 4, ".STR") || !strcmp(path + l - 4, ".str"))) return NULL;
     }
-    if (sp) {
+    base = strrchr(path, '/');
+    if ((f.lba = dw_new_digimon_find(base ? base + 1 : path, &f.size)) != 0) {
+        /* new species, outside the disc */
+    } else if (sp) {
         SpFile *e = sp_find_path(path[0] == '/' ? path + 1 : path);
         if (!e) { if (dw_debug) fprintf(stderr, "[cd] not found: %s\n", name); return NULL; }
         f.lba = e->lba; f.size = e->size;
@@ -151,7 +155,9 @@ int CdRead(int sectors, u_long *buf, int mode)
     if (!g_disc && !sp) return 0;
     uint32_t start_lba = cur_lba;
     for (i = 0; i < sectors; i++, cur_lba++) {
-        if (sp) {
+        if (dw_new_digimon_sector(cur_lba, raw)) {   /* new species, outside the disc */
+            memcpy(out + (size_t)i * sz, raw, (size_t)sz < 2048 ? (size_t)sz : 2048);
+        } else if (sp) {
             sp_read_sector(cur_lba, raw);
             memcpy(out + (size_t)i * sz, raw, 2048);
         } else if (sz == 2340 && g_disc->fmt == DISC_FMT_RAW2352) {

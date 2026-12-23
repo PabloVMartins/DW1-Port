@@ -1,0 +1,443 @@
+From 3b13d4d7faae791b3584df42319b59efdba67d2d Mon Sep 17 00:00:00 2001
+From: port <port@localhost>
+Date: Tue, 22 Dec 2026 01:26:02 -0300
+Subject: [PATCH] port: room for 32 new species (180..211) read from outside
+ the disc
+
+---
+ include/dw/evl.h         |  4 ++--
+ include/dw/ids.h         |  8 +++++++-
+ include/dw/partner.h     |  2 +-
+ src/btl/battle_effect.c  |  8 ++++++++
+ src/main/evolution.c     |  6 +++---
+ src/main/file.c          | 11 +++++++++++
+ src/main/main.c          |  2 +-
+ src/main/map.c           |  2 +-
+ src/main/model.c         |  4 ++--
+ src/main/partner.c       |  2 +-
+ src/main/partner_impl.c  |  4 ++--
+ src/main/script_common.c |  3 +++
+ src/main/sound.c         |  4 ++--
+ src/main/sound_async.c   |  3 ++-
+ src/std/std_effect.c     |  8 ++++++++
+ src/std/std_main.c       |  4 ++--
+ src/trn/trn_reward.c     |  2 +-
+ src/trn2/trn2_off.c      |  2 +-
+ src/vs/vs_effect.c       |  8 ++++++++
+ src/vs/vs_scene.c        |  6 +++---
+ src/vs/vs_select.c       |  2 +-
+ 21 files changed, 70 insertions(+), 25 deletions(-)
+
+diff --git a/include/dw/evl.h b/include/dw/evl.h
+index 5ccc8f4..d7f8e5d 100644
+--- a/include/dw/evl.h
++++ b/include/dw/evl.h
+@@ -80,8 +80,8 @@ extern EvlSpark EVL_D_80068F84[];
+ extern EvoSequenceData EVO_SEQUENCE_DATA;
+ 
+ extern EvoStatsGains EVOLUTION_STATS_GAINS[];
+-extern EvolutionPath EVOLUTION_PATHS[NUM_EVOLVING_DIGIMON - 1];
+-extern EvoRequirements EVOLUTION_REQS[NUM_EVOLVING_DIGIMON];
++extern EvolutionPath EVOLUTION_PATHS[NUM_DIGIMON];
++extern EvoRequirements EVOLUTION_REQS[NUM_DIGIMON];
+ 
+ extern int8_t MAIN_D_801349F4;
+ 
+diff --git a/include/dw/ids.h b/include/dw/ids.h
+index c321f7c..b1095af 100644
+--- a/include/dw/ids.h
++++ b/include/dw/ids.h
+@@ -14,6 +14,8 @@
+ #include <dw/types.h>
+ 
+ typedef int16_t DigimonId; /* -1 = none; 0 = the player (HIRO) */
++int32_t dwDigimonTexture(int32_t type, char *file); /* port: first sector of its texture; a new species changes the file */
++int32_t dwDigimonFigure(int32_t type); /* port: 2D icon of a species (new ones borrow it) */
+ typedef int16_t ScreenId;  /* -1 = none */
+ typedef int16_t ItemId;    /* -1 = none (0xFF in the old u8 layouts) */
+ typedef uint16_t MoveId;
+@@ -26,8 +28,12 @@ typedef uint16_t CardId;
+ #define ITEM_NONE (-1)
+ 
+ /* Digimon types */
+-#define NUM_DIGIMON		180	/* DIGIMON_DATA, models, skeletons, voices */
++#define NUM_DIGIMON_ORIG	180	/* species of the original disc */
++#define NUM_DIGIMON_NEW		32	/* port: slots for new species (180..211), filled at start by new_digimon.c */
++#define NUM_DIGIMON		(NUM_DIGIMON_ORIG + NUM_DIGIMON_NEW) /* DIGIMON_DATA, models, skeletons, voices */
+ #define NUM_PARTNER_DIGIMON	66	/* RAISE_DATA, cards; partners are 1..65 */
++/* port: the partner tables below have NUM_DIGIMON rows; the rows of the new species are
++ * copied from the species they are based on */
+ #define NUM_EVOLVING_DIGIMON	63	/* EVOLUTION_REQS (by type), raised flags; EVOLUTION_PATHS is by type - 1 */
+ #define NUM_EVO_CHART_DIGIMON	61	/* EVO_CHART_BOXES, by type - 1 */
+ #define NUM_RECRUITABLE_DIGIMON	0x70	/* recruited flags = trigger 200 + type, types 0..111 */
+diff --git a/include/dw/partner.h b/include/dw/partner.h
+index 1ccf0cc..ce1615d 100644
+--- a/include/dw/partner.h
++++ b/include/dw/partner.h
+@@ -29,7 +29,7 @@ typedef struct {
+ 	int8_t size;
+ } PoopPile;
+ 
+-extern RaiseData RAISE_DATA[NUM_PARTNER_DIGIMON];
++extern RaiseData RAISE_DATA[NUM_DIGIMON];
+ extern PoopPile WORLD_POOP[];
+ 
+ void partnerTick(int32_t instanceId);
+diff --git a/src/btl/battle_effect.c b/src/btl/battle_effect.c
+index 9711edb..dbeeb45 100644
+--- a/src/btl/battle_effect.c
++++ b/src/btl/battle_effect.c
+@@ -4530,6 +4530,7 @@ void BTL_initializeUVAnim(void)
+ 
+ void BTL_checkTechCompatibility(void)
+ {
++	EfeTechBoneOffset *dwNewTechOrigin(int32_t type);
+ 	EfeTechBoneOffset *entry;
+ 	int16_t type;
+ 
+@@ -4537,6 +4538,13 @@ void BTL_checkTechCompatibility(void)
+ 	type = (int16_t)getOriginalType(EFE_SCRIPT_CONTEXT->sourceEntity->type);
+ 	while (entry->type != type) {
+ 		if (entry->type < 0) {
++			/* port: a new species uses its own origin for the techniques
++			 * that its base species has no entry for */
++			EfeTechBoneOffset *own = dwNewTechOrigin(EFE_SCRIPT_CONTEXT->sourceEntity->type);
++			if (own != NULL) {
++				entry = own;
++				break;
++			}
+ 			EFE_ACTIVE_SECTION = -1;
+ 			EFE_SCRIPT_PTR = NULL;
+ 			break;
+diff --git a/src/main/evolution.c b/src/main/evolution.c
+index 35d36d0..58360d4 100644
+--- a/src/main/evolution.c
++++ b/src/main/evolution.c
+@@ -27,7 +27,7 @@ int8_t calculateRequirementScore(int32_t current, DigimonId target,
+ int8_t getNumMasteredMoves(void);
+ 
+ // clang-format off
+-EvoRequirements EVOLUTION_REQS[NUM_EVOLVING_DIGIMON] = {
++EvoRequirements EVOLUTION_REQS[NUM_DIGIMON] = {
+ 	{
+ 		0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
+ 		0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0x00,
+@@ -345,7 +345,7 @@ EvoRequirements EVOLUTION_REQS[NUM_EVOLVING_DIGIMON] = {
+ 	},
+ };
+ 
+-EvoStatsGains EVOLUTION_STATS_GAINS[NUM_PARTNER_DIGIMON] = {
++EvoStatsGains EVOLUTION_STATS_GAINS[NUM_DIGIMON] = {
+ 	{ 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x000a, 0x0000 },
+ 	{ 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x000a, 0x0001 },
+ 	{ 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x000a, 0x0002 },
+@@ -414,7 +414,7 @@ EvoStatsGains EVOLUTION_STATS_GAINS[NUM_PARTNER_DIGIMON] = {
+ 	{ 0x1770, 0x1d4c, 0x0384, 0x02bc, 0x0384, 0x02ee, 0x0041 },
+ };
+ 
+-EvolutionPath EVOLUTION_PATHS[NUM_EVOLVING_DIGIMON - 1] = {
++EvolutionPath EVOLUTION_PATHS[NUM_DIGIMON] = {
+ 	{
+ 		{   -1,   -1,   -1,   -1,   -1 },
+ 		{   -1,   -1, 0x02,   -1,   -1,   -1 },
+diff --git a/src/main/file.c b/src/main/file.c
+index e54fe9b..06b5b56 100644
+--- a/src/main/file.c
++++ b/src/main/file.c
+@@ -25,6 +25,17 @@ int32_t lookupFileTable(FileLookup *lookup, char *path)
+ 		++filename;
+ 	}
+ 
++	{	/* port: files of the new species (outside the disc) */
++		int32_t dwLookupNewFile(char *name, uint32_t *size);
++		uint32_t size;
++		int32_t sector = dwLookupNewFile(filename, &size);
++		if (sector != 0) {
++			lookup->size = size;
++			CdIntToPos(sector, &lookup->pos);
++			return 1;
++		}
++	}
++
+ 	for (; entry->size != 0; ++entry) {
+ 		if (!strcmp(filename, entry->filename)) {
+ 			lookup->size = entry->size;
+diff --git a/src/main/main.c b/src/main/main.c
+index 746d22d..65f7d16 100644
+--- a/src/main/main.c
++++ b/src/main/main.c
+@@ -243,7 +243,7 @@ char MAIN_D_8012CEA0[] = "\\ETCNA\\TITLE2.TIM";
+ 
+ TRIAL_END_TEXT
+ 
+-DigimonPara DIGIMON_DATA[180] = {
++DigimonPara DIGIMON_DATA[NUM_DIGIMON] = {
+ 	{
+ 		DIGIMON_PARA_NAME(TAMER)
+ 		0x00000011,
+diff --git a/src/main/map.c b/src/main/map.c
+index 275f726..89e92eb 100644
+--- a/src/main/map.c
++++ b/src/main/map.c
+@@ -5866,7 +5866,7 @@ int32_t getOriginalType(int32_t type)
+ {
+ 	int32_t originalType;
+ 
+-	if ((type < 0) || (type > 0xb0)) {
++	if ((type < 0) || (type > 0xb0 && type < NUM_DIGIMON_ORIG) || (type >= NUM_DIGIMON)) {
+ 		return -1;
+ 	}
+ 
+diff --git a/src/main/model.c b/src/main/model.c
+index 5eb3552..af0f2ad 100644
+--- a/src/main/model.c
++++ b/src/main/model.c
+@@ -3287,7 +3287,7 @@ void loadDigimonTexture(int32_t digiType, char *path,
+ 
+ 	buffer = malloc3(0x4800);
+ 
+-	readFileSectors(fileName, buffer, digiType * 9, 9);
++	readFileSectors(fileName, buffer, dwDigimonTexture(digiType, fileName), 9);
+ 	uploadModelTexture(buffer, component);
+ 
+ 	free3(buffer);
+@@ -3611,7 +3611,7 @@ int32_t loadMMDAsync(int32_t digimonType, int32_t entityType, int32_t buffer,
+ 	if ((buffer & 3L) != 0) {
+ 		buffer += 4 - (buffer & 3);
+ 	}
+-	readFileSectors(tim, (void *)buffer, digimonType * 9, 9);
++	readFileSectors(tim, (void *)buffer, dwDigimonTexture(digimonType, tim), 9);
+ 	modelData->imagePtr = (uint8_t *)buffer;
+ 	modelData->imageSize = 0x4800;
+ 	buffer += modelData->imageSize;
+diff --git a/src/main/partner.c b/src/main/partner.c
+index 28eae76..609f18a 100644
+--- a/src/main/partner.c
++++ b/src/main/partner.c
+@@ -43,7 +43,7 @@ extern int32_t CHECKED_MEMORY_CARD;
+ extern VECTOR STORED_TAMER_POS;
+ 
+ 
+-extern int8_t ITEM_TAKE_DISTANCE[NUM_PARTNER_DIGIMON];
++extern int8_t ITEM_TAKE_DISTANCE[NUM_DIGIMON];
+ 
+ void tickMainMenu(int32_t instanceId);
+ void renderMainMenu(int32_t instanceId);
+diff --git a/src/main/partner_impl.c b/src/main/partner_impl.c
+index d8cfc1e..8093188 100644
+--- a/src/main/partner_impl.c
++++ b/src/main/partner_impl.c
+@@ -38,7 +38,7 @@ extern uint8_t HAS_USED_EVOITEM;
+ IS_SICK_TEXT
+ 
+ char MAIN_D_801225AC[16] = "\\ETCNA\\UNTI.TMD";
+-RaiseData RAISE_DATA[NUM_PARTNER_DIGIMON] = {
++RaiseData RAISE_DATA[NUM_DIGIMON] = {
+ 	{ { -1, -1, -1, -1, -1, -1, -1, -1 },
+ 	  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 670, 200, -2270 },
+ 	{ { -1, -1, -1, -1, -1, -1, -1, -1 },
+@@ -193,7 +193,7 @@ SleepPattern SLEEP_PATTERN[8] = {
+ 	{0, 0, 0, 0, 8, 3},
+ };
+ 
+-int8_t ITEM_TAKE_DISTANCE[NUM_PARTNER_DIGIMON] = {
++int8_t ITEM_TAKE_DISTANCE[NUM_DIGIMON] = {
+ 	10, 10, 10, 10, 15, 10, 10, 15, 10, 15, 10, 15, 10, 10, 10, 10, 10,
+ 	10, 15, 10, 10, 15, 10, 15, 10, 25, 10, 10, 10, 10, 10, 10, 10, 10,
+ 	15, 15, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 15,
+diff --git a/src/main/script_common.c b/src/main/script_common.c
+index 1249bba..795d1ad 100644
+--- a/src/main/script_common.c
++++ b/src/main/script_common.c
+@@ -2934,6 +2934,9 @@ int32_t hasDigimonRaised(digimonId)
+ 	uint16_t digimonId;
+ // clang-format on
+ {
++	if (digimonId >= NUM_DIGIMON_ORIG) { /* port: new species have no flag of their own */
++		return 0;
++	}
+ 	return isTriggerSet(digimonId + TRIGGER_RAISED_BASE);
+ }
+ 
+diff --git a/src/main/sound.c b/src/main/sound.c
+index 8574112..3eeb970 100644
+--- a/src/main/sound.c
++++ b/src/main/sound.c
+@@ -54,7 +54,7 @@ unsigned long VHB_SOUNDBUFFER_START[NUM_SOUND_BUFFERS] = {
+ 	0x0,
+ };
+ 
+-uint8_t DIGIMON_VLALL_SOUND_ID[NUM_PARTNER_DIGIMON] = {
++uint8_t DIGIMON_VLALL_SOUND_ID[NUM_DIGIMON] = {
+ 	0x00,	/* main character */
+ 	0x00,	/* Botamon */
+ 	0x00,	/* Koromon */
+@@ -681,7 +681,7 @@ int32_t loadPartnerSounds(int32_t type)
+ {
+ 	int32_t soundId;
+ 
+-	if ((type > 0) && (type < NUM_PARTNER_DIGIMON)) {
++	if (((type > 0) && (type < NUM_PARTNER_DIGIMON)) || type >= NUM_DIGIMON_ORIG) {
+ 		soundId = DIGIMON_VLALL_SOUND_ID[type];
+ 	} else {
+ 		soundId = 15;
+diff --git a/src/main/sound_async.c b/src/main/sound_async.c
+index 0521574..47350c5 100644
+--- a/src/main/sound_async.c
++++ b/src/main/sound_async.c
+@@ -1,3 +1,4 @@
++#include <dw/ids.h>
+ #include <libsnd.h>
+ #include <string.h>
+ 
+@@ -278,7 +279,7 @@ int32_t loadVLALL(int32_t idx, uint8_t *buffer)
+ 
+ 	readVBALLSection(4, idx);
+ 
+-	if ((idx >= 1) && (idx <= 0x41)) {
++	if (((idx >= 1) && (idx <= 0x41)) || idx >= NUM_DIGIMON_ORIG) {
+ 		soundId = DIGIMON_VLALL_SOUND_ID[idx];
+ 	} else {
+ 		soundId = 0xf;
+diff --git a/src/std/std_effect.c b/src/std/std_effect.c
+index b73b48a..98cb106 100644
+--- a/src/std/std_effect.c
++++ b/src/std/std_effect.c
+@@ -4681,6 +4681,7 @@ void STD_initializeUVAnim(void)
+ 
+ void STD_checkTechCompatibility(void)
+ {
++	EfeTechBoneOffset *dwNewTechOrigin(int32_t type);
+ 	EfeTechBoneOffset *entry;
+ 	int16_t type;
+ 
+@@ -4688,6 +4689,13 @@ void STD_checkTechCompatibility(void)
+ 	type = (int16_t)getOriginalType(EFE_SCRIPT_CONTEXT->sourceEntity->type);
+ 	while (entry->type != type) {
+ 		if (entry->type < 0) {
++			/* port: a new species uses its own origin for the techniques
++			 * that its base species has no entry for */
++			EfeTechBoneOffset *own = dwNewTechOrigin(EFE_SCRIPT_CONTEXT->sourceEntity->type);
++			if (own != NULL) {
++				entry = own;
++				break;
++			}
+ 			EFE_ACTIVE_SECTION = -1;
+ 			EFE_SCRIPT_PTR = NULL;
+ 			break;
+diff --git a/src/std/std_main.c b/src/std/std_main.c
+index 4e80e6e..ffb8d16 100644
+--- a/src/std/std_main.c
++++ b/src/std/std_main.c
+@@ -666,7 +666,7 @@ static void *std_main_sbss_order[] = {
+ };
+ 
+ // clang-format off
+-uint8_t STD_INTRO_DIGIMON_NAMES[112][14] = {
++uint8_t STD_INTRO_DIGIMON_NAMES[NUM_DIGIMON][14] = {
+ 	{
+ 		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+ 		0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+@@ -3074,7 +3074,7 @@ void STD_renderBracketDigimon(int16_t id)
+ 	int32_t h2;
+ #endif
+ 
+-	tile = PARTICIPANT_TYPES[id];
++	tile = dwDigimonFigure(PARTICIPANT_TYPES[id]);
+ 	prim = (POLY_FT4 *)GsGetWorkBase();
+ 	SetPolyFT4(prim);
+ 	if (STD_BRACKET_FADE != 0) {
+diff --git a/src/trn/trn_reward.c b/src/trn/trn_reward.c
+index 2dab60c..45e9763 100644
+--- a/src/trn/trn_reward.c
++++ b/src/trn/trn_reward.c
+@@ -52,7 +52,7 @@ static void *trn_reward_functions[] = {
+ };
+ 
+ // clang-format off
+-int8_t TRN_TRAINING_ANIM_IDS[67][2] = {
++int8_t TRN_TRAINING_ANIM_IDS[NUM_DIGIMON][2] = {
+ 	{ 0x0, 0x0 }, { 0x2e, 0xa }, { 0x2e, 0xa }, { 0x33, 0xc },
+ 	{ 0x2e, 0x14 }, { 0x35, 0x14 }, { 0x2e, 0xa }, { 0x2e, 0xa },
+ 	{ 0x2e, 0xa }, { 0x35, 0xd }, { 0x2e, 0xa }, { 0x2e, 0x14 },
+diff --git a/src/trn2/trn2_off.c b/src/trn2/trn2_off.c
+index 6f8bcab..0b1c925 100644
+--- a/src/trn2/trn2_off.c
++++ b/src/trn2/trn2_off.c
+@@ -34,7 +34,7 @@ static void *trn2_off_functions[] = {
+ int16_t MAIN_D_801353C6;
+ 
+ // clang-format off
+-int8_t TRN2_TRAINING_ANIM_IDS[67][2] = {
++int8_t TRN2_TRAINING_ANIM_IDS[NUM_DIGIMON][2] = {
+ 	{ 0x0, 0x0 }, { 0x2e, 0xa }, { 0x2e, 0xa }, { 0x33, 0xc },
+ 	{ 0x2e, 0x14 }, { 0x35, 0x14 }, { 0x2e, 0xa }, { 0x2e, 0xa },
+ 	{ 0x2e, 0xa }, { 0x35, 0xd }, { 0x2e, 0xa }, { 0x2e, 0x14 },
+diff --git a/src/vs/vs_effect.c b/src/vs/vs_effect.c
+index 1d5c303..953c9b5 100644
+--- a/src/vs/vs_effect.c
++++ b/src/vs/vs_effect.c
+@@ -4281,6 +4281,7 @@ void VS_initializeUVAnim(void)
+ 
+ void VS_checkTechCompatibility(void)
+ {
++	EfeTechBoneOffset *dwNewTechOrigin(int32_t type);
+ 	EfeTechBoneOffset *entry;
+ 	int16_t type;
+ 
+@@ -4288,6 +4289,13 @@ void VS_checkTechCompatibility(void)
+ 	type = (int16_t)getOriginalType(EFE_SCRIPT_CONTEXT->sourceEntity->type);
+ 	while (entry->type != type) {
+ 		if (entry->type < 0) {
++			/* port: a new species uses its own origin for the techniques
++			 * that its base species has no entry for */
++			EfeTechBoneOffset *own = dwNewTechOrigin(EFE_SCRIPT_CONTEXT->sourceEntity->type);
++			if (own != NULL) {
++				entry = own;
++				break;
++			}
+ 			EFE_ACTIVE_SECTION = -1;
+ 			EFE_SCRIPT_PTR = NULL;
+ 			break;
+diff --git a/src/vs/vs_scene.c b/src/vs/vs_scene.c
+index b33ec38..27d56af 100644
+--- a/src/vs/vs_scene.c
++++ b/src/vs/vs_scene.c
+@@ -516,7 +516,7 @@ int16_t VS_FONT_GLYPHS[216] = {
+ 	0x00a1, 0x00a2, 0x00a3, 0x00af, 0x00b0, 0x00b1, 0x00b2, 0x0056,
+ };
+ 
+-uint8_t VS__INTRO_DIGIMON_NAMES[116][14] = {
++uint8_t VS__INTRO_DIGIMON_NAMES[NUM_DIGIMON][14] = {
+ 	{
+ 		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+ 		0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+@@ -1286,10 +1286,10 @@ void VS_renderFighterNamePlate(int16_t side)
+ 	for (i = 0; i < VS_BATTLE_SETUP.battleCount; i++) {
+ 		if (side == 0) {
+ 			fighter1 = &VS_DIGIMON_P1_PTR[VS_BATTLE_SETUP.fighters[0][i]];
+-			type = fighter1->digimonId;
++			type = dwDigimonFigure(fighter1->digimonId);
+ 		} else {
+ 			fighter2 = &VS_DIGIMON_P2_PTR[VS_BATTLE_SETUP.fighters[1][i]];
+-			type = fighter2->digimonId;
++			type = dwDigimonFigure(fighter2->digimonId);
+ 		}
+ 		SetPolyFT4(prim);
+ 		setRGB0(prim, 0x80, 0x80, 0x80);
+diff --git a/src/vs/vs_select.c b/src/vs/vs_select.c
+index a14c3a3..f539925 100644
+--- a/src/vs/vs_select.c
++++ b/src/vs/vs_select.c
+@@ -743,7 +743,7 @@ void VS__renderSelectDigimonPlayer(id)
+ 	}
+ 
+ 	for (i = 0; i < rowCount; i++) {
+-		type = fighters[st->slotIds[baseIdx + i]].digimonId;
++		type = dwDigimonFigure(fighters[st->slotIds[baseIdx + i]].digimonId);
+ 		VS__setPolyFT4White(prim);
+ 		prim->tpage = 14;
+ 		prim->clut = GetClut(0x120, DIGIMON_SPRITE_CLUT[type] + 0x1e0);
+-- 
+2.43.0
+
