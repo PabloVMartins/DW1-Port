@@ -890,14 +890,21 @@ static int ci_find(const char *h, const char *nd)
     }
     return 0;
 }
+static int pick_dirty;
 static void pick_open(int g, int i)
 {
-    ch_pick = 1; ch_pg = g; ch_pi = i; ch_q[0] = 0; ch_sel = -1; ch_ptop = 0;
+    ch_pick = 1; ch_pg = g; ch_pi = i; ch_q[0] = 0; ch_sel = -1; ch_ptop = 0; ch_nidx = 0; pick_dirty = 1;
 }
 static void pick_filter(void)
 {
     int cnt = dwc_choice_count(ch_pg, ch_pi), k;
     char nm[80];
+    static int last_g = -1, last_i = -1, last_n = -1;
+    static char last_q[sizeof ch_q];
+    /* the list only changes when the search text changes: filtering it every frame made the sound stutter */
+    if (ch_pg == last_g && ch_pi == last_i && cnt == last_n && !strcmp(ch_q, last_q) && !pick_dirty) return;
+    pick_dirty = 0;
+    last_g = ch_pg; last_i = ch_pi; last_n = cnt; snprintf(last_q, sizeof last_q, "%s", ch_q);
     ch_nidx = 0;
     for (k = 0; k < cnt && ch_nidx < 512; k++) {
         dwc_choice_name(ch_pg, ch_pi, k, nm, sizeof nm);
