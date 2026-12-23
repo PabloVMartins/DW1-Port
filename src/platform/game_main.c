@@ -50,6 +50,30 @@ static void save_ppm(const char *path)
     free(px);
 }
 
+/* test scenarios: is this area of the picture (in 1x pixels, margins included) black? */
+int dw_screen_black(int x, int y, int w, int h, char *got, int n)
+{
+    uint32_t *px = malloc((size_t)4096 * 2048 * 4);
+    int pw, ph, i, j, lit = 0, max = 0;
+    if (!px) return 0;
+    gpu_display_rgba(&dw_gpu, px, 4096, 2048, &pw, &ph);
+    {
+        int k = ph / 240 > 0 ? ph / 240 : 1;
+        for (j = y * k; j < (y + h) * k && j < ph; j++)
+            for (i = x * k; i < (x + w) * k && i < pw; i++) {
+                uint32_t c = px[j * pw + i];
+                int m = (int)(c & 255), g = (int)((c >> 8) & 255), b = (int)((c >> 16) & 255);
+                if (g > m) m = g;
+                if (b > m) m = b;
+                if (m > 8) lit++;
+                if (m > max) max = m;
+            }
+    }
+    snprintf(got, (size_t)n, "%d lit pixels, brightest %d (picture %dx%d)", lit, max, pw, ph);
+    free(px);
+    return !lit;
+}
+
 /* called at every emulated VSync */
 static void on_vsync_body(void);
 static void on_vsync(void)
@@ -425,6 +449,7 @@ int main(int argc, char **argv)
         else fclose(t);
         if (!rec_card_copy(src, replay_path)) { fprintf(stderr, "[replay] could not copy the memory card\n"); return 1; }
     }
+    if (frame_limit == 0 && rec_replaying()) frame_limit = rec_end_frame();   /* --frames 0: until the end of the recording */
     if (rec_is_open() || rec_replaying()) { extern int dw_no_real_time; dw_no_real_time = 1; }
     rec_begin();
     dw_vsync_hook = on_vsync;

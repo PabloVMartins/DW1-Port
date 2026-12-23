@@ -1,0 +1,90 @@
+# port: full-screen effects of the attacks (scrolling mist, floating pieces) cover the widescreen margins
+--- a/src/btl/battle_effect.c
++++ b/src/btl/battle_effect.c
+@@ -3727,6 +3727,10 @@
+ 	p[-3] = p[-3] + ((s2 * 25) >> 12);
+ }
+ 
++extern void dw_hud_begin(int);
++extern void dw_hud_end(void);
++extern int dw_ws_margin_px(void);
++
+ void BTL_renderParallaxSprites(void)
+ {
+ 	POLY_FT4 *prim;
+@@ -3737,12 +3741,14 @@
+ 	int16_t x;
+ 	int16_t y;
+ 	int16_t sz;
++	int32_t m16 = dw_ws_margin_px(); /* port: the pieces also float in the widescreen margins */
+ 
+ 	oy = EFE_POP1(int32_t);
+ 	ox = EFE_POP1(int32_t);
+ 	p = EFE_POP1(EfeParallaxSprite *);
+ 	m = EFE_DATA_ITERATOR->model;
+ 	prim = (POLY_FT4 *)GsGetWorkBase();
++	dw_hud_begin(2);
+ 
+ 	while (1) {
+ 		if (p->size < 0) {
+@@ -3755,15 +3761,15 @@
+ 		setUVWH(prim, m->pixelOffsetX + p->u, m->pixelOffsetY, 0x1f, 0x1f);
+ 		x = (p->depth * (p->x + ox)) >> 7;
+ 		y = (p->depth * (p->y + oy)) >> 7;
+-		x %= 400;
++		x %= 400 + 2 * m16;
+ 		y %= 320;
+ 		if (x < 0) {
+-			x += 360;
++			x += 360 + 2 * m16;
+ 		}
+ 		if (y < 0) {
+ 			y += 280;
+ 		}
+-		x -= 0xc8;
++		x -= 0xc8 + m16;
+ 		y -= 0xa0;
+ 		sz = (p->size * p->depth) >> 8;
+ 		setXYWH(prim, x, y, sz, sz);
+@@ -3773,6 +3779,7 @@
+ 	}
+ 
+ 	GsSetWorkBase((PACKET *)prim);
++	dw_hud_end();
+ }
+ 
+ void BTL_renderScrollingBackground(void)
+@@ -3792,6 +3799,8 @@
+ 	int32_t color;
+ 	int16_t x0;
+ 	int16_t y0;
++	/* port: more columns on each side to cover the widescreen margins */
++	int32_t extra = (dw_ws_margin_px() + 31) >> 5;
+ 
+ 	color = EFE_POP1(int32_t);
+ 	sy = EFE_POP1(int32_t);
+@@ -3815,12 +3824,13 @@
+ 
+ 	model = EFE_DATA_ITERATOR->model;
+ 	prim = (POLY_FT4 *)GsGetWorkBase();
++	dw_hud_begin(2);
+ 	y0 = (sy & 0x1f) - 0x98;
+ 	for (row = 0; row < 9; row++) {
+-		x0 = (sx & 0x1f) - 0xc0;
++		x0 = (sx & 0x1f) - 0xc0 - extra * 0x20;
+ 		uy = ((ty + row) % 9) * 11;
+-		for (col = 0; col < 11; col++) {
+-			ux = (tx + col) % 11;
++		for (col = -extra; col < 11 + extra; col++) {
++			ux = (tx + col + 22) % 11;
+ 			SetPolyFT4(prim);
+ 			SetSemiTrans(prim, 1);
+ 			prim->code |= 2;
+@@ -3837,6 +3847,7 @@
+ 	}
+ 
+ 	GsSetWorkBase((PACKET *)prim);
++	dw_hud_end();
+ }
+ 
+ void BTL_setTransformToBoneOffset(void)

@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Runs the test scenarios without a window.
+# usage: tests/run_scenarios.sh <game built for Linux> <disc image> <private folder>
+# The private folder never goes into the repository. It holds:
+#   card.mcd               memory card for tests/scenarios (the first save is loaded)
+#   <name>/controles.txt   optional recordings ("Play while recording"), each with its card1_start.mcd
+#   Translation/           optional translation used by those recordings
+set -u
+[ $# -eq 3 ] || { sed -n 2,8p "$0"; exit 2; }
+GAME="$1"; DISC="$2"; PRIV="$3"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+export DW_TRANSLATION="$PRIV/Translation"
+[ -d "$DW_TRANSLATION" ] || DW_TRANSLATION="$HERE/../translations/pt-BR"
+OUT="$(mktemp -d)"; fail=0; n=0
+run() {   # name, file, card
+  local log="$OUT/$1.log" rc
+  cp "$2" "$OUT/$1.txt"
+  timeout 900 "$GAME" "$DISC" --frames 0 --card "$3" --replay "$OUT/$1.txt" > "$log" 2>&1; rc=$?
+  n=$((n+1))
+  if [ $rc -eq 0 ] && grep -qa "RESULT: ok" "$log"; then echo "OK    $1  ($(grep -a "RESULT" "$log" | sed 's/.*ok, //'))"
+  else echo "FAIL  $1  (exit $rc, log: $log)"; grep -aE "FAILED|DIVERGED|unknown action|never ran|not understood" "$log" | head -5; fail=1; fi
+}
+[ -f "$PRIV/card.mcd" ] || { echo "missing $PRIV/card.mcd"; exit 2; }
+for s in "$HERE"/scenarios/*.txt; do run "$(basename "$s" .txt)" "$s" "$PRIV/card.mcd"; done
+for d in "$PRIV"/*/; do
+  [ -f "${d}controles.txt" ] && run "$(basename "$d")" "${d}controles.txt" "${d}card1_start.mcd"
+done
+[ $fail -eq 0 ] && echo "ALL $n SCENARIOS PASSED" || echo "THERE ARE FAILURES"
+exit $fail

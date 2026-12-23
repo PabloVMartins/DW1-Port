@@ -13,6 +13,9 @@ One item per line; `#` starts a comment. Frames are emulated vblanks (60 per sec
 | `set NAME VALUE` | setting that changes what the game does; later command-line options win |
 | `panel FRAME KIND GROUP ROW A B` | change made in the test panel (`a` adjust, `n` typed number, `c` list choice) |
 | `do FRAME ACTION [A] [B]` | scenario action; runs from this frame on, in file order, as soon as the game can take it |
+| `expect FRAME NAME=VALUE ...` | the game state must have these values at this frame |
+| `black FRAME X Y W H` | this area of the picture must be black (320x240 pixels, or 426x240 in widescreen) |
+| `end FRAME` | where the scenario ends (`--frames 0` runs up to here, or to the last checkpoint) |
 | `state FRAME ...` | checkpoint of the game state (one a second), compared during the replay |
 
 Settings: `smooth_60`, `widescreen`, `bonus_super`, `run`, `battle_speed`, `digimon_3d`,
@@ -27,6 +30,8 @@ Actions:
 | `section N` | runs section N of the map's script |
 | `evolve DIGIMON` | evolves the partner |
 | `death`, `battle_death` | plays the death scene only (it does not take a life or run the story after it) |
+| `place X Z` | puts the player at a point of the map |
+| `check_half_turn` | checks that turns of exactly 180 degrees end |
 | `flag N 0/1`, `item ID AMOUNT`, `money AMOUNT` | changes values |
 
 Example: teleport, start a battle and press Cross once.
@@ -51,4 +56,6 @@ screen (copy them from a recording) and a memory card.
   cannot keep up, the game runs slower instead.
 - The translation files are not part of the recording. Use the same ones: text length can change
   how long a dialogue takes.
+- `tests/run_scenarios.sh GAME DISC PRIVATE_FOLDER` runs every file of `tests/scenarios` and your own
+  recordings, without a window. The memory cards stay in the private folder.
 - Never commit memory cards or anything extracted from the game.

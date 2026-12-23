@@ -1,0 +1,21 @@
+# The black iris of the death scene must cover the widescreen margins (patch 0029).
+set videos 0
+set widescreen 1
+do 850 death
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+black 970 0 100 40 130
+black 970 390 40 36 150
+black 990 0 100 40 130
+black 990 390 40 36 150
+expect 1000 tamer=17
+end 1010

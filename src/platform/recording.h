@@ -9,6 +9,7 @@ int rec_is_open(void);
 void rec_begin(void);                /* writes the header; call it when the settings are final */
 int rec_load(const char *path);      /* loads a file to replay and applies its settings; 0 = failed */
 int rec_replaying(void);
+long rec_end_frame(void);            /* "end FRAME" of the file or its last checkpoint; -1 = none */
 int rec_card_copy(const char *src, const char *replay_path);   /* the replay plays on a copy of the card */
 /* once per frame: start (before the window, whose panel records changes), actions, controls, end */
 void rec_frame_start(long frame);
