@@ -396,12 +396,6 @@ int dwc_command(const char *name, int a, int b)
 		return 1;
 	}
 	/* scenes: only while the player walks freely */
-	if (!strcmp(name, "place")) {   /* puts the player and the partner at a point of the map */
-		if (!in_field() || !IS_SCRIPT_PAUSED || !ENTITY_TABLE[0]->posData) return 0;
-		ENTITY_TABLE[0]->posData->location.vx = a;
-		ENTITY_TABLE[0]->posData->location.vz = b;
-		return 1;
-	}
 	if (!strcmp(name, "teleport")) {
 		if (!map_ok(a) || b < 0 || b > 9) return -1;
 		if (!in_field() || !IS_SCRIPT_PAUSED) return 0;

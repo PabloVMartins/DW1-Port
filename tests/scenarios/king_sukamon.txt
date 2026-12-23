@@ -1,9 +1,10 @@
-# Conversation with King Sukamon in Trash Mountain: the player must be free again at the end.
-# (The original freeze, patch 0027, depends on the position and is not reproduced here yet.)
+# King Sukamon in Trash Mountain: the walk of a player to the spot where the dialogue box stayed open
+# forever: the camera could not reach a target beyond the widescreen limit of the map (patch 0027).
 set videos 0
 set widescreen 1
+set smooth_60 1
+set run 1
 do 850 teleport 165 0
-do 2500 talk 0
 38 800
 47 0
 117 4000
@@ -101,32 +102,38 @@ do 2500 talk 0
 2535 0
 2560 40
 2565 0
-2590 40
-2595 0
-2620 40
-2625 0
-2650 40
-2655 0
-2680 40
-2685 0
-2710 40
-2715 0
-2740 40
-2745 0
-2770 40
-2775 0
-2800 40
-2805 0
-2830 40
-2835 0
-2860 40
-2865 0
-2890 40
-2895 0
-2920 40
-2925 0
-2950 40
-2955 0
+2750 1000
+2794 1008
+2802 3008
+2814 1008
+2835 3008
+2846 1008
+2878 9008
+2903 8008
+2923 9008
+2963 1008
+2968 1000
+2969 3000
+2970 1000
+2971 0
 expect 1200 map=165 tamer=10
-expect 3100 map=165 tamer=0 partner=1
-end 3110
+3000 2000
+3012 0
+do 3040 talk 0
+3100 40
+3105 0
+3130 40
+3135 0
+3160 40
+3165 0
+3190 40
+3195 0
+3220 40
+3225 0
+3250 40
+3255 0
+3280 40
+3285 0
+expect 3030 map=165 x=-808 tamer=0
+expect 3440 map=165 tamer=0 partner=1
+end 3450

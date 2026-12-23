@@ -17,8 +17,9 @@ run() {   # name, file, card
   cp "$2" "$OUT/$1.txt"
   timeout 900 "$GAME" "$DISC" --frames 0 --card "$3" --replay "$OUT/$1.txt" > "$log" 2>&1; rc=$?
   n=$((n+1))
-  if [ $rc -eq 0 ] && grep -qa "RESULT: ok" "$log"; then echo "OK    $1  ($(grep -a "RESULT" "$log" | sed 's/.*ok, //'))"
-  else echo "FAIL  $1  (exit $rc, log: $log)"; grep -aE "FAILED|DIVERGED|unknown action|never ran|not understood" "$log" | head -5; fail=1; fi
+  # a scripted camera move that needed the safety net of patch 0027 is a failure too
+  if [ $rc -eq 0 ] && grep -qa "RESULT: ok" "$log" && ! grep -qa "^\[camera\]" "$log"; then echo "OK    $1  ($(grep -a "RESULT" "$log" | sed 's/.*ok, //'))"
+  else echo "FAIL  $1  (exit $rc, log: $log)"; grep -aE "^\[camera\]|FAILED|DIVERGED|unknown action|never ran|not understood" "$log" | head -5; fail=1; fi
 }
 [ -f "$PRIV/card.mcd" ] || { echo "missing $PRIV/card.mcd"; exit 2; }
 for s in "$HERE"/scenarios/*.txt; do run "$(basename "$s" .txt)" "$s" "$PRIV/card.mcd"; done

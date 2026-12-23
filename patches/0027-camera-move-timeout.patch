@@ -1,4 +1,4 @@
-# port: force-finish a scripted camera move that stalls or never reaches its target (froze the dialogue box)
+# port: scripted camera moves respect the widescreen limits of the map; a move that stalls anyway is finished by force
 --- a/src/main/map.c
 +++ b/src/main/map.c
 @@ -1,3 +1,4 @@
@@ -19,7 +19,26 @@
  		SetRotMatrix(&GsWSMATRIX);
  		SetTransMatrix(&GsWSMATRIX);
  		copyVector(&target, &CAMERA_TARGET);
-@@ -5252,6 +5258,30 @@
+@@ -5182,6 +5188,18 @@
+ 			CAMERA_MOVE_DIFF_X = DRAW_OFFSET_LIMIT_X_MAX;
+ 		}
+ 
++		{
++			/* port: widescreen: the camera stops one margin before the ends of the map (cameraIsAtEdge),
++			   so the target must too; a target beyond that was never reached and the script waited forever */
++			extern int dw_ws_margin_px(void);
++			int lim = MAP_TILE_DATA.width * 128 - 320;
++			int wm = dw_ws_margin_px();
++			if (wm > lim / 2) wm = lim / 2;
++			if (wm < 0) wm = 0;
++			if (CAMERA_MOVE_DIFF_X < DRAW_OFFSET_LIMIT_X_MIN + wm) CAMERA_MOVE_DIFF_X = DRAW_OFFSET_LIMIT_X_MIN + wm;
++			if (CAMERA_MOVE_DIFF_X > DRAW_OFFSET_LIMIT_X_MAX - wm) CAMERA_MOVE_DIFF_X = DRAW_OFFSET_LIMIT_X_MAX - wm;
++		}
++
+ 		if (CAMERA_MOVE_DIFF_Y < DRAW_OFFSET_LIMIT_Y_MIN) {
+ 			CAMERA_MOVE_DIFF_Y = DRAW_OFFSET_LIMIT_Y_MIN;
+ 		}
+@@ -5252,6 +5270,30 @@
  
  	cameraIsAtEdge(&atEdgeX, &atEdgeY);
  
@@ -32,7 +51,7 @@
 +	dwCamLastY = DRAWING_OFFSET_Y;
 +
 +	if (++dwCamFrames > 300 || dwCamStall > 10) {
-+		/* port: a scripted camera move that never reaches its target would freeze the script (and its
++		/* port: safety net: a scripted camera move that never reaches its target would freeze the script (and its
 +		   dialogue box) forever; finish it by force */
 +		fprintf(stderr, "[camera] scripted move stalled or did not finish in 300 frames; forcing the end (diffX=%d offX=%d diffY=%d offY=%d)\n",
 +		        (int)CAMERA_MOVE_DIFF_X, (int)DRAWING_OFFSET_X, (int)CAMERA_MOVE_DIFF_Y, (int)DRAWING_OFFSET_Y);
