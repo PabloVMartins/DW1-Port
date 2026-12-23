@@ -1,0 +1,188 @@
+From 44e5099487b1ca331b79e477ede3305140cfc982 Mon Sep 17 00:00:00 2001
+From: port <port@localhost>
+Date: Wed, 23 Dec 2026 17:46:20 -0300
+Subject: [PATCH] port: 256 KB models for new species and more room for drawing
+ packets
+
+---
+ include/dw/ids.h      |  2 ++
+ include/dw/types.h    |  3 +++
+ src/btl/battle_main.c |  2 +-
+ src/main/btl.c        |  2 +-
+ src/main/main.c       |  2 +-
+ src/main/model.c      | 11 +++++++++--
+ src/main/tamer.c      |  2 +-
+ src/main/utils.c      |  2 +-
+ src/main/utils2.c     |  2 +-
+ src/std/std_main.c    |  2 +-
+ src/vs/vs_main.c      |  2 +-
+ 11 files changed, 22 insertions(+), 10 deletions(-)
+
+diff --git a/include/dw/ids.h b/include/dw/ids.h
+index b1095af..81c40ac 100644
+--- a/include/dw/ids.h
++++ b/include/dw/ids.h
+@@ -15,6 +15,8 @@
+ 
+ typedef int16_t DigimonId; /* -1 = none; 0 = the player (HIRO) */
+ int32_t dwDigimonTexture(int32_t type, char *file); /* port: first sector of its texture; a new species changes the file */
++uint8_t *dwPartnerModelBuffer(void); /* port: 256 KB outside the game memory (0x18800 on the PS1) */
++uint8_t *dwStageModelBuffer(void); /* port: same size; where a scene keeps the model of a new species */
+ int32_t dwDigimonFigure(int32_t type); /* port: 2D icon of a species (new ones borrow it) */
+ typedef int16_t ScreenId;  /* -1 = none */
+ typedef int16_t ItemId;    /* -1 = none (0xFF in the old u8 layouts) */
+diff --git a/include/dw/types.h b/include/dw/types.h
+index 00fa254..66e2418 100644
+--- a/include/dw/types.h
++++ b/include/dw/types.h
+@@ -25,4 +25,7 @@ typedef unsigned int uintptr_t;
+ 
+ #endif
+ 
++/* port: drawing packets per frame (0x14000 on the PS1); room for detailed new species */
++#define DW_WORK_BASE_SIZE 0x30000
++
+ #endif
+diff --git a/src/btl/battle_main.c b/src/btl/battle_main.c
+index 899f922..beb654a 100644
+--- a/src/btl/battle_main.c
++++ b/src/btl/battle_main.c
+@@ -33,7 +33,7 @@ extern int32_t COMBAT_AREA_X;
+ extern int32_t COMBAT_AREA_Y;
+ extern int32_t ACTIVE_FRAMEBUFFER;
+ extern GsOT GS_ORDERING_TABLE[];
+-extern PACKET GS_WORK_BASES[2][0x14000];
++extern PACKET GS_WORK_BASES[2][DW_WORK_BASE_SIZE];
+ extern DR_OFFSET DR_OFFSETS[2];
+ extern DigimonEntity *BATTLE_TARGETED_DIGIMON;
+ extern DigimonEntity *BATTLE_ATTACKING_DIGIMON;
+diff --git a/src/main/btl.c b/src/main/btl.c
+index faa261b..3101015 100644
+--- a/src/main/btl.c
++++ b/src/main/btl.c
+@@ -39,7 +39,7 @@ typedef struct {
+ extern int32_t VIEWPORT_DISTANCE;
+ extern int32_t ACTIVE_FRAMEBUFFER;
+ extern GsOT GS_ORDERING_TABLE[];
+-extern PACKET GS_WORK_BASES[2][0x14000];
++extern PACKET GS_WORK_BASES[2][DW_WORK_BASE_SIZE];
+ extern DR_OFFSET DR_OFFSETS[2];
+ 
+ int32_t isInvisible(Entity *entity);
+diff --git a/src/main/main.c b/src/main/main.c
+index 65f7d16..6d3c9ed 100644
+--- a/src/main/main.c
++++ b/src/main/main.c
+@@ -3275,7 +3275,7 @@ GsOT_TAG GS_OT_TAGS_0[4096];
+ GsOT_TAG GS_OT_TAGS_1[4096];
+ GsOT GS_ORDERING_TABLE[2];
+ DR_OFFSET DR_OFFSETS[2];
+-PACKET GS_WORK_BASES[2][0x14000];
++PACKET GS_WORK_BASES[2][DW_WORK_BASE_SIZE];
+ GsRVIEW2 GS_VIEWPOINT;
+ GsRVIEW2 GS_VIEWPOINT_COPY;
+ MomentumData PARTNER_MOMENTUM_DATA[34];
+diff --git a/src/main/model.c b/src/main/model.c
+index af0f2ad..c227be8 100644
+--- a/src/main/model.c
++++ b/src/main/model.c
+@@ -3423,7 +3423,7 @@ ModelComponent *loadMMD(int32_t digiType, int32_t modelType)
+ 		m->pixelOffsetX = 0;
+ 		m->pixelOffsetY = 0x80;
+ 		m->modelId = 0;
+-		m->mmdPtr = PARTNER_MODEL_BUFFER;
++		m->mmdPtr = dwPartnerModelBuffer();
+ 	} else {
+ 		return 0;
+ 	}
+@@ -3621,6 +3621,13 @@ int32_t loadMMDAsync(int32_t digimonType, int32_t entityType, int32_t buffer,
+ 	if ((buffer & 3L) != 0) {
+ 		buffer += 4 - (buffer & 3);
+ 	}
++	if (digimonType >= NUM_DIGIMON_ORIG) {
++		/* port: a new species can be larger than the space the scene has */
++		modelData->modelPtr = dwStageModelBuffer();
++		modelData->modelSize = lookupFileSize(path);
++		addFileReadRequestPath(path, modelData->modelPtr, readComplete, 0, 0);
++		return buffer;
++	}
+ 	addFileReadRequestPath(path, (uint8_t *)buffer, readComplete, 0, 0);
+ 	modelData->modelPtr = (uint8_t *)buffer;
+ 	modelData->modelSize = lookupFileSize(path);
+@@ -3689,7 +3696,7 @@ ModelComponent *applyMMD(int32_t digimonType, int32_t entityType,
+ 		m->pixelOffsetX = 0;
+ 		m->pixelOffsetY = 0x80;
+ 		m->modelId = 0;
+-		m->mmdPtr = PARTNER_MODEL_BUFFER;
++		m->mmdPtr = dwPartnerModelBuffer();
+ 		m->useCount = 0;
+ 	} else {
+ 		return 0;
+diff --git a/src/main/tamer.c b/src/main/tamer.c
+index e616b2f..76dc6e6 100644
+--- a/src/main/tamer.c
++++ b/src/main/tamer.c
+@@ -212,7 +212,7 @@ void setupPartnerOnWarp(int32_t x, int32_t y, int32_t z, int32_t rotationY);
+ extern int32_t DRAWING_OFFSET_X;
+ extern int32_t DRAWING_OFFSET_Y;
+ extern GsOT GS_ORDERING_TABLE[2];
+-extern PACKET GS_WORK_BASES[2][0x14000];
++extern PACKET GS_WORK_BASES[2][DW_WORK_BASE_SIZE];
+ extern MATRIX GsWSMATRIX;
+ extern int32_t FADE_PROTECTION;
+ 
+diff --git a/src/main/utils.c b/src/main/utils.c
+index 50adb7e..e57d2d4 100644
+--- a/src/main/utils.c
++++ b/src/main/utils.c
+@@ -38,7 +38,7 @@ void setUVDataPolyFT4(POLY_FT4 *prim, int16_t xPos, int16_t yPos, int16_t width,
+ 
+ extern int32_t ACTIVE_FRAMEBUFFER;
+ extern GsOT GS_ORDERING_TABLE[];
+-extern PACKET GS_WORK_BASES[2][0x14000];
++extern PACKET GS_WORK_BASES[2][DW_WORK_BASE_SIZE];
+ extern DR_OFFSET DR_OFFSETS[2];
+ 
+ // clang-format off
+diff --git a/src/main/utils2.c b/src/main/utils2.c
+index f21fed6..9fa62e0 100644
+--- a/src/main/utils2.c
++++ b/src/main/utils2.c
+@@ -72,7 +72,7 @@ extern uint8_t MAP_LAYER_ENABLED;
+ extern RGB8 TEXT_COLORS[];
+ extern int32_t ACTIVE_FRAMEBUFFER;
+ extern GsOT GS_ORDERING_TABLE[2];
+-extern PACKET GS_WORK_BASES[2][0x14000];
++extern PACKET GS_WORK_BASES[2][DW_WORK_BASE_SIZE];
+ extern char btl_START[];
+ extern char dget_START[];
+ extern char doo2_START[];
+diff --git a/src/std/std_main.c b/src/std/std_main.c
+index ffb8d16..9c04c1b 100644
+--- a/src/std/std_main.c
++++ b/src/std/std_main.c
+@@ -73,7 +73,7 @@ extern uint32_t POLLED_INPUT_PREVIOUS;
+ extern uint8_t TYPE_FACTORS[][7];
+ extern int32_t ACTIVE_FRAMEBUFFER;
+ extern GsOT GS_ORDERING_TABLE[];
+-extern PACKET GS_WORK_BASES[2][0x14000];
++extern PACKET GS_WORK_BASES[2][DW_WORK_BASE_SIZE];
+ extern DR_OFFSET DR_OFFSETS[2];
+ extern int32_t STD_CAMERA_STATE;
+ extern GsRVIEW2 GS_VIEWPOINT;
+diff --git a/src/vs/vs_main.c b/src/vs/vs_main.c
+index 0be9a6d..7f828d2 100644
+--- a/src/vs/vs_main.c
++++ b/src/vs/vs_main.c
+@@ -34,7 +34,7 @@ extern uint32_t POLLED_INPUT_PREVIOUS;
+ extern int32_t DRAWING_OFFSET_Y;
+ extern int32_t ACTIVE_FRAMEBUFFER;
+ extern GsOT GS_ORDERING_TABLE[];
+-extern PACKET GS_WORK_BASES[2][0x14000];
++extern PACKET GS_WORK_BASES[2][DW_WORK_BASE_SIZE];
+ extern DR_OFFSET DR_OFFSETS[2];
+ extern GsOT *ACTIVE_ORDERING_TABLE;
+ extern int32_t DRAWING_OFFSET_X;
+-- 
+2.43.0
+

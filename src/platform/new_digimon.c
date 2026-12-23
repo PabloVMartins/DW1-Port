@@ -46,7 +46,7 @@ extern uint8_t DIGIMON_VLALL_SOUND_ID[], DIGIMON_VBALL_SOUND_ID[];
 extern int8_t TRN_TRAINING_ANIM_IDS[][2], TRN2_TRAINING_ANIM_IDS[][2];
 extern uint8_t STD_INTRO_DIGIMON_NAMES[][14], VS__INTRO_DIGIMON_NAMES[][14];
 
-#define MMD_MAX 0x18800                      /* PARTNER_MODEL_BUFFER */
+#define MMD_MAX 0x40000                      /* 256 KB (0x18800 on the PS1); up to TIM_SECTOR sectors */
 #define TIM_SIZE 0x4800
 #define SECTOR_BASE 400000                   /* past any CD (at most ~333000), below 99:59:74 */
 #define SECTOR_STRIDE 256
@@ -318,6 +318,14 @@ int dw_new_digimon_load(const char *root)
 }
 
 /* ---- hooks called by the game ---- */
+static uint8_t *big_buffer(uint8_t **b)
+{
+	if (!*b && !(*b = calloc(1, MMD_MAX))) { fprintf(stderr, "[new digimon] out of memory\n"); exit(1); }
+	return *b;
+}
+uint8_t *dwPartnerModelBuffer(void) { static uint8_t *b; return big_buffer(&b); }
+uint8_t *dwStageModelBuffer(void) { static uint8_t *b; return big_buffer(&b); }
+
 int32_t dwDigimonFigure(int32_t type)
 {
 	return type >= NUM_DIGIMON_ORIG && type < NUM_DIGIMON && slots ? slots[type - NUM_DIGIMON_ORIG].care : type;
