@@ -24,3 +24,11 @@ int dw_is_world_object(int id)
         return 0;
     }
 }
+
+/* In the arena (tournament and versus: GAME_STATE 4 and 5) nothing updates isOnScreen by position:
+   the game turns it off to hide someone (the tamer, the partner on the bracket screen). */
+int dw_hidden_on_purpose(void)
+{
+    extern signed char GAME_STATE;
+    return GAME_STATE == 4 || GAME_STATE == 5;
+}

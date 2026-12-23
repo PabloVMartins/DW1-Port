@@ -15,6 +15,7 @@ One item per line; `#` starts a comment. Frames are emulated vblanks (60 per sec
 | `do FRAME ACTION [A] [B]` | scenario action; runs from this frame on, in file order, as soon as the game can take it |
 | `expect FRAME NAME=VALUE ...` | the game state must have these values at this frame |
 | `black FRAME X Y W H` | this area of the picture must be black (320x240 pixels, or 426x240 in widescreen) |
+| `lit FRAME X Y W H` | this area must not have black parts (at least 98% of it is lit) |
 | `end FRAME` | where the scenario ends (`--frames 0` runs up to here, or to the last checkpoint) |
 | `state FRAME ...` | checkpoint of the game state (one a second), compared during the replay |
 
@@ -30,6 +31,7 @@ Actions:
 | `mash 0/1` | presses Cross again and again outside battles |
 | `finish` | ends the run as soon as the player is free |
 | `section N` | runs section N of the map's script |
+| `tournament CUP` | plays a whole tournament (in map 208, with Digimon recruited) |
 | `evolve DIGIMON` | evolves the partner |
 | `death`, `battle_death` | plays the death scene only (it does not take a life or run the story after it) |
 | `only_move MOVE [1]` | all attacks of the partner's species (with 1: of the characters of the map) become this move |

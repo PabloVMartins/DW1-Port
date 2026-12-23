@@ -14,6 +14,7 @@
 #include <dw/partner.h>
 #include <dw/tamer.h>
 #include <dw/combat.h>
+#include <dw/world_object.h>
 #include "test_panel.h"
 #include "recording.h"
 
@@ -376,6 +377,12 @@ extern uint16_t CURRENT_SCRIPT_ID;
 extern int8_t TALKED_TO_ENTITY;
 extern Entity *ENTITY_TABLE[];
 
+static void run_tournament(int32_t i)
+{
+	extern void startTournament(void);
+	removeObject(0x7FF, i);
+	startTournament();
+}
 static int mash;   /* presses Cross again and again outside battles (in a battle it would repeat the same order) */
 int dwc_mash(long frame) { return mash && GAME_STATE != 1 && frame % 24 < 6; }
 
@@ -460,6 +467,12 @@ int dwc_command(const char *name, int a, int b)
 		return 1;
 	}
 	if (!strcmp(name, "finish")) return in_field() && IS_SCRIPT_PAUSED ? 2 : 0;
+	if (!strcmp(name, "tournament")) {   /* plays cup a from start to end; run it in the arena (map 208) */
+		if (!in_field() || !IS_SCRIPT_PAUSED) return 0;
+		writePStat(3, (uint8_t)a);
+		addObject(0x7FF, 0, run_tournament, NULL);   /* it takes many frames: it must run inside the game loop */
+		return 1;
+	}
 	if (!strcmp(name, "section")) {   /* section a of the map's script */
 		if (!in_field() || !IS_SCRIPT_PAUSED) return 0;
 		callScriptSection(CURRENT_SCRIPT_ID, a, 0);

@@ -334,11 +334,16 @@ u_long *ClearOTag(u_long *ot, int n)
     return ot;
 }
 
+/* As in the original (0x80094A20), the list ends in two empty packets. GsSortOt cuts the last
+   two when it joins lists: without them it would cut two real primitives. */
 u_long *ClearOTagR(u_long *ot, int n)
 {
+    static u_long end[2];
     int i;
+    end[1] = 0; setaddr(&end[1], 0xFFFFFFu);
+    end[0] = 0; setaddr(&end[0], &end[1]);
     ot[0] = 0;
-    setaddr(&ot[0], 0xFFFFFFu);
+    setaddr(&ot[0], &end[0]);
     for (i = 1; i < n; i++) { ot[i] = 0; setaddr(&ot[i], &ot[i - 1]); }
     return ot;
 }

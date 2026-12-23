@@ -50,12 +50,12 @@ static void save_ppm(const char *path)
     free(px);
 }
 
-/* test scenarios: is this area of the picture (in 1x pixels, margins included) black? */
-int dw_screen_black(int x, int y, int w, int h, char *got, int n)
+/* test scenarios: percentage of this area (in 1x pixels, margins included) that is not black */
+int dw_screen_lit(int x, int y, int w, int h, char *got, int n)
 {
     uint32_t *px = malloc((size_t)4096 * 2048 * 4);
-    int pw, ph, i, j, lit = 0, max = 0;
-    if (!px) return 0;
+    int pw, ph, i, j, lit = 0, all = 0, max = 0;
+    if (!px) return -1;
     gpu_display_rgba(&dw_gpu, px, 4096, 2048, &pw, &ph);
     {
         int k = ph / 240 > 0 ? ph / 240 : 1;
@@ -65,13 +65,14 @@ int dw_screen_black(int x, int y, int w, int h, char *got, int n)
                 int m = (int)(c & 255), g = (int)((c >> 8) & 255), b = (int)((c >> 16) & 255);
                 if (g > m) m = g;
                 if (b > m) m = b;
+                all++;
                 if (m > 8) lit++;
                 if (m > max) max = m;
             }
     }
-    snprintf(got, (size_t)n, "%d lit pixels, brightest %d (picture %dx%d)", lit, max, pw, ph);
+    snprintf(got, (size_t)n, "%d of %d pixels lit, brightest %d (picture %dx%d)", lit, all, max, pw, ph);
     free(px);
-    return !lit;
+    return !lit ? 0 : lit * 100 / all > 0 ? lit * 100 / all : 1;
 }
 
 /* called at every emulated VSync */
