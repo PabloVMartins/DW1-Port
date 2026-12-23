@@ -1069,12 +1069,17 @@ int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
         if (changed) { ch_sel = 0; ch_ptop = 0; }
         if (o->up && ch_sel > 0) ch_sel--;
         if (o->down && ch_sel < ch_nidx - 1) ch_sel++;
-        if (o->tab) {   /* LB / RB (Tab, Shift+Tab): previous / next page */
-            ch_sel += o->shift ? -PROWS : PROWS;
+        if (o->tab) {   /* LB / RB (Tab, Shift+Tab): turns the page, the selection keeps its place on the screen */
+            int rel = ch_sel - ch_ptop, np = ch_ptop + (o->shift ? -PROWS : PROWS);
+            if (rel < 0) rel = 0;
+            if (rel > PROWS - 1) rel = PROWS - 1;
+            if (np > ch_nidx - PROWS) np = ch_nidx - PROWS;
+            if (np < 0) np = 0;
+            ch_ptop = np; ch_sel = np + rel;
             if (ch_sel > ch_nidx - 1) ch_sel = ch_nidx - 1;
             if (ch_sel < 0) ch_sel = 0;
         }
-        if (o->up || o->down || o->tab || changed || o->back || was_pick == 0) {   /* keyboard: the list follows the selection */
+        if (o->up || o->down || changed || o->back || was_pick == 0) {   /* keyboard: the list follows the selection */
             if (ch_sel < ch_ptop) ch_ptop = ch_sel;
             if (ch_sel >= ch_ptop + PROWS) ch_ptop = ch_sel - PROWS + 1;
         }
