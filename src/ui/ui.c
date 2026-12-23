@@ -1069,7 +1069,12 @@ int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
         if (changed) { ch_sel = 0; ch_ptop = 0; }
         if (o->up && ch_sel > 0) ch_sel--;
         if (o->down && ch_sel < ch_nidx - 1) ch_sel++;
-        if (o->up || o->down || changed || o->back || was_pick == 0) {   /* keyboard: the list follows the selection */
+        if (o->tab) {   /* LB / RB (Tab, Shift+Tab): previous / next page */
+            ch_sel += o->shift ? -PROWS : PROWS;
+            if (ch_sel > ch_nidx - 1) ch_sel = ch_nidx - 1;
+            if (ch_sel < 0) ch_sel = 0;
+        }
+        if (o->up || o->down || o->tab || changed || o->back || was_pick == 0) {   /* keyboard: the list follows the selection */
             if (ch_sel < ch_ptop) ch_ptop = ch_sel;
             if (ch_sel >= ch_ptop + PROWS) ch_ptop = ch_sel - PROWS + 1;
         }
@@ -1096,7 +1101,7 @@ int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
         if (!ch_nidx) text(F_REG, 14, PX + PW / 2, PY + 200, C_DIM, 1, T("Nada encontrado", "Nothing found"));
         {
             char cnt[64];
-            snprintf(cnt, sizeof cnt, T("%d resultados  ·  Enter escolhe  ·  Esc volta", "%d results  ·  Enter picks  ·  Esc goes back"), ch_nidx);
+            snprintf(cnt, sizeof cnt, T("%d resultados  ·  Enter/A escolhe  ·  LB RB páginas  ·  Esc/B volta", "%d results  ·  Enter/A picks  ·  LB RB pages  ·  Esc/B back"), ch_nidx);
             text(F_REG, 12, PX + 24, PY + PH - 16, C_MUTED, 0, cnt);
         }
         if (o->enter && ch_nidx > 0) chosen = ch_idx[ch_sel];
