@@ -116,7 +116,7 @@ void gpu_move_image(Gpu *g, int sx, int sy, int dx, int dy, int w, int h)
 /* ---- widescreen: interface pinned to the edges (clock, bars, battle HUD) ----
    The game code marks (patch 0011) the stretch of the packet area where it builds those
    primitives; when drawing the list, whatever falls in that stretch moves by the margin to the side. */
-static struct { const uint8_t *a, *b; int side; int rx0, ry0, rx1, ry1; } hud_r[64];
+static struct { const uint8_t *a, *b; int side; int rx0, ry0, rx1, ry1; } hud_r[256];
 static int hud_n, hud_sp;
 static struct { const uint8_t *a; int side; int rx0, ry0, rx1, ry1; } hud_st[8];
 int dw_hud_rx0, dw_hud_ry0, dw_hud_rx1, dw_hud_ry1;   /* mode 3: rectangle without mask */
@@ -145,7 +145,7 @@ void dw_hud_end(void)
 {
     if (hud_sp <= 0) return;
     hud_sp--;
-    if (hud_sp < 8 && hud_n < 64) {
+    if (hud_sp < 8 && hud_n < 256) {
         hud_r[hud_n].a = hud_st[hud_sp].a; hud_r[hud_n].b = GsGetWorkBase(); hud_r[hud_n].side = hud_st[hud_sp].side;
         hud_r[hud_n].rx0 = hud_st[hud_sp].rx0; hud_r[hud_n].ry0 = hud_st[hud_sp].ry0;
         hud_r[hud_n].rx1 = hud_st[hud_sp].rx1; hud_r[hud_n].ry1 = hud_st[hud_sp].ry1;

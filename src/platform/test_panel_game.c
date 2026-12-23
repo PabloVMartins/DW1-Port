@@ -13,6 +13,7 @@
 #include <dw/script.h>
 #include <dw/partner.h>
 #include <dw/tamer.h>
+#include <dw/combat.h>
 #include "test_panel.h"
 #include "recording.h"
 
@@ -61,6 +62,8 @@ static void trim(char *dst, int n, const char *src)
 
 static int map_ok(int id)
 {
+	/* two entries of the list have no file on the disc: loading them crashes */
+	if (id >= 0 && id < NUM_SCREENS && (!strcmp(MAP_ENTRIES[id].filename, "YAKA01") || !strcmp(MAP_ENTRIES[id].filename, "YAKA21"))) return 0;
 	return id >= 0 && id < NUM_SCREENS && MAP_ENTRIES[id].filename[0] >= 'A' &&
 	       MAP_ENTRIES[id].loadingName >= 0 && MAP_ENTRIES[id].loadingName < 70;
 }
@@ -393,6 +396,25 @@ int dwc_command(const char *name, int a, int b)
 			for (n = 0; n < 100 && !rotateEntity(&r, &target, &half, &half, 100); n++) ;
 			if (n == 100) return -1;
 		}
+		return 1;
+	}
+	if (!strcmp(name, "only_move")) {   /* every attack of the partner's species (b = 1: of the map's characters) becomes move a */
+		int k, n;
+		if (a < 0 || a >= NUM_MOVES) return -1;
+		for (n = b ? 2 : 1; n < (b ? 10 : 2); n++) {
+			DigimonEntity *e = (DigimonEntity *)ENTITY_TABLE[n];
+			uint8_t *m;
+			if (!e) continue;
+			m = DIGIMON_DATA[e->entity.type].moves;
+			for (k = 0; k < 16; k++) if (m[k] != 0xFF) m[k] = (uint8_t)a;
+			if (b) e->stats.base.moves[3] = e->stats.base.moves[0];   /* the slot of the finisher */
+		}
+		return 1;
+	}
+	if (!strcmp(name, "finishers")) {   /* in a battle: the enemies' finisher bars become full */
+		int k;
+		if (GAME_STATE != 1 || !COMBAT_DATA_PTR) return 0;
+		for (k = 1; k < 4; k++) COMBAT_DATA_PTR->fighter[k].finisherProgress = COMBAT_DATA_PTR->fighter[k].finisherGoal;
 		return 1;
 	}
 	/* scenes: only while the player walks freely */

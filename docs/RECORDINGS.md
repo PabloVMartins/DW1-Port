@@ -30,6 +30,8 @@ Actions:
 | `section N` | runs section N of the map's script |
 | `evolve DIGIMON` | evolves the partner |
 | `death`, `battle_death` | plays the death scene only (it does not take a life or run the story after it) |
+| `only_move MOVE [1]` | all attacks of the partner's species (with 1: of the characters of the map) become this move |
+| `finishers` | in a battle, fills the enemies' finisher bars |
 | `check_half_turn` | checks that turns of exactly 180 degrees end |
 | `flag N 0/1`, `item ID AMOUNT`, `money AMOUNT` | changes values |
 

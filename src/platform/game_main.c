@@ -482,7 +482,8 @@ int main(int argc, char **argv)
     {
         extern int dw_pgxp_enabled, dw_pgxp_draw;
         dw_pgxp_draw = dw_cfg.precise && dw_cfg.resolution > 1;
-        dw_pgxp_enabled = dw_pgxp_draw;
+        /* the widescreen margins also need the vertex identities: they tell the 3D world from the interface */
+        dw_pgxp_enabled = dw_pgxp_draw || dw_cfg.widescreen;
     }
     return dw_game_main();
 }

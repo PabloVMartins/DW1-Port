@@ -1,0 +1,111 @@
+# port: effects, thrown items, signs over the characters and snow are drawn in the widescreen margins
+--- a/src/main/world_object.c
++++ b/src/main/world_object.c
+@@ -193,6 +193,10 @@
+ 	modLateTickPending = 1;
+ }
+ 
++extern int dw_is_world_object(int id);
++extern void dw_hud_begin(int side);
++extern void dw_hud_end(void);
++
+ void renderObjects(void)
+ {
+ 	int32_t i;
+@@ -206,7 +210,16 @@
+ 	for (i = 0; i < NUM_WORLD_OBJECTS; ++i) {
+ 		if ((WORLD_OBJECTS[i].objectId != -1) &&
+ 		    (WORLD_OBJECTS[i].render != NULL)) {
++			/* port: widescreen: effects, thrown items and signs over the characters belong to the
++			   world and may be drawn in the margins (list in src/platform/world_objects.c) */
++			int32_t world = dw_is_world_object(WORLD_OBJECTS[i].objectId);
++			if (world) {
++				dw_hud_begin(2);
++			}
+ 			WORLD_OBJECTS[i].render(WORLD_OBJECTS[i].instanceId);
++			if (world) {
++				dw_hud_end();
++			}
+ 		}
+ 	}
+ 	if (!MOD_RENDER_MULTIPASS) {
+--- a/src/main/efe.c
++++ b/src/main/efe.c
+@@ -1050,6 +1050,8 @@
+ }
+ #endif
+ 
++extern int dw_ws_margin_px(void); /* port: widescreen */
++
+ void renderParticleFlash(ParticleFlashData *params)
+ {
+ 	POLY_FT4 *prim;
+@@ -1128,7 +1130,7 @@
+ 		}
+ 		for (i = 0; i <= cols; i++) {
+ 			px = params->screenPos.vx - sx + cellW * i;
+-			if ((px + cellW < -DRAWING_OFFSET_X) || (-DRAWING_OFFSET_X + 0x140 < px)) {
++			if ((px + cellW < -DRAWING_OFFSET_X - dw_ws_margin_px()) || (-DRAWING_OFFSET_X + 0x140 + dw_ws_margin_px() < px)) {
+ 				continue;
+ 			}
+ 			SetPolyFT4(prim);
+@@ -1168,7 +1170,7 @@
+ 		}
+ 		for (i = 0; i <= cols; i++) {
+ 			px = params->screenPos.vx + sx - cellW * i;
+-			if ((px < -DRAWING_OFFSET_X) || (-DRAWING_OFFSET_X + 0x140 < px - cellW)) {
++			if ((px < -DRAWING_OFFSET_X - dw_ws_margin_px()) || (-DRAWING_OFFSET_X + 0x140 + dw_ws_margin_px() < px - cellW)) {
+ 				continue;
+ 			}
+ 			SetPolyFT4(prim);
+@@ -1208,7 +1210,7 @@
+ 		}
+ 		for (i = 0; i <= cols; i++) {
+ 			px = params->screenPos.vx - sx + cellW * i;
+-			if ((px + cellW < -DRAWING_OFFSET_X) || (-DRAWING_OFFSET_X + 0x140 < px)) {
++			if ((px + cellW < -DRAWING_OFFSET_X - dw_ws_margin_px()) || (-DRAWING_OFFSET_X + 0x140 + dw_ws_margin_px() < px)) {
+ 				continue;
+ 			}
+ 			SetPolyFT4(prim);
+@@ -1248,7 +1250,7 @@
+ 		}
+ 		for (i = 0; i <= cols; i++) {
+ 			px = params->screenPos.vx + sx - cellW * i;
+-			if ((px < -DRAWING_OFFSET_X) || (-DRAWING_OFFSET_X + 0x140 < px - cellW)) {
++			if ((px < -DRAWING_OFFSET_X - dw_ws_margin_px()) || (-DRAWING_OFFSET_X + 0x140 + dw_ws_margin_px() < px - cellW)) {
+ 				continue;
+ 			}
+ 			SetPolyFT4(prim);
+--- a/src/main/overworld.c
++++ b/src/main/overworld.c
+@@ -342,7 +342,8 @@
+ 		     (mapId >= 0x84 && mapId < 0x88)) &&
+ 		    k < 0x23) {
+ 			if (k >= 0x14) {
+-				mapObjects->x = randomLimit(320);
++				extern int dw_ws_margin_px(void); /* port: snow over the widescreen margins too */
++				mapObjects->x = randomLimit(320 + 2 * dw_ws_margin_px()) - dw_ws_margin_px();
+ 			}
+ 			mapObjects->y = randomLimit(240);
+ 			mapObjects->flag |= 0x80;
+@@ -1161,11 +1162,15 @@
+ 		if ((CURRENT_FRAME % 3) == 0) {
+ 			inst->x += horizontalMovement;
+ 		}
+-		if (inst->x >= 0x141) {
+-			inst->x = 0;
+-		}
+-		if (inst->x < 0) {
+-			inst->x = 0x140;
++		{
++			extern int dw_ws_margin_px(void); /* port: widescreen */
++			int32_t wm = dw_ws_margin_px();
++			if (inst->x >= 0x141 + wm) {
++				inst->x = -wm;
++			}
++			if (inst->x < -wm) {
++				inst->x = 0x140 + wm;
++			}
+ 		}
+ 	}
+ 
