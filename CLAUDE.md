@@ -31,5 +31,7 @@ that fails without it. Useful variables: `DW_SNAP=N`, `DW_SNAP_FROM=F` (a pictur
 
 ## Pitfalls
 - 60 fps: a game tick (20 per second) is drawn up to 3 times. Draw in render functions, not in the tick.
+  Each tick is first drawn once without being shown; `src/platform/tween.c` then moves the primitives of
+  each object between the previous tick and this one. Static 3D scenery must stay out (patch 0038).
 - Widescreen: the margins are 53 pixels on each side. Only world drawing reaches them
   (`ws_world` in `src/gpu/gpu.c`); mark other drawing with `dw_hud_begin(2)` / `dw_hud_end()`.
