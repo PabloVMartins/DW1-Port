@@ -16,6 +16,7 @@
 #include <dw/combat.h>
 #include <dw/world_object.h>
 #include "test_panel.h"
+#include "evolution_tree.h"
 #include "recording.h"
 
 extern int8_t GAME_STATE;
@@ -30,6 +31,7 @@ void unsetCameraFollowPlayer(void);
 void tamerSetState(int32_t state);
 int32_t hasMove(int32_t move);
 void learnMove(int32_t move);
+void readMapTFS(int32_t map);
 
 int dwc_en;
 int dwc_open;
@@ -69,8 +71,8 @@ static int map_ok(int id)
 	return id >= 0 && id < NUM_SCREENS && MAP_ENTRIES[id].filename[0] >= 'A' &&
 	       MAP_ENTRIES[id].loadingName >= 0 && MAP_ENTRIES[id].loadingName < 70;
 }
-/* only the partner forms that have a model: the others (enemies, WereGarurumon) hang the evolution scene */
-static int digi_ok(int id) { return id > 0 && id < NUM_PARTNER_DIGIMON && DIGIMON_DATA[id].boneCount > 0 && DIGIMON_NAME(id) && DIGIMON_NAME(id)[0] > ' '; }
+/* only the forms that can be a partner: the others (NPCs, WereGarurumon) have no model or no animations */
+static int digi_ok(int id) { return id > 0 && (id < NUM_PARTNER_DIGIMON || dw_new_partner_donor(id)) && id < NUM_DIGIMON && DIGIMON_DATA[id].boneCount > 0 && DIGIMON_NAME(id) && DIGIMON_NAME(id)[0] > ' '; }
 static int move_ok(int id) { return id >= 0 && id < 64 && id < NUM_MOVE_NAMES && MOVE_NAMES[id] && MOVE_NAMES[id][0] > ' '; }
 static int item_ok(int id) { return id >= 0 && id < NUM_ITEMS && ITEM_PARA[id].name[0] > ' '; }
 
@@ -95,7 +97,7 @@ enum {
 	D_HP, D_MP, D_OFF, D_DEF, D_SPD, D_BRA, D_RESTORE, D_WEIGHT, D_HAPPY, D_DISC, D_TIRED,
 	D_LIFE, D_MISTAKES, D_BATTLES, D_CURE, D_N
 };
-enum { E_NOW, E_SEL, E_EVOLVE, E_MSEL, E_LEARN, E_FORGET, E_LEARNALL, E_N };
+enum { E_NOW, E_SEL, E_EVOLVE, E_MSEL, E_LEARN, E_FORGET, E_LEARNALL, E_CHART, E_N };   /* new rows go to the end: recordings name them by number */
 enum { T_NOW, T_MAP, T_EXIT, T_GO, T_HOUR, T_MIN, T_DAY, T_YEAR, T_TRIG, T_SET, T_CLEAR, T_N };
 enum { I_MONEY, I_SEL, I_QTY, I_GIVE, I_N };
 
@@ -108,6 +110,8 @@ int dwc_nitems(int g)
 	default: return I_N;
 	}
 }
+
+static int is_partner_now(int type) { return PARTNER_ENTITY.digimonEntity.entity.type == type; }
 
 static int in_field(void) { return GAME_STATE == 0 && tamerGetState() == 0 && PARTNER_STATE == 1; }
 
@@ -145,13 +149,14 @@ int dwc_item(int g, int i, char *l, int ln, char *v, int vn)
 	case E_SEL: L("Digimon alvo", "Target Digimon");
 		trim(nm, sizeof nm, DIGIMON_NAME(sel_digi)); snprintf(v, (size_t)vn, "%03d  %s", sel_digi, nm); return 0;
 	case E_EVOLVE: L("Evoluir agora", "Evolve now");
-		snprintf(v, (size_t)vn, "%s", in_field() ? S("pronto", "ready") : S("só no campo", "field only")); return 1;
+		snprintf(v, (size_t)vn, "%s", is_partner_now(sel_digi) ? S("já é o parceiro", "already the partner") : in_field() ? S("pronto", "ready") : S("só no campo", "field only")); return 1;
 	case E_MSEL: L("Técnica", "Move");
 		trim(nm, sizeof nm, MOVE_NAMES[sel_move]);
 		snprintf(v, (size_t)vn, "%02d  %s  %s", sel_move, nm, hasMove(sel_move) ? "*" : ""); return 0;
 	case E_LEARN: L("Aprender técnica", "Learn move"); return 1;
 	case E_FORGET: L("Esquecer técnica", "Forget move"); return 1;
 	case E_LEARNALL: L("Aprender todas", "Learn all moves"); return 1;
+	case E_CHART: L("Quadro completo", "Full chart"); snprintf(v, (size_t)vn, "%s", dw_chart_full ? S("ligado", "on") : S("desligado", "off")); return 1;
 	}
 	if (g == G_TELE) switch (i) {
 	case T_NOW: L("Mapa atual", "Current map");
@@ -216,6 +221,7 @@ void dwc_adjust(int g, int i, int dir, int big)
 		if (dir && big) { int k; for (k = 1; k < 10; k++) sel_digi = cycle(sel_digi, dir, NUM_DIGIMON, digi_ok); }
 		return;
 	case E_EVOLVE:
+		if (is_partner_now(sel_digi)) { say(S("O parceiro já é esse Digimon.", "The partner already is this Digimon.")); return; }
 		if (!in_field()) { say(S("Evolução só no campo, sem menus nem cenas.", "Evolution works only in the field, outside menus and scenes.")); return; }
 		EVOLUTION_TARGET = (int16_t)sel_digi;
 		tamerSetState(6);
@@ -229,6 +235,11 @@ void dwc_adjust(int g, int i, int dir, int big)
 	case E_FORGET: PARTNER_ENTITY.learnedMoves[sel_move / 32] &= ~(1u << (sel_move % 32)); say(S("Técnica esquecida.", "Move forgotten.")); return;
 	case E_LEARNALL: { int k; for (k = 0; k < 64; k++) if (move_ok(k)) learnMove(k); }
 		say(S("Todas as técnicas aprendidas.", "All moves learned.")); return;
+	case E_CHART:   /* only what the chart shows: marking them as raised would also give the medal and a tamer level */
+		dw_chart_full = !dw_chart_full;
+		say(dw_chart_full ? S("O quadro mostra todos os Digimon. O save não muda.", "The chart shows every Digimon. The save does not change.")
+		                  : S("O quadro mostra só os que você já criou.", "The chart shows only the ones you raised."));
+		return;
 	}
 	if (g == G_TELE) switch (i) {
 	case T_NOW: return;
@@ -444,6 +455,18 @@ int dwc_command(const char *name, int a, int b)
 		for (k = a ? 0 : 1; k < (a ? 1 : 4); k++) COMBAT_DATA_PTR->fighter[k].finisherProgress = COMBAT_DATA_PTR->fighter[k].finisherGoal;
 		return 1;
 	}
+	if (!strcmp(name, "use_finisher")) {   /* in a battle: the partner uses its finisher on enemy 1 */
+		extern void BTL_setupQueuedMove(DigimonEntity *digimon, FighterData *fighter, int16_t id, int16_t slot);
+		FighterData *f;
+		if (GAME_STATE != 1 || !COMBAT_DATA_PTR) return 0;
+		f = &COMBAT_DATA_PTR->fighter[0];
+		if (f->flags & (FIGHTER_FLAG_ATTACKING | FIGHTER_FLAG_ON_CHARGEUP | FIGHTER_FLAG_ON_COOLDOWN | FIGHTER_FLAG_KNOCKED_BACK | FIGHTER_FLAG_STUNNED | FIGHTER_FLAG_FLATTENED)) return 0;
+		COMBAT_DATA_PTR->player.currentCommand[0] = 11;
+		f->targetId = 1;
+		BTL_setupQueuedMove((DigimonEntity *)ENTITY_TABLE[1], f, 0, 3);
+		f->finisherProgress = 0;
+		return 1;
+	}
 	/* scenes: only while the player walks freely */
 	if (!strcmp(name, "teleport")) {
 		if (!map_ok(a) || b < 0 || b > 9) return -1;
@@ -457,6 +480,36 @@ int dwc_command(const char *name, int a, int b)
 		if (!in_field() || !IS_SCRIPT_PAUSED) return 0;
 		sel_digi = a;
 		dwc_adjust(G_EVO, E_EVOLVE, 0, 0);
+		return 1;
+	}
+	if (!strcmp(name, "animation")) {   /* the partner stands where the player is and only plays animation a (b = angle) */
+		VECTOR *q = &ENTITY_TABLE[0]->posData->location;
+		if (PARTNER_STATE != 12) {
+			if (!in_field() || !IS_SCRIPT_PAUSED) return 0;
+			setEntityPosition(1, (int)q->vx, (int)q->vy, (int)q->vz);
+			setEntityPosition(0, (int)q->vx + 700, (int)q->vy, (int)q->vz);
+			PARTNER_STATE = 12;
+		}
+		setEntityRotation(1, 0, b, 0);
+		PARTNER_ENTITY.digimonEntity.entity.anim.animFlag |= 2;
+		startAnimation(ENTITY_TABLE[1], (uint8_t)a);
+		return 1;
+	}
+	if (!strcmp(name, "become")) {   /* the partner becomes Digimon a at once, without the scene (it starts a new life) */
+		int old = PARTNER_ENTITY.digimonEntity.entity.type;
+		VECTOR *p = &PARTNER_ENTITY.digimonEntity.entity.posData->location;
+		int x = (int)p->vx, y = (int)p->vy, z = (int)p->vz;
+		if (!digi_ok(a)) return -1;
+		if (!in_field() || !IS_SCRIPT_PAUSED) return 0;
+		removeEntity(old, 1);
+		ENTITY_TABLE[1] = NULL;
+		thunkUnloadModel(old, 3);
+		initializePartner(a, x, y, z, 0, 0, 0);
+		readMapTFS(CURRENT_SCREEN);   /* its sounds went through the buffer of the map's colors */
+		return 1;
+	}
+	if (!strcmp(name, "partner_age")) {   /* hours since the last evolution (the natural evolution comes by itself) */
+		PARTNER_PARA.evoTimer = (int16_t)a;
 		return 1;
 	}
 	if (!strcmp(name, "death") || !strcmp(name, "battle_death")) {   /* only the scene: it does not take a life */

@@ -178,6 +178,25 @@ int CdRead2(long mode)
     return 1;
 }
 
+/* a whole file ("DIR/NAME.EXT") without moving the head of the game; NULL if it does not exist */
+uint8_t *dw_cd_read_file(const char *path, uint32_t *size)
+{
+    uint8_t raw[2352], *b;
+    CdlFILE fp;
+    char name[128];
+    uint32_t lba, i;
+    snprintf(name, sizeof name, "\\%s;1", path);
+    if (!CdSearchFile(&fp, name) || !(b = malloc(((size_t)fp.size + 2047) & ~(size_t)2047))) return NULL;
+    lba = (uint32_t)CdPosToInt(&fp.pos);
+    for (i = 0; i * 2048 < fp.size; i++) {
+        if (sp) sp_read_sector(lba + i, raw);
+        else if (disc_read_user_data(g_disc, lba + i, raw) < 0) memset(raw, 0, 2048);
+        memcpy(b + (size_t)i * 2048, raw, 2048);
+    }
+    *size = (uint32_t)fp.size;
+    return b;
+}
+
 /* raw 2352-byte sector (videos/XA); 0 = ok */
 int dw_cd_read_raw(uint32_t lba, uint8_t *out)
 {

@@ -55,7 +55,7 @@ static int same_link(uint32_t e, uint32_t h)
     void *hp;
     if ((e & 0xFFFFFF) == 0xFFFFFF || (h & 0xFFFFFF) == 0xFFFFFF) return (e & 0xFFFFFF) == (h & 0xFFFFFF);
     hp = or_emu2host(0x80000000u | (e & 0xFFFFFF));
-    return hp && (uint32_t)DW_ADDR24(hp) == (h & 0xFFFFFF);
+    return hp && (uint32_t)DW_LINK(hp) == (h & 0xFFFFFF);
 }
 
 static DwGte gte_before, gte_emu;
@@ -140,7 +140,7 @@ static int run_case(const Rend *r, int ndiv, OrBuf *shared, int offs)
     ot = or_alloc(OTLEN * 4);
     for (i = 0; i < OTLEN; i++) {
         w32(or_emu_ptr(ot.emu + 4 * i), i ? ((ot.emu + 4 * (i - 1)) & 0xFFFFFF) : 0xFFFFFF);
-        w32(ot.host + 4 * i, i ? DW_ADDR24(ot.host + 4 * (i - 1)) : 0xFFFFFF);
+        w32(ot.host + 4 * i, i ? DW_LINK(ot.host + 4 * (i - 1)) : 0xFFFFFF);
     }
     got = or_alloc(sizeof(GsOT));
     hot = (GsOT *)got.host;

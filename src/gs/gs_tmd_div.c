@@ -148,7 +148,7 @@ static void div_ReadSZfifo4(u_long *z0, u_long *z1, u_long *z2, u_long *z3)
 static u_long link_ot(DivPar *par, void *pk, u_long len)
 {
     u_long old = *par->ot;
-    *par->ot = DW_ADDR24(pk);
+    *par->ot = DW_LINK(pk);
     return old | len;
 }
 

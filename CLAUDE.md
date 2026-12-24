@@ -21,7 +21,7 @@ Native PC port of Digimon World (PS1, USA). The game code comes from the jype0/d
     tools/build_game.sh <decomp> auto <output> linux              # no window; for tests
     tools/build_game.sh <decomp> auto <output.exe> win <sdl3>     # Windows
 Objects stay in `<output>.obj`; use a new output name when switching branches with other patches.
-Game data must stay below 16 MB (the build checks the highest address).
+Static data must stay below 64 MB, the reach of the drawing lists (the build checks the highest address).
 
 ## Test
     tests/run_scenarios.sh <linux build> <disc image> <private folder>

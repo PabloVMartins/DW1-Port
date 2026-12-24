@@ -99,17 +99,18 @@ for f in $LIST; do
   src="$DECOMP/$f"; [ -f "$PATCHED/$f" ] && src="$PATCHED/$f"
   if [ ! -f "$o" ] || [ "$src" -nt "$o" ] || [ "$PATCHED/$f" -nt "$o" ]; then
     (cd "$DECOMP" && $CC -c $CF -Dmain=dw_game_main -include "$ROOT/src/compat/dw_prelude.h" \
-      -I"$ROOT/src/compat" -I"$PSYQ" -Iinclude $GENI -I"$DECOMP/$(dirname $f)" -I"$DECOMP/../gen" "$src" -o "$o")
+      -I"$PATCHED/include" -I"$ROOT/src/compat" -I"$PSYQ" -Iinclude $GENI -I"$DECOMP/$(dirname $f)" -I"$DECOMP/../gen" "$src" -o "$o")
   fi
   n=$((n+1))
 done
 echo "game: $n files"
 # test panel (game side): compiled with the decomp, but with UTF-8 literals
-tj="$OBJ/zz_test_panel_game.o"
-if [ ! -f "$tj" ] || [ "$ROOT/src/platform/test_panel_game.c" -nt "$tj" ] || [ "$ROOT/src/platform/test_panel.h" -nt "$tj" ]; then
+# and the port's own parts that use the tables of the game
+for t in test_panel_game evolution_tree care_anims species_icons evolution_chart; do
+  tj="$OBJ/zz_$t.o"
   (cd "$DECOMP" && $CC -c $(echo "$CF" | sed "s/CP932/UTF-8/") -include "$ROOT/src/compat/dw_prelude.h" \
-    -I"$ROOT/src/compat" -I"$ROOT/src/platform" -I"$PSYQ" -Iinclude $GENI "$ROOT/src/platform/test_panel_game.c" -o "$tj") || exit 1
-fi
+    -I"$PATCHED/include" -I"$ROOT/src/compat" -I"$ROOT/src/platform" -I"$PSYQ" -Iinclude $GENI "$ROOT/src/platform/$t.c" -o "$tj") || exit 1
+done
 # load addresses of the overlays on the PS1 (config/us/overlay.ld of the decomp)
 for o in btl:80052AE0 std:80052AE0 vs:80052AE0 kar:80053800 eab:80060000 endi:80060000 evl:80060000 \
          doo2:80070000 fish:80070000 murd:8007C000 dooa:80080000 dget:80080800 mov:80010000 \
@@ -171,10 +172,10 @@ RC
 fi
 # decomp with Horizon's 60 fps (logic at 20 Hz, drawing interpolated by the game itself)
 $CC $CF -O2 -fexec-charset=UTF-8 $SDLF -Isrc/compat -I"$PSYQ" -Isrc/gte -Isrc/gpu $PSRC "$OBJ"/*.o $RES $LDX $SDLL -lm -lpthread -o "$OUT"
-# all data must stay below 16 MB (24-bit addresses in the primitives)
+# the drawing lists reach 64 MB (src/gpu/gfx_platform.h)
 NM=nm; [ "$TARGET" = win ] && NM=i686-w64-mingw32-nm
 MAXA=$($NM "$OUT" | awk '$2 ~ /^[bBdD]$/ {print $1}' | sort | tail -1)
-if [ $((0x$MAXA)) -ge $((0x1000000)) ]; then
-  echo "ERROR: data above 16 MB (0x$MAXA); reduce the host's static buffers" >&2; exit 1
+if [ $((0x$MAXA)) -ge $((0x4000000)) ]; then
+  echo "ERROR: data above 64 MB (0x$MAXA); reduce the host's static buffers" >&2; exit 1
 fi
 echo "ok: $OUT (highest data address 0x$MAXA)"

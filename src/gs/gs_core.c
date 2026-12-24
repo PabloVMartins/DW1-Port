@@ -31,7 +31,7 @@ static GsCOORDINATE2 *gs_dstack64[32];
 #define GPUFLAG (*(short *)(void *)&PSDGPU)
 
 /* host pointer from a 24-bit tag address */
-#define P24(v) ((uint32_t *)(uintptr_t)((v) & 0xFFFFFFu))
+#define P24(v) ((uint32_t *)dw_prim_ptr(v))
 
 /* division like the MIPS div (no UB in C; the original executes break in those cases) */
 static int32_t sdiv(int32_t n, int32_t d)
@@ -753,6 +753,6 @@ GsOT *GsSortOt(GsOT *src, GsOT *dst)
     }
     e = (uint32_t *)((u_char *)dst->org + (uint32_t)idx * 4u);
     *t0 = (*t0 & 0xFF000000u) | (*e & 0xFFFFFFu);
-    *e = (*e & 0xFF000000u) | (uint32_t)DW_ADDR24(src->tag);
+    *e = (*e & 0xFF000000u) | (uint32_t)DW_LINK(src->tag);
     return dst;
 }

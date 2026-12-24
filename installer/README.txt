@@ -22,6 +22,9 @@ CONTROLS
   Alt+Enter = fullscreen. F12 = saves a PNG screenshot in the Screenshots folder. Close the game
   with the window's X.
 
+Expanded evolutions (Mods tab, on by default): 23 Digimon that were only opponents can be raised,
+there is a Mega level, and the chart of the player menu shows every Digimon.
+
 F10 while playing: shows in the window title how long each frame takes
 (average, worst case and how many went over the 16.7 ms limit). Press again to hide.
 

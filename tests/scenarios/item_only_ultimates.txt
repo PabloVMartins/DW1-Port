@@ -1,0 +1,40 @@
+# With the option on, Panjyamon is an Ultimate that Leomon becomes, and Gigadramon has a way to it. On the disc both
+# came only from an item. The partner keeps its care mistakes, so the first one wants few and the second many.
+set videos 0
+set expanded 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+985 0
+do 850 become 48
+do 900 teleport 1 0
+panel 1100 n 0 0 4500 0
+panel 1100 n 0 2 480 0
+panel 1100 n 0 4 450 0
+panel 1100 n 0 5 1 0
+panel 1100 n 0 12 0 0
+panel 1100 n 0 9 95 0
+panel 1100 n 0 7 20 0
+panel 1100 n 0 13 40 0
+do 1110 partner_age 150
+expect 2900 digimon=63 game=0
+do 2910 mash 1
+do 3200 mash 0
+do 3210 become 7
+panel 3240 n 0 0 4500 0
+panel 3240 n 0 2 520 0
+panel 3240 n 0 4 450 0
+panel 3240 n 0 12 20 0
+panel 3240 n 0 7 55 0
+panel 3240 n 0 13 40 0
+do 3250 partner_age 150
+expect 5000 digimon=64 game=0
+end 5010

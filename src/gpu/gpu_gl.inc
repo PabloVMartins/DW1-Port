@@ -533,7 +533,7 @@ static void ggl_exec(Gpu *g)
                 flat = du <= 4 && dv <= 4;
             }
             if (flat && e.type == HC_RECT) {
-                if (e.x <= bx1 && e.x + e.w > bx2) { e.x -= g->ws_m; e.rfx -= g->ws_m; e.w += 2 * g->ws_m; e.tex = 0; }
+                if (e.x <= bx1 && e.x + e.w > bx2 && e.hud != 2) { e.x -= g->ws_m; e.rfx -= g->ws_m; e.w += 2 * g->ws_m; e.tex = 0; }
             } else if (flat && e.type == HC_TRI) {
                 int mn = imin(e.v[0].x, imin(e.v[1].x, e.v[2].x)), mx = imax(e.v[0].x, imax(e.v[1].x, e.v[2].x));
                 if (mn <= bx1 && mx > bx2)

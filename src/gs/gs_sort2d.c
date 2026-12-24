@@ -20,7 +20,7 @@ PACKET *_make_packet(PACKET *pk, GsOT *ot, u_short pri, int len)
     ent = (uint32_t *)ot->org + idx;
     PW(pk, 0, *ent);                       /* old tag (including the high byte) */
     DW_ST8((uintptr_t)pk + 3, (uint8_t)len);
-    *ent = (uint32_t)DW_ADDR24(pk);        /* sw ptr; sb zero,3 */
+    *ent = (uint32_t)DW_LINK(pk);        /* sw ptr; sb zero,3 */
     return pk + (len & 0xFF) * 4 + 4;
 }
 
@@ -172,6 +172,6 @@ void GsSortFastSprite(GsSPRITE *sp, GsOT *ot, u_short pri)
     /* OT insertion done inline (adds 5 to the size byte) */
     ent = (uint32_t *)((uint8_t *)ot->org + (uint32_t)pri * 4 - (uint32_t)ot->offset * 4);
     PW(p, 0, *ent + 0x05000000u);
-    *ent = (uint32_t)DW_ADDR24(p);
+    *ent = (uint32_t)DW_LINK(p);
     GsOUT_PACKET_P = p + 24;
 }

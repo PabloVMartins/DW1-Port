@@ -1,0 +1,46 @@
+# Expanded evolutions: Tanemon becomes Tentomon and Andromon becomes Machinedramon (Mega) by their requirements,
+# and with the option off the same Andromon stays as it is.
+set videos 0
+set expanded 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+985 0
+do 850 teleport 1 0
+do 1000 become 44
+panel 1050 n 0 7 26 0
+panel 1050 n 0 0 3000 0
+do 1060 partner_age 30
+expect 2700 digimon=111 game=0
+do 2710 become 40
+panel 2750 n 0 7 65 0
+panel 2750 n 0 0 8000 0
+panel 2750 n 0 1 8000 0
+panel 2750 n 0 2 800 0
+panel 2750 n 0 3 800 0
+panel 2750 n 0 5 800 0
+panel 2750 n 0 13 80 0
+do 2760 partner_age 100
+expect 4700 digimon=115 game=0
+do 4300 mash 1
+do 4650 mash 0
+change 4710 expanded 0
+do 4720 become 40
+panel 4750 n 0 7 65 0
+panel 4750 n 0 0 8000 0
+panel 4750 n 0 1 8000 0
+panel 4750 n 0 2 800 0
+panel 4750 n 0 3 800 0
+panel 4750 n 0 5 800 0
+panel 4750 n 0 13 80 0
+do 4760 partner_age 100
+expect 6400 digimon=40 game=0
+end 6410

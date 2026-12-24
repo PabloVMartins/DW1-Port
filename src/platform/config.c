@@ -29,6 +29,7 @@ DwConfig dw_cfg = {
     1,   /* smooth_60 (60 fps) */
     0,   /* widescreen */
     0,   /* software_render */
+    1,   /* mod_expanded */
     0,   /* mod_bonus_super */
     1,   /* mod_run */
     1,   /* mod_battle_speed */
@@ -81,6 +82,8 @@ void dw_config_save(const char *path)
         "; 0 = draw on the graphics card (OpenGL), 1 = on the CPU\n"
         "software_render = %d\n\n"
         "[mods]\n"
+        "; expanded evolutions: Digimon that were only opponents can be raised, and there is a Mega level\n"
+        "expanded_evolutions = %d\n"
         "; Bonus Try super help (the reels look for the right symbol all the way round)\n"
         "bonus_try_super_help = %d\n"
         "; hold R1 in the field to run (slow walk moves to R2)\n"
@@ -104,7 +107,7 @@ void dw_config_save(const char *path)
         "; key names as in SDL (e.g. Up, Return, Space, Left Shift, Keypad 8);\n"
         "; more than one key per button, separated by commas\n",
         dw_cfg.show_launcher, dw_cfg.language == 0 ? "pt" : dw_cfg.language == 1 ? "en" : "auto", dw_cfg.window_scale, dw_cfg.fullscreen, dw_cfg.smooth_filter,
-        dw_cfg.resolution, dw_cfg.smooth_60, dw_cfg.widescreen, dw_cfg.software_render, dw_cfg.mod_bonus_super, dw_cfg.mod_run, dw_cfg.mod_battle_speed, dw_cfg.mod_sprite_npcs, dw_cfg.mod_test_panel, dw_cfg.sound, dw_cfg.volume, dw_cfg.video_volume, dw_cfg.videos);
+        dw_cfg.resolution, dw_cfg.smooth_60, dw_cfg.widescreen, dw_cfg.software_render, dw_cfg.mod_expanded, dw_cfg.mod_bonus_super, dw_cfg.mod_run, dw_cfg.mod_battle_speed, dw_cfg.mod_sprite_npcs, dw_cfg.mod_test_panel, dw_cfg.sound, dw_cfg.volume, dw_cfg.video_volume, dw_cfg.videos);
     for (i = 0; i < DW_NBUTTONS; i++) fprintf(f, "%s = %s\n", dw_cfg_button_names[i], dw_cfg.keys[i]);
     fprintf(f, "\n[controller]\n"
                "; controller buttons: south, east, west, north (position, as on the PlayStation),\n"
@@ -137,7 +140,8 @@ void dw_config_load(const char *path)
             if (!strcmp(k, "show_launcher")) dw_cfg.show_launcher = n != 0;
             else if (!strcmp(k, "language")) dw_cfg.language = !strcmp(v, "pt") ? 0 : !strcmp(v, "en") ? 1 : -1;
         } else if (!strcmp(sec, "mods")) {
-            if (!strcmp(k, "bonus_try_super_help")) dw_cfg.mod_bonus_super = n != 0;
+            if (!strcmp(k, "expanded_evolutions")) dw_cfg.mod_expanded = n != 0;
+            else if (!strcmp(k, "bonus_try_super_help")) dw_cfg.mod_bonus_super = n != 0;
             else if (!strcmp(k, "run_r1")) dw_cfg.mod_run = n != 0;
             else if (!strcmp(k, "battle_speed_r2")) dw_cfg.mod_battle_speed = n != 0;
             else if (!strcmp(k, "digimon_3d")) dw_cfg.mod_sprite_npcs = n != 0;

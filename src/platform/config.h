@@ -14,6 +14,7 @@ typedef struct {
     int smooth_60;  /* 60 fps: interpolated in-between frames */
     int widescreen; /* 1 = 16:9 picture (shows more scenery at the sides) */
     int software_render; /* 1 = draw on the CPU instead of the graphics card */
+    int mod_expanded;    /* expanded evolutions: opponents of the disc as partners, Mega level */
     int mod_bonus_super; /* mod: Bonus Try super help (Vicen04) */
     int mod_run;         /* mod: hold R1 in the field to run (slow walk moves to R2) */
     int mod_battle_speed; /* mod: R2 in battle toggles x1/x2 */

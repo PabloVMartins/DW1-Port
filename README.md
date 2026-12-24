@@ -32,6 +32,10 @@ and fixed RAM addresses (2 MB window at `0x80000000`).
 
 ### Mods (optional, in the launcher's Mods tab)
 
+- **Expanded evolutions:** 23 Digimon that the original game only uses as opponents can be raised
+  (Tentomon, Myotismon, WaruMonzaemon...), with their own requirements, and there is a **Mega** level after
+  Ultimate: Machinedramon, Phoenixmon, HerculesKabuterimon and MetalEtemon. All the original evolutions are still possible. The new ones are in
+  `src/platform/evolution_tree.c`. The chart of the player menu shows all of them.
 - **3D Digimon in the scenery:** Digimon the game draws as flat pictures (Punimon on the sofa in
   Jijimon's house, Tanemon in the planter, Coelamon at the item stand in File City) are shown
   with the game's own 3D models.
@@ -62,7 +66,7 @@ Press **F1** on the keyboard or **Select** on the controller while playing to ch
 
 ### Test panel
 
-Turn on **Test panel** in the launcher's Mods tab or in the Extras group of F1 (`test_panel = 1` in `DigimonWorld.ini`) to get more groups in the F1 panel (keyboard, mouse and controller). They only show with a game in progress, not on the title screen. **Tab** changes group, **Up/Down** picks a row, **Left/Right** changes the value (**Shift** = big step), **Enter** runs an action. Click a number to type it. Long lists (Digimon, moves, maps, items) open a searchable picker. Groups: partner stats and care, evolution and moves, teleport and time (plus story flags), items and money. Evolution and teleport only work in the field, outside menus and scenes. Changes apply directly to the current save.
+Turn on **Test panel** in the launcher's Mods tab or in the Extras group of F1 (`test_panel = 1` in `DigimonWorld.ini`) to get more groups in the F1 panel (keyboard, mouse and controller). They only show with a game in progress, not on the title screen. **Tab** changes group, **Up/Down** picks a row, **Left/Right** changes the value (**Shift** = big step), **Enter** runs an action. Click a number to type it. Long lists (Digimon, moves, maps, items) open a searchable picker. Groups: partner stats and care, evolution and moves, teleport and time (plus story flags), items and money. **Full chart** shows every Digimon in the chart without changing the save. Evolution and teleport only work in the field, outside menus and scenes. Changes apply directly to the current save.
 
 ## Building
 

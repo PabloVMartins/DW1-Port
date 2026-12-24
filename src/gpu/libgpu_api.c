@@ -368,8 +368,8 @@ void DrawOTag(u_long *p)
             fputc('\n', dump);
         }
         if (len) { dw_hud_packet(p); gpu_gp0(&dw_gpu, (const uint32_t *)(const void *)(p + 1), (int)len); }
-        if (next == 0xFFFFFFu) break;
-        p = (u_long *)dw_addr24_ptr(next);
+        if (next == DW_PRIM_END) break;
+        p = (u_long *)dw_prim_ptr(next);
         if (++guard > 8000000u) {
             if (dump) fclose(dump);
             fprintf(stderr, "FATAL ERROR: primitive list with a loop or corrupted\n");

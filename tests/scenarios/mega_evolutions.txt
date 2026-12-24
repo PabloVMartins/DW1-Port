@@ -1,0 +1,31 @@
+# The scene breaks the old body into shards. Machinedramon has more of them than the disc had room for:
+# evolving from it to anything crashed. Then Etemon becomes MetalEtemon, a Mega with the expanded evolutions.
+set videos 0
+set expanded 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+985 0
+do 850 become 115
+do 900 teleport 1 0
+do 1100 evolve 110
+expect 2600 digimon=110 game=0
+do 2610 mash 1
+do 2900 mash 0
+do 2910 become 42
+panel 2940 n 0 7 40 0
+panel 2940 n 0 0 8000 0
+panel 2940 n 0 2 800 0
+panel 2940 n 0 4 800 0
+panel 2940 n 0 13 80 0
+do 2950 partner_age 100
+expect 4700 digimon=65 game=0
+end 4710

@@ -71,7 +71,7 @@ static void init_big_ot(void)
     e[0] = 0xFFFFFF; big_ot_h[0] = 0xFFFFFF;
     for (i = 1; i < OTN; i++) {
         e[i] = (BIG_OT_EMU + 4 * (i - 1)) & 0xFFFFFF;
-        big_ot_h[i] = DW_ADDR24(&big_ot_h[i - 1]);
+        big_ot_h[i] = DW_LINK(&big_ot_h[i - 1]);
     }
 }
 
@@ -115,7 +115,7 @@ static int cmp_scene(OrBuf pk)
         tmp_ot[i] = (w & 0xFF000000u) | tr24(l);
         /* follows the chain while it is inside the packet buffer */
         while (l != 0xFFFFFF) {
-            uint8_t *q = (uint8_t *)(uintptr_t)l;
+            uint8_t *q = dw_prim_ptr(l);
             uint32_t pw;
             if (q < pk.host || q + 4 > pk.host + pk.size) break;
             memcpy(&pw, q, 4);
