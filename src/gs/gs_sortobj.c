@@ -101,5 +101,7 @@ void GsSortObject4J(GsDOBJ2 *objp, GsOT *otp, int shift, u_long *scratch)
 /* the newer decomp calls the variant without the J jump table; in the port both draw the same */
 void GsSortObject4(GsDOBJ2 *objp, GsOT *otp, int shift, u_long *scratch)
 {
+    dw_gs_model = 1;
     GsSortObject4J(objp, otp, shift, scratch);
+    dw_gs_model = 0;
 }

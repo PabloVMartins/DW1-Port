@@ -22,6 +22,13 @@ typedef char GLchar;
 typedef intptr_t GLintptr;
 typedef intptr_t GLsizeiptr;
 #define GL_COLOR_BUFFER_BIT 0x4000
+#define GL_DEPTH_BUFFER_BIT 0x0100
+#define GL_DEPTH_COMPONENT 0x1902
+#define GL_DEPTH_COMPONENT24 0x81A6
+#define GL_DEPTH_ATTACHMENT 0x8D00
+#define GL_UNSIGNED_INT 0x1405
+#define GL_GEQUAL 0x0206
+#define GL_ALWAYS 0x0207
 #define GL_TRIANGLES 4
 #define GL_TEXTURE_2D 0x0DE1
 #define GL_TEXTURE0 0x84C0
@@ -100,6 +107,9 @@ typedef intptr_t GLsizeiptr;
     GLF(void, glBlendEquationSeparate, (GLenum, GLenum)) \
     GLF(void, glClearColor, (GLfloat, GLfloat, GLfloat, GLfloat)) \
     GLF(void, glClear, (GLbitfield)) \
+    GLF(void, glDepthFunc, (GLenum)) \
+    GLF(void, glDepthMask, (GLboolean)) \
+    GLF(void, glClearDepth, (double)) \
     GLF(GLuint, glCreateShader, (GLenum)) \
     GLF(void, glShaderSource, (GLuint, GLsizei, const GLchar *const *, const GLint *)) \
     GLF(void, glCompileShader, (GLuint)) \
@@ -139,6 +149,7 @@ static int ggl_S, ggl_M;
 static GLuint ggl_tex_vram, ggl_tex_atlas, ggl_tex_main, ggl_tex_wide, ggl_fb_main, ggl_fb_wide;
 static GLuint ggl_pvao, ggl_prog, ggl_vao, ggl_vbo, ggl_pprog, ggl_ptex;
 static GLint ggl_u_size, ggl_u_pass, ggl_u_abr, ggl_u_chk, ggl_pu_rect;
+static GLuint ggl_z_main, ggl_z_wide;     /* depth of the models */
 static GLuint ggl_tex_smain, ggl_tex_swide, ggl_fb_smain, ggl_fb_swide;   /* copies for the mask test */
 static int ggl_dx0 = 1 << 30, ggl_dy0 = 1 << 30, ggl_dx1 = -1, ggl_dy1 = -1;   /* original VRAM changed */
 static int ggl_ptex_w, ggl_ptex_h;
@@ -149,6 +160,7 @@ typedef struct {
     int32_t cl[4];          /* clutx, cluty, tpx (or tile), tpy */
     int32_t fl[2];          /* flags, texture window */
     float uvc[4];           /* u/v limits of the polygon */
+    float z;                /* depth (see HZ_NEAR); 0 = not a model */
 } GV;
 static GV *gv;
 static int gv_n, gv_cap;
@@ -158,12 +170,12 @@ enum { GF_TEX = 1, GF_RAW = 2, GF_SEMI = 4, GF_SETM = 32, GF_RAM = 64, GF_BLACK 
 static const char *ggl_vs =
     "#version 330 core\n"
     "layout(location=0) in vec2 aPos; layout(location=1) in vec2 aUV; layout(location=2) in vec3 aCol;\n"
-    "layout(location=3) in ivec4 aCl; layout(location=4) in ivec2 aFl; layout(location=5) in vec4 aUVc;\n"
+    "layout(location=3) in ivec4 aCl; layout(location=4) in ivec2 aFl; layout(location=5) in vec4 aUVc; layout(location=6) in float aZ;\n"
     "uniform vec2 uSize;\n"
     "noperspective out vec2 vUV; noperspective out vec3 vCol;\n"
     "flat out ivec4 vCl; flat out ivec2 vFl; flat out vec4 vUVc;\n"
     "void main(){ vUV=aUV; vCol=aCol; vCl=aCl; vFl=aFl; vUVc=aUVc;\n"
-    "  gl_Position=vec4((aPos+0.5)/uSize*2.0-1.0,0.0,1.0); }\n";
+    "  gl_Position=vec4((aPos+0.5)/uSize*2.0-1.0,aZ*2.0-1.0,1.0); }\n";
 
 static const char *ggl_fs =
     "#version 330 core\n"
@@ -273,7 +285,9 @@ int ggl_load(void *(*getproc)(const char *))
     p_glVertexAttribIPointer(3, 4, GL_INT, sizeof(GV), (void *)offsetof(GV, cl));
     p_glVertexAttribIPointer(4, 2, GL_INT, sizeof(GV), (void *)offsetof(GV, fl));
     p_glVertexAttribPointer(5, 4, GL_FLOAT, 0, sizeof(GV), (void *)offsetof(GV, uvc));
-    { int i; for (i = 0; i < 6; i++) p_glEnableVertexAttribArray((GLuint)i); }
+    p_glVertexAttribPointer(6, 1, GL_FLOAT, 0, sizeof(GV), (void *)offsetof(GV, z));
+    p_glClearDepth(0.0);
+    { int i; for (i = 0; i < 7; i++) p_glEnableVertexAttribArray((GLuint)i); }
     p_glDisable(GL_DEPTH_TEST); p_glDisable(GL_CULL_FACE); p_glDisable(GL_DITHER);
     p_glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     p_glPixelStorei(GL_PACK_ALIGNMENT, 1);
@@ -291,6 +305,17 @@ static GLuint ggl_newtex(int w, int h, GLint ifmt, GLenum fmt, GLenum type, GLin
     p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
     p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    return t;
+}
+
+/* depth attached to a framebuffer that is bound */
+static GLuint ggl_newdepth(GLuint fb, int w, int h)
+{
+    GLuint t = ggl_newtex(w, h, GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, GL_NEAREST);
+    p_glBindFramebuffer(GL_FRAMEBUFFER, fb);
+    p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, t, 0);
+    if (p_glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) fprintf(stderr, "[gl] framebuffer without depth\n");
+    p_glClear(GL_DEPTH_BUFFER_BIT);
     return t;
 }
 
@@ -315,6 +340,8 @@ static void ggl_drop(void)      /* before a change of scale or margin with the g
     if (!ggl_ready || !ggl_tex_main) return;
     p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
     p_glDeleteFramebuffers(4, f); p_glDeleteTextures(4, t);
+    p_glDeleteTextures(1, &ggl_z_main); p_glDeleteTextures(1, &ggl_z_wide);
+    ggl_z_main = ggl_z_wide = 0;
     ggl_tex_main = ggl_tex_smain = ggl_tex_wide = ggl_tex_swide = 0;
     ggl_fb_main = ggl_fb_smain = ggl_fb_wide = ggl_fb_swide = 0;
     b_fb = (GLuint)-1;
@@ -330,11 +357,13 @@ static void ggl_setup(int S, int M)
     if (!ggl_tex_main) {
         ggl_tex_main = ggl_newtex(GPU_VRAM_W * S, GPU_VRAM_H * S, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
         ggl_fb_main = ggl_newfb(ggl_tex_main);
+        ggl_z_main = ggl_newdepth(ggl_fb_main, GPU_VRAM_W * S, GPU_VRAM_H * S);
         ggl_tex_smain = ggl_newtex(GPU_VRAM_W * S, GPU_VRAM_H * S, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
         ggl_fb_smain = ggl_newfb(ggl_tex_smain);
         if (M > 0) {
             ggl_tex_wide = ggl_newtex((WS_W + 2 * M) * S, WS_H * S, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
             ggl_fb_wide = ggl_newfb(ggl_tex_wide);
+            ggl_z_wide = ggl_newdepth(ggl_fb_wide, (WS_W + 2 * M) * S, WS_H * S);
             ggl_tex_swide = ggl_newtex((WS_W + 2 * M) * S, WS_H * S, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
             ggl_fb_swide = ggl_newfb(ggl_tex_swide);
         }
@@ -373,7 +402,7 @@ static void ggl_sync_vram(const Gpu *g)
 }
 
 /* ---- batch of triangles with the same target/clip/blend ---- */
-static int b_sx, b_sy, b_sw, b_sh, b_abr = -1, b_w, b_h, b_chk;
+static int b_sx, b_sy, b_sw, b_sh, b_abr = -1, b_w, b_h, b_chk, b_zm;
 
 static void ggl_draw_batch(void)
 {
@@ -400,6 +429,10 @@ static void ggl_draw_batch(void)
     p_glBindBuffer(GL_ARRAY_BUFFER, ggl_vbo);
     p_glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(sizeof(GV) * (size_t)gv_n), gv, GL_STREAM_DRAW);
     p_glEnable(GL_BLEND);
+    /* models compare their depth; the rest covers what is there and erases it (z = 0) */
+    p_glEnable(GL_DEPTH_TEST);
+    p_glDepthFunc(b_zm == HZ_OFF ? GL_ALWAYS : GL_GEQUAL);
+    p_glDepthMask(b_zm != HZ_TEST);
     if (b_abr == 2) {
         p_glBlendEquation(GL_FUNC_ADD);
         p_glBlendFuncSeparate(GL_ONE, GL_SRC1_COLOR, GL_ONE, GL_ZERO);
@@ -416,6 +449,8 @@ static void ggl_draw_batch(void)
         p_glUniform1i(ggl_u_pass, 0);
         p_glDrawArrays(GL_TRIANGLES, 0, gv_n);
     }
+    p_glDepthMask(1);
+    p_glDisable(GL_DEPTH_TEST);
     p_glDisable(GL_SCISSOR_TEST);
     gv_n = 0;
 }
@@ -428,15 +463,15 @@ static void ggl_target(int wide, GLuint *fb, int *ox, int *w, int *h)
     else { *fb = ggl_fb_main; *ox = 0; *w = GPU_VRAM_W * ggl_S; *h = GPU_VRAM_H * ggl_S; }
 }
 
-static void ggl_batch(GLuint fb, int fw, int fh, int sx, int sy, int sw, int sh, int abr, int chk)
+static void ggl_batch(GLuint fb, int fw, int fh, int sx, int sy, int sw, int sh, int abr, int chk, int zm)
 {
     if (sx < 0) { sw += sx; sx = 0; }
     if (sy < 0) { sh += sy; sy = 0; }
     if (sw < 0) sw = 0;
     if (sh < 0) sh = 0;
-    if (fb != b_fb || sx != b_sx || sy != b_sy || sw != b_sw || sh != b_sh || abr != b_abr || chk || b_chk) {
+    if (fb != b_fb || sx != b_sx || sy != b_sy || sw != b_sw || sh != b_sh || abr != b_abr || zm != b_zm || chk || b_chk) {
         ggl_draw_batch();
-        b_fb = fb; b_sx = sx; b_sy = sy; b_sw = sw; b_sh = sh; b_abr = abr; b_w = fw; b_h = fh; b_chk = chk;
+        b_fb = fb; b_sx = sx; b_sy = sy; b_sw = sw; b_sh = sh; b_abr = abr; b_w = fw; b_h = fh; b_chk = chk; b_zm = zm;
     }
 }
 
@@ -452,6 +487,7 @@ static void ggl_vtx(GV *o, float x, float y, float u, float v, int r, int gr, in
 {
     o->x = x; o->y = y; o->u = u; o->v = v; o->r = (float)r; o->g = (float)gr; o->b = (float)b;
     o->cl[0] = clx; o->cl[1] = cly; o->cl[2] = tpx; o->cl[3] = tpy; o->fl[0] = fl; o->fl[1] = tw;
+    o->z = 0;
     o->uvc[0] = uvc[0]; o->uvc[1] = uvc[1]; o->uvc[2] = uvc[2]; o->uvc[3] = uvc[3];
 }
 
@@ -493,6 +529,7 @@ static void ggl_exec(Gpu *g)
     ggl_atlas_n = 0;
     b_fb = (GLuint)-1;
     for (i = 0; i < hq_n; i++) {
+        static uint32_t zep;
         HCmd e = hq[i];
         HState st = e.st;
         int wide, ox, fw, fh, abr;
@@ -543,14 +580,21 @@ static void ggl_exec(Gpu *g)
                     }
             }
         }
+        if (e.zm && e.zep != zep) {   /* first model of this ordering table */
+            zep = e.zep;
+            ggl_draw_batch();
+            b_fb = (GLuint)-1;
+            p_glBindFramebuffer(GL_FRAMEBUFFER, ggl_fb_main); p_glClear(GL_DEPTH_BUFFER_BIT);
+            if (g->wsb) { p_glBindFramebuffer(GL_FRAMEBUFFER, ggl_fb_wide); p_glClear(GL_DEPTH_BUFFER_BIT); }
+        }
         ggl_target(wide, &fb, &ox, &fw, &fh);
         abr = e.semi ? st.tp_abr : -1;
-        ggl_batch(fb, fw, fh, st.clip_x1 * S + ox, st.clip_y1 * S, (st.clip_x2 - st.clip_x1 + 1) * S, (st.clip_y2 - st.clip_y1 + 1) * S, abr, st.check_mask);
+        ggl_batch(fb, fw, fh, st.clip_x1 * S + ox, st.clip_y1 * S, (st.clip_x2 - st.clip_x1 + 1) * S, (st.clip_y2 - st.clip_y1 + 1) * S, abr, st.check_mask, e.zm);
         if (e.type == HC_TRI) {
             Vtx *p[3] = { &e.v[0], &e.v[1], &e.v[2] };
             float uvc[4], X[3], Y[3];
             int k, fl = ggl_flags(&e), tw = ggl_tw(&st);
-            GV *o;
+            GV *o, in[3];
             if (abs(e.v[0].x - e.v[1].x) > 1023 || abs(e.v[1].x - e.v[2].x) > 1023 || abs(e.v[0].x - e.v[2].x) > 1023) continue;
             if (abs(e.v[0].y - e.v[1].y) > 511 || abs(e.v[1].y - e.v[2].y) > 511 || abs(e.v[0].y - e.v[2].y) > 511) continue;
             for (k = 0; k < 3; k++) {
@@ -559,10 +603,12 @@ static void ggl_exec(Gpu *g)
             }
             uvc[0] = (float)imin(e.v[0].u, imin(e.v[1].u, e.v[2].u)); uvc[1] = (float)imax(e.v[0].u, imax(e.v[1].u, e.v[2].u));
             uvc[2] = (float)imin(e.v[0].v, imin(e.v[1].v, e.v[2].v)); uvc[3] = (float)imax(e.v[0].v, imax(e.v[1].v, e.v[2].v));
+            uvc[1] = (float)uv_top(uvc[0], uvc[1]); uvc[3] = (float)uv_top(uvc[2], uvc[3]);
             o = ggl_alloc(3);
             for (k = 0; k < 3; k++)
                 ggl_vtx(&o[k], X[k] + (float)ox, Y[k], (float)p[k]->u, (float)p[k]->v, p[k]->r, p[k]->g, p[k]->b,
                         e.clutx, e.cluty, st.tp_x, st.tp_y, fl, tw, uvc);
+            in[0] = o[0]; in[1] = o[1]; in[2] = o[2];
             if (!e.semi && (e.v[0].hp == 1 || e.v[1].hp == 1 || e.v[2].hp == 1)) {
                 /* precise geometry: the opaque polygon grows ~0.75 pixel outwards (closes the
                    gaps the original's rounding hid), as on the CPU */
@@ -592,11 +638,23 @@ static void ggl_exec(Gpu *g)
                         o[j].x = (float)qx + (float)ox; o[j].y = (float)qy;
                         o[j].u = (float)(l0 * p[0]->u + l1 * p[1]->u + l2 * p[2]->u);
                         o[j].v = (float)(l0 * p[0]->v + l1 * p[1]->v + l2 * p[2]->v);
-                        o[j].r = (float)(l0 * p[0]->r + l1 * p[1]->r + l2 * p[2]->r);
-                        o[j].g = (float)(l0 * p[0]->g + l1 * p[1]->g + l2 * p[2]->g);
-                        o[j].b = (float)(l0 * p[0]->b + l1 * p[1]->b + l2 * p[2]->b);
+                        /* the colour stays the vertex's: extrapolated, it could leave the valid range */
                     }
                 }
+            }
+            if (e.zm) {
+                HPlane pl = hz_plane(e.v, e.zrank, S);
+                double iuv[3][2];
+                uv_inset(p[0], p[1], p[2], iuv);
+                for (k = 0; k < 3; k++) {
+                    double d = pl.c + pl.dx * (in[k].x - ox) + pl.dy * in[k].y;
+                    o[k].z = (float)pl.e[k];
+                    o[k].u = (float)iuv[k][0]; o[k].v = (float)iuv[k][1];
+                    if (pl.thin) { in[k].u = o[k].u; in[k].v = o[k].v; }
+                    in[k].z = (float)(d < pl.lo ? pl.lo : d > pl.hi ? pl.hi : d);
+                }
+                if (e.semi) memcpy(o, in, sizeof in);              /* has no border */
+                else memcpy(ggl_alloc(3), in, sizeof in);          /* the polygon itself, over its border */
             }
         } else if (e.type == HC_RECT) {
             float x0 = (float)lrintf(e.rfx * S) + (float)ox, y0 = (float)lrintf(e.rfy * S), x1 = x0 + (float)(e.w * S), y1 = y0 + (float)(e.h * S);
@@ -654,7 +712,7 @@ static void ggl_copy_region(int wide, int x, int y, int w, int h)
     ggl_target(wide, &fb, &ox, &fw, &fh);
     ggl_draw_batch();
     b_fb = (GLuint)-1;
-    ggl_batch(fb, fw, fh, x * S + ox, y * S, w * S, h * S, -1, 0);
+    ggl_batch(fb, fw, fh, x * S + ox, y * S, w * S, h * S, -1, 0, HZ_OFF);
     o = ggl_alloc(6);
     ggl_vtx(&o[0], (float)(x * S + ox), (float)(y * S), (float)x, (float)y, 0, 0, 0, 0, 0, 0, 0, GF_COPY, 0, noclamp);
     ggl_vtx(&o[1], (float)((x + w) * S + ox), (float)(y * S), (float)(x + w), (float)y, 0, 0, 0, 0, 0, 0, 0, GF_COPY, 0, noclamp);

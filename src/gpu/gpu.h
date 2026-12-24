@@ -59,6 +59,8 @@ void gpu_fill_rect(Gpu *g, int x, int y, int w, int h, uint8_t r, uint8_t gr, ui
 
 /* Internal resolution scale (1 = original, up to 4). */
 void gpu_set_scale(Gpu *g, int s);
+/* A new ordering table starts: the depth of the models drawn before no longer counts. */
+void gpu_depth_begin(Gpu *g);
 /* widescreen margin in original pixels (0 = off); call before gpu_set_scale */
 extern int gpu_ws_margin;
 /* aspect of the image gpu_display_rgba delivered (width/height on the TV) */
