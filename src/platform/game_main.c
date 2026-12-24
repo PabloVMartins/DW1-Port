@@ -1,5 +1,6 @@
 #include "test_panel.h"
 #include "recording.h"
+#include "new_digimon.h"
 #include <time.h>
 /* Port entry point: sets up the disc, memory and window, then calls the game's main()
    (compiled as dw_game_main).
@@ -499,6 +500,15 @@ int main(int argc, char **argv)
     if (rec_is_open() || rec_replaying()) { extern int dw_no_real_time; dw_no_real_time = 1; }
     rec_begin();
     dw_vsync_hook = on_vsync;
+    {   /* new species: <game folder>/New Digimon (DW_NEW_DIGIMON overrides the folder) */
+        char nd[1100];
+        const char *ov = getenv("DW_NEW_DIGIMON");
+        int n;
+        if (ov) snprintf(nd, sizeof nd, "%s", ov);
+        else snprintf(nd, sizeof nd, "%.*sNew Digimon", (int)(strlen(installed) - strlen("DigimonWorld.dat")), installed);
+        n = dw_new_digimon_load(nd);
+        if (n) printf("[port] %d new Digimon\n", n);
+    }
     printf("[port] starting the game\n");
     {   /* high-resolution GPU threads: one per processor (up to 16) */
         extern int dw_cpu_count(void);

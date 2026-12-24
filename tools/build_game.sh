@@ -106,7 +106,7 @@ done
 echo "game: $n files"
 # test panel (game side): compiled with the decomp, but with UTF-8 literals
 # and the port's own parts that use the tables of the game
-for t in test_panel_game evolution_tree care_anims species_icons evolution_chart; do
+for t in test_panel_game evolution_tree care_anims species_icons evolution_chart new_digimon finishers; do
   tj="$OBJ/zz_$t.o"
   (cd "$DECOMP" && $CC -c $(echo "$CF" | sed "s/CP932/UTF-8/") -include "$ROOT/src/compat/dw_prelude.h" \
     -I"$PATCHED/include" -I"$ROOT/src/compat" -I"$ROOT/src/platform" -I"$PSYQ" -Iinclude $GENI "$ROOT/src/platform/$t.c" -o "$tj") || exit 1

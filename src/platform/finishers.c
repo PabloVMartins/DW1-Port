@@ -1,0 +1,381 @@
+/* Finishers of the port: every new species (180..211) has a move of its own (NUM_MOVES_ORIG + species - 180)
+ * whose effect is drawn here instead of being read from the disc (ETCHI/EFEDAT.EFE).
+ *
+ * digimon.txt of the species:
+ *     finisher = V-Headbutt          name
+ *     finisher_effect = 1            one of EFFECTS below
+ *     finisher_power = 180 1 1       power, range (1 touch, 2 short, 3 far), special (0..6)
+ * and the number 200 in the list `moves` stands for this move.
+ *
+ * The clock is the frame of the attacker's animation until the hit, then the ticks since the hit. All the
+ * shapes are made of triangles with light added over the picture, so no texture is needed. */
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#include <libgs.h>
+#include <libgte.h>
+#include <libgpu.h>
+#include <libetc.h>
+#include <dw/types.h>
+#include <dw/ids.h>
+#include <dw/entity.h>
+#include <dw/params.h>
+#include <dw/move.h>
+#include "new_digimon.h"
+
+extern Entity *ENTITY_TABLE[];
+extern DigimonEntity *BATTLE_ATTACKING_DIGIMON, *BATTLE_TARGETED_DIGIMON;
+extern GsOT *ACTIVE_ORDERING_TABLE;
+extern int32_t MOD_RENDER_PASS, MOD_FPS_MODE;
+extern char *DW_DISC_MOVE_NAMES[], *MOVE_NAMES[];
+int32_t addAttackObject(int32_t victimId, int32_t active, SVECTOR *pos, int32_t effectId, int32_t subEffectIndex, int32_t casterId);
+void addObject(int32_t id, int32_t instance, void *tick, void *render);
+void removeObject(int32_t id, int32_t instance);
+void calculateBoneMatrix(Entity *entity, int32_t boneId, MATRIX *out);
+int32_t worldPosToScreenPos(SVECTOR *pos, DVECTOR *out);
+void playSound(int32_t bank, uint32_t id);
+
+#define OBJ_FINISHER 0x51F                   /* also in world_objects.c: it may use the widescreen margins */
+#define SLOT 0x40                            /* effect slots 0..15 are the disc's */
+#define AFTER 18                             /* ticks drawn after the hit */
+
+typedef struct { float x, y, z; } P3;
+typedef struct { int r, g, b; } Col;
+typedef struct { int hit_frame, bone; int leap_frame, sound_start, sound_leap, sound_hit[2]; /* of the effects' sound bank, -1 none */ void (*draw)(float t, float after); } Effect;
+
+static struct { char name[24]; uint8_t effect; } own[NUM_DIGIMON_NEW];
+static struct {
+	Entity *src, *dst;
+	int slot, anim, hit, after;              /* hit: 0 not yet, 1 done */
+	const Effect *e;
+	P3 target, dir;
+} fx;
+
+__attribute__((constructor)) static void names_init(void)
+{
+	int i;
+	for (i = 0; i < NUM_MOVES_ORIG; i++) MOVE_NAMES[i] = DW_DISC_MOVE_NAMES[i];
+	for (i = 0; i < NUM_DIGIMON_NEW; i++) MOVE_NAMES[NUM_MOVES_ORIG + i] = own[i].name;
+}
+
+/* ---- drawing ---- */
+static P3 v3(float x, float y, float z) { P3 p = { x, y, z }; return p; }
+static P3 add(P3 a, P3 b, float k) { return v3(a.x + b.x * k, a.y + b.y * k, a.z + b.z * k); }
+static float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+static Col dim(Col c, float k) { k = clamp01(k); Col o = { (int)(c.r * k), (int)(c.g * k), (int)(c.b * k) }; return o; }
+
+static int project(P3 p, DVECTOR *s)
+{
+	SVECTOR v;
+	int z;
+	v.vx = (short)p.x; v.vy = (short)p.y; v.vz = (short)p.z;
+	z = worldPosToScreenPos(&v, s);
+	return z >> 4;
+}
+/* light added over the picture; z = place in the drawing list */
+static void quad2(const DVECTOR *s, const Col *c, int z)
+{
+	POLY_G4 *p = (POLY_G4 *)GsGetWorkBase();
+	DR_TPAGE *m;
+	if (z < 2 || z > 4090) return;
+	setPolyG4(p); setSemiTrans(p, 1);
+	setXY4(p, s[0].vx, s[0].vy, s[1].vx, s[1].vy, s[2].vx, s[2].vy, s[3].vx, s[3].vy);
+	setRGB0(p, c[0].r, c[0].g, c[0].b); setRGB1(p, c[1].r, c[1].g, c[1].b);
+	setRGB2(p, c[2].r, c[2].g, c[2].b); setRGB3(p, c[3].r, c[3].g, c[3].b);
+	addPrim(&ACTIVE_ORDERING_TABLE->org[z], p);
+	m = (DR_TPAGE *)(p + 1);
+	setDrawTPage(m, 1, 1, getTPage(0, 1, 0, 0));
+	addPrim(&ACTIVE_ORDERING_TABLE->org[z], m);
+	GsSetWorkBase((PACKET *)(m + 1));
+}
+static void quad3(P3 a, P3 b, P3 c, P3 d, Col ca, Col cb, Col cc, Col cd)
+{
+	DVECTOR s[4];
+	Col k[4] = { ca, cb, cc, cd };
+	int za = project(a, &s[0]), zb = project(b, &s[1]), zc = project(c, &s[2]), zd = project(d, &s[3]);
+	if (za < 8 || zb < 8 || zc < 8 || zd < 8) return;   /* behind or against the camera */
+	quad2(s, k, (za + zb + zc + zd) / 4 - 6);
+}
+/* pixels of one unit of the world at p */
+static float unit_at(P3 p, DVECTOR *s, int *z)
+{
+	DVECTOR a;
+	*z = project(p, s);
+	project(add(p, v3(0, -200, 0), 1), &a);
+	return hypotf((float)(a.vx - s->vx), (float)(a.vy - s->vy)) / 200.0f;
+}
+static const Col BLACK = { 0, 0, 0 }, GOLD = { 255, 190, 40 }, WHITE = { 255, 255, 230 }, BLUE = { 50, 120, 255 }, SKY = { 130, 210, 255 };
+
+/* a line of light in the world, thicker at a; it dies out to the sides */
+static void streak(P3 a, P3 b, float w, Col ca, Col cb)
+{
+	DVECTOR s0, s1, q[4];
+	int z0, z1, side;
+	float u = unit_at(a, &s0, &z0), dx, dy, l;
+	Col k[4];
+	z1 = project(b, &s1);
+	if (z0 < 8 || z1 < 8) return;
+	dx = (float)(s1.vx - s0.vx); dy = (float)(s1.vy - s0.vy); l = hypotf(dx, dy);
+	if (l < 0.5f) return;
+	w *= u; if (w < 1) w = 1;
+	for (side = -1; side <= 1; side += 2) {
+		q[0] = s0; q[1] = s1;
+		q[2].vx = (short)(s0.vx - dy / l * w * side); q[2].vy = (short)(s0.vy + dx / l * w * side);
+		q[3] = s1;
+		k[0] = ca; k[1] = cb; k[2] = BLACK; k[3] = BLACK;
+		quad2(q, k, (z0 + z1) / 2 - 6);
+	}
+}
+/* round glow facing the camera */
+static void glow(P3 p, float r, Col c)
+{
+	DVECTOR s, q[4];
+	int z, i;
+	float u = unit_at(p, &s, &z) * r;
+	Col k[4] = { c, BLACK, BLACK, BLACK };
+	if (z < 8) return;
+	for (i = 0; i < 12; i += 2) {
+		int j;
+		q[0] = s;
+		for (j = 0; j < 3; j++) {
+			float a = (float)(i + j) * 6.2831853f / 12;
+			int n = j == 0 ? 1 : j == 1 ? 3 : 2;     /* the quad is drawn as 0 1 2 and 1 2 3 */
+			q[n].vx = (short)(s.vx + cosf(a) * u); q[n].vy = (short)(s.vy + sinf(a) * u);
+		}
+		quad2(q, k, z - 8);
+	}
+}
+/* star with n points facing the camera */
+static void star(P3 p, float r, float thin, int n, float turn, Col c)
+{
+	DVECTOR s, q[4];
+	int z, i;
+	float u = unit_at(p, &s, &z) * r;
+	Col k[4] = { c, BLACK, BLACK, BLACK };
+	if (z < 8) return;
+	for (i = 0; i < n; i++) {
+		float a = turn + (float)i * 6.2831853f / n, len = i & 1 ? u * 0.6f : u, h = 3.1415927f / n;
+		q[0] = s;
+		q[1].vx = (short)(s.vx + cosf(a - h) * u * thin); q[1].vy = (short)(s.vy + sinf(a - h) * u * thin);
+		q[2].vx = (short)(s.vx + cosf(a + h) * u * thin); q[2].vy = (short)(s.vy + sinf(a + h) * u * thin);
+		q[3].vx = (short)(s.vx + cosf(a) * len); q[3].vy = (short)(s.vy + sinf(a) * len);
+		quad2(q, k, z - 10);
+	}
+}
+/* ring in the plane of u and v, with light in the middle of the band */
+static void ring(P3 p, P3 u, P3 v, float r, float w, Col c)
+{
+	int i, n = 20;
+	for (i = 0; i < n; i++) {
+		float a = (float)i * 6.2831853f / n, b = (float)(i + 1) * 6.2831853f / n;
+		P3 d0 = add(v3(u.x * cosf(a), u.y * cosf(a), u.z * cosf(a)), v, sinf(a));
+		P3 d1 = add(v3(u.x * cosf(b), u.y * cosf(b), u.z * cosf(b)), v, sinf(b));
+		float in = r - w > 0 ? r - w : 0;
+		quad3(add(p, d0, in), add(p, d1, in), add(p, d0, r), add(p, d1, r), BLACK, BLACK, c, c);
+		quad3(add(p, d0, r), add(p, d1, r), add(p, d0, r + w * 0.35f), add(p, d1, r + w * 0.35f), c, c, BLACK, BLACK);
+	}
+}
+/* letter V facing the camera, h = height in the world: a bright one inside a wider one */
+static void letter_v(P3 p, float h, Col edge, Col core)
+{
+	/* one arm: outside top, inside top, the point, the inside corner */
+	static const float V[2][4][2] = {
+		{ { 0.66f, -0.58f }, { 0.24f, -0.58f }, { 0.0f, 0.62f }, { 0.0f, 0.04f } },
+		{ { 0.55f, -0.50f }, { 0.33f, -0.50f }, { 0.0f, 0.46f }, { 0.0f, 0.17f } },
+	};
+	DVECTOR s, q[4];
+	int z, j, pass, side;
+	float u = unit_at(p, &s, &z) * h;
+	if (z < 8) return;
+	for (pass = 0; pass < 2; pass++) {
+		Col c = pass ? core : edge;
+		Col k[4] = { dim(c, 0.55f), dim(c, 0.35f), c, dim(c, 0.8f) };
+		for (side = -1; side <= 1; side += 2) {
+			for (j = 0; j < 4; j++) {
+				q[j].vx = (short)(s.vx + V[pass][j][0] * u * side); q[j].vy = (short)(s.vy + V[pass][j][1] * u);
+			}
+			quad2(q, k, z - 12 - pass);
+		}
+	}
+}
+/* the whole screen, margins of the widescreen included */
+static void flash(Col c)
+{
+	extern int32_t DRAWING_OFFSET_X, DRAWING_OFFSET_Y;
+	int x0 = -DRAWING_OFFSET_X - 60, y0 = -DRAWING_OFFSET_Y;
+	DVECTOR q[4] = { { (short)x0, (short)y0 }, { (short)(x0 + 440), (short)y0 }, { (short)x0, (short)(y0 + 240) }, { (short)(x0 + 440), (short)(y0 + 240) } };
+	Col k[4] = { c, c, c, c };
+	quad2(q, k, 12);
+}
+static float noise(int i, int k) { float v = sinf((float)i * 12.9898f + (float)k * 78.233f) * 43758.547f; return v - floorf(v); }
+
+static P3 bone_pos(Entity *e, int bone)
+{
+	MATRIX m;
+	calculateBoneMatrix(e, bone, &m);
+	return v3((float)m.t[0], (float)m.t[1], (float)m.t[2]);
+}
+
+/* ---- 1: headbutt. Light gathers on the forehead, the body becomes a comet, a V of light at the hit ---- */
+static void draw_headbutt(float t, float after)
+{
+	P3 d = fx.dir, side = v3(-d.z, 0, d.x), up = v3(0, -1, 0), head = add(bone_pos(fx.src, fx.e->bone), up, 45);
+	int i, j;
+
+	if (after < 0 && t < fx.e->leap_frame + 2) {              /* gathering */
+		float k = clamp01(t / fx.e->leap_frame), out = clamp01((fx.e->leap_frame + 2 - t) / 3);
+		for (i = 0; i < 20; i++) {
+			float ph = t / 7.0f + noise(i, 1), f = ph - floorf(ph), r = 300 * (1 - f) + 15, a = noise(i, 2) * 6.2832f, b = noise(i, 3) * 2.4f - 0.7f;
+			P3 dir = v3(cosf(a) * cosf(b), -sinf(b), sinf(a) * cosf(b));
+			streak(add(head, dir, r), add(head, dir, r + 110 * (1 - f) + 25), 10, dim(i & 1 ? GOLD : SKY, (0.35f + 0.65f * f) * out), BLACK);
+		}
+		glow(head, 70 + 80 * k + 8 * sinf(t * 2.4f), dim(GOLD, (0.25f + 0.45f * k) * out));
+		star(head, 90 + 170 * k, 0.13f, 8, t * 0.10f, dim(WHITE, k * out));
+		ring(v3(fx.src->posData->location.vx, fx.src->posData->location.vy - 6, fx.src->posData->location.vz), d, side, 190 - 90 * k, 60, dim(BLUE, 0.6f * k * out));
+	}
+	if (t >= fx.e->leap_frame && after < 5) {                 /* comet */
+		float k = clamp01((t - fx.e->leap_frame) / 4), out = after < 0 ? 1 : 1 - after / 5;
+		int seg = 12, layer;
+		for (layer = 0; layer < 2; layer++) {
+			float R = layer ? 62 : 120, L = (layer ? 330 : 460) * k + 40;
+			Col c = dim(layer ? GOLD : BLUE, (layer ? 0.55f : 0.6f) * k * out);
+			P3 tip = add(head, d, layer ? 85 : 110);
+			for (i = 0; i < seg; i++) {
+				P3 r0[4], r1[4];
+				for (j = 0; j < 4; j++) {
+					static const float at[4] = { 0, 0.12f, 0.35f, 1 }, wide[4] = { 0, 0.72f, 1, 0.55f };
+					float a0 = (float)i * 6.2832f / seg + t * 0.3f, a1 = (float)(i + 1) * 6.2832f / seg + t * 0.3f;
+					P3 c0 = add(tip, d, -at[j] * L);
+					r0[j] = add(add(c0, side, cosf(a0) * R * wide[j]), up, sinf(a0) * R * wide[j]);
+					r1[j] = add(add(c0, side, cosf(a1) * R * wide[j]), up, sinf(a1) * R * wide[j]);
+				}
+				quad3(r0[0], r1[0], r0[1], r1[1], c, c, dim(c, 0.8f), dim(c, 0.8f));
+				quad3(r0[1], r1[1], r0[2], r1[2], dim(c, 0.8f), dim(c, 0.8f), dim(c, 0.4f), dim(c, 0.4f));
+				quad3(r0[2], r1[2], r0[3], r1[3], dim(c, 0.4f), dim(c, 0.4f), BLACK, BLACK);
+			}
+		}
+		for (i = 0; i < 14; i++) {
+			float a = noise(i, 4) * 6.2832f, r = 50 + 110 * noise(i, 5), ph = t / 4 + noise(i, 6), f = ph - floorf(ph);
+			P3 p = add(add(add(head, side, cosf(a) * r), up, sinf(a) * r), d, 90 - 480 * f);
+			streak(p, add(p, d, -130), 5, dim(i % 3 ? SKY : GOLD, (1 - f) * k * out), BLACK);
+		}
+		glow(add(head, d, 60), 90, dim(WHITE, 0.6f * k * out));
+	}
+	if (after >= 0) {                                         /* hit */
+		P3 p = fx.target, ground = v3(p.x, (float)fx.dst->posData->location.vy - 6, p.z);
+		float a = after, f;
+		if (a < 3) flash(dim(WHITE, 0.3f * (1 - a / 3)));
+		if (a < 7) { star(p, 200 + 50 * a, 0.13f, 12, 0.2f, dim(WHITE, 1 - a / 7)); glow(p, 150 + 30 * a, dim(GOLD, 0.9f * (1 - a / 7))); }
+		f = 1 - (1 - clamp01(a / 12)) * (1 - clamp01(a / 12));
+		if (a < 12) ring(ground, v3(1, 0, 0), v3(0, 0, 1), 60 + 480 * f, 130, dim(BLUE, 1 - a / 12));
+		if (a < 9) ring(p, side, up, 40 + 260 * f, 70, dim(GOLD, 0.9f * (1 - a / 9)));
+		for (i = 0; i < 22; i++) {
+			float an = noise(i, 7) * 6.2832f, sp = 18 + 34 * noise(i, 8), rise = 10 + 34 * noise(i, 9), b = a - 1.6f;
+			P3 q0 = add(add(p, v3(cosf(an), 0, sinf(an)), sp * a), up, rise * a - 2.2f * a * a);
+			P3 q1 = b < 0 ? p : add(add(p, v3(cosf(an), 0, sinf(an)), sp * b), up, rise * b - 2.2f * b * b);
+			if (a < 15) streak(q0, q1, 13, dim(i & 1 ? GOLD : WHITE, 1 - a / 15), BLACK);
+		}
+		if (a > 0.5f) {
+			float g = clamp01(a / 3.5f), size = 70 + 250 * g * (1.25f - 0.25f * g) + 4 * a, o = 1 - clamp01((a - 9) / (AFTER - 9));
+			letter_v(add(p, up, 70), size, dim(GOLD, o), dim(SKY, 0.85f * o));
+		}
+	}
+}
+
+static const Effect EFFECTS[] = {
+	{ 0, 0, 0, -1, -1, { -1, -1 }, NULL },
+	{ 21, 3, 14, 1, 2, { 29, 7 }, draw_headbutt },
+};
+#define NUM_EFFECTS ((int)(sizeof EFFECTS / sizeof EFFECTS[0]))
+
+/* ---- life of the effect ---- */
+static int entity_index(Entity *e)
+{
+	int i;
+	for (i = 1; i < 10; i++) if (e && ENTITY_TABLE[i] == e) return i;
+	return 0;
+}
+static void finish(void) { removeObject(OBJ_FINISHER, 0); fx.src = NULL; }
+
+static void tick(int32_t id)
+{
+	int s = entity_index(fx.src), v = entity_index(fx.dst);
+	(void)id;
+	if (!s || !v) { finish(); return; }
+	if (fx.hit) {
+		if (++fx.after >= AFTER) finish();
+		return;
+	}
+	if (fx.src->anim.animId != fx.anim) { finish(); return; }    /* interrupted before the hit */
+	if (fx.src->anim.animFrame == 2 && fx.e->sound_start >= 0) playSound(8, fx.e->sound_start);
+	if (fx.src->anim.animFrame == fx.e->leap_frame && fx.e->sound_leap >= 0) playSound(8, fx.e->sound_leap);
+	if (fx.src->anim.animFrame >= fx.e->hit_frame) {
+		DigimonEntity *d = (DigimonEntity *)fx.dst;
+		SVECTOR p;
+		int i;
+		fx.target = v3((float)fx.dst->posData->location.vx, (float)(fx.dst->posData->location.vy - DIGIMON_DATA[fx.dst->type].height / 2), (float)fx.dst->posData->location.vz);
+		p.vx = (short)fx.target.x; p.vy = (short)fx.target.y; p.vz = (short)fx.target.z;
+		for (i = 0; i < 2; i++) if (fx.e->sound_hit[i] >= 0) playSound(8, fx.e->sound_hit[i]);
+		if (d->stats.current.isHit == 0) {
+			d->stats.current.isHit = 1;
+			addAttackObject(v, 1, &p, fx.slot, 0, s);
+		}
+		fx.hit = 1; fx.after = 0;
+	}
+}
+static void render(int32_t id)
+{
+	/* at 60 fps the characters are drawn at 1/3, 2/3 and 3/3 of the tick */
+	float back = MOD_FPS_MODE == 2 ? (2 - MOD_RENDER_PASS) / 3.0f : 0;
+	(void)id;
+	if (!fx.src || !entity_index(fx.src) || !entity_index(fx.dst)) return;
+	fx.e->draw((float)fx.src->anim.animFrame - back, fx.hit ? (fx.after - back > 0 ? fx.after - back : 0) : -1);
+}
+
+int32_t dwOwnFinisherSlot(int32_t id)
+{
+	id -= 0x100 + NUM_MOVES_ORIG;
+	return id >= 0 && id < NUM_DIGIMON_NEW && own[id].effect ? SLOT + id : 0;
+}
+int32_t dwStartOwnFinisher(int32_t slot)
+{
+	int k = slot - SLOT;
+	float dx, dz, l;
+	if (k < 0 || k >= NUM_DIGIMON_NEW || !own[k].effect) return 0;
+	if (fx.src) finish();
+	fx.src = &BATTLE_ATTACKING_DIGIMON->entity;
+	fx.dst = &BATTLE_TARGETED_DIGIMON->entity;
+	if (!entity_index(fx.src) || !entity_index(fx.dst)) { fx.src = NULL; return 1; }
+	fx.slot = slot; fx.e = &EFFECTS[own[k].effect]; fx.anim = fx.src->anim.animId; fx.hit = fx.after = 0;
+	dx = (float)(fx.dst->posData->location.vx - fx.src->posData->location.vx);
+	dz = (float)(fx.dst->posData->location.vz - fx.src->posData->location.vz);
+	l = hypotf(dx, dz);
+	fx.dir = l > 1 ? v3(dx / l, 0, dz / l) : v3(0, 0, -1);
+	addObject(OBJ_FINISHER, 0, (void *)tick, (void *)render);
+	fprintf(stderr, "[finisher] %s\n", own[k].name);
+	return 1;
+}
+
+/* a line of digimon.txt; 1 = it was for this file */
+int dw_finisher_key(int type, const char *key, const char *text, const int *v, int n)
+{
+	int k = type - NUM_DIGIMON_ORIG;
+	Move *m = &MOVE_DATA[NUM_MOVES_ORIG + k];
+	if (!strcmp(key, "finisher")) { strncpy(own[k].name, text, sizeof own[k].name - 1); return 1; }
+	if (!strcmp(key, "finisher_effect")) { own[k].effect = (uint8_t)(n > 0 && v[0] > 0 && v[0] < NUM_EFFECTS ? v[0] : 0); return 1; }
+	if (!strcmp(key, "finisher_power") && n >= 3) {
+		m->power = (int16_t)(v[0] < 0 ? 0 : v[0] > 999 ? 999 : v[0]);
+		m->range = (uint8_t)(v[1] < 1 || v[1] > 3 ? 1 : v[1]);
+		m->special = (uint8_t)(v[2] < 0 || v[2] > 6 ? 0 : v[2]);
+		m->distance = m->range == 1 ? 0 : 360000;
+		m->mpCost = 40; m->iframes = 1; m->accuracy = 100;
+		return 1;
+	}
+	return 0;
+}
+/* the move that 200 stands for in `moves`; 0xff = the file does not describe it */
+int dw_own_finisher(int type)
+{
+	int k = type - NUM_DIGIMON_ORIG;
+	return own[k].effect && own[k].name[0] && MOVE_DATA[NUM_MOVES_ORIG + k].mpCost ? NUM_MOVES_ORIG + k : 0xff;
+}

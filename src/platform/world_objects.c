@@ -10,6 +10,7 @@ int dw_is_world_object(int id)
     case 0x196: /* flee sign */
     case 0x1B1: /* Monochromon's mood sign */
     case 0x500: /* attack effects */
+    case 0x51F: /* finishers of the port */
     case 0x501: /* stat items */
     case 0x502: /* particles around a character */
     case 0x600: case 0x601: case 0x602: /* particles, clouds, flashes */

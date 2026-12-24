@@ -11,7 +11,7 @@ void dw_partner_changed(int type);           /* a model was loaded as the partne
 extern int dw_chart_full;                    /* test panel: the chart shows every species as raised (evolution_chart.c) */
 int dw_is_partner_species(int type);         /* can be a partner with the option on */
 int dw_species_icon(int type, int frame, unsigned char out[16][8]);   /* 4 bits per pixel; returns the palette (species_icons.c) */
-enum { DW_ICON_PALETTES = 9 };
+enum { DW_ICON_PALETTES = 9 + 32 };
 const unsigned short *dw_icon_palette(int palette);                                  /* 16 colors */
 extern int dw_care_anims_error;              /* animations that could not be built (tests) */
 #endif

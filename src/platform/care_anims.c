@@ -24,6 +24,7 @@
 #include <dw/entity.h>
 #include <dw/model.h>
 #include "evolution_tree.h"
+#include "new_digimon.h"
 
 extern char *PTR_DIGIMON_FILE_NAMES[];
 uint8_t *dw_cd_read_file(const char *path, uint32_t *size);   /* psx_cd.c */
@@ -115,7 +116,7 @@ static Model *model_of(int type)
 	m = cache[type] = calloc(1, sizeof *m);
 	if (!m) return NULL;
 	snprintf(path, sizeof path, "CHDAT/MMD%d/%s.MMD", type / 30, PTR_DIGIMON_FILE_NAMES[type]);
-	m->file = dw_cd_read_file(path, &m->size);
+	m->file = dw_new_species(type) ? dw_new_species_model(type, &m->size) : dw_cd_read_file(path, &m->size);
 	if (!m->file) { fprintf(stderr, "[animations] %s is missing on the disc\n", path); dw_care_anims_error++; return NULL; }
 	m->type = type;
 	m->bones = DIGIMON_DATA[type].boneCount;
@@ -401,7 +402,10 @@ static uint8_t *encode(const Model *m, const Take *t, int k)
 static const BoneMap *map_of(const Model *m, const Model *d)
 {
 	static const BoneMap same = { 0, 0, { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31 }, 0, 0, 0 };
+	static BoneMap own;
+	const int8_t *map;
 	int i, b;
+	if (dw_new_species_body(m->type, &map)) { memset(&own, 0, sizeof own); memcpy(own.to, map, MAX_BONES); return &own; }
 	for (i = 0; i < (int)(sizeof MAPS / sizeof MAPS[0]); i++)
 		if (MAPS[i].from == d->type && DIGIMON_SKELETONS[MAPS[i].type] == m->skel) return &MAPS[i];
 	/* the same tree of bones */
@@ -539,6 +543,10 @@ int dw_portrait_place(int type, int16_t *px, int16_t *py, int16_t *pz)
 	return 1;
 }
 
+int16_t *dwNewTechOrigin(int32_t type);       /* new_digimon.c */
+int32_t getOriginalType(int32_t type);
+int32_t dwTechSpecies(int32_t type) { const int8_t *map; return dw_new_species_body(type, &map) ? -2 : getOriginalType(type); }
+
 /* Where an attack comes out of the body: each effect lists the species that use it. For a borrowed finisher it is the
  * place in the donor's body, on the bone that corresponds to it. `list`: { type, bone, x, y, z }, ends in type < 0 */
 int16_t *dwTechOrigin(int16_t *list, int32_t type)
@@ -547,6 +555,8 @@ int16_t *dwTechOrigin(int16_t *list, int32_t type)
 	int donor = dw_new_partner_donor(type), b;
 	Model *m, *d;
 	const BoneMap *map;
+	int16_t *own = dwNewTechOrigin(type);
+	if (own) return own;
 	if (!donor) return NULL;
 	while (list[0] >= 0 && list[0] != donor) list += 5;
 	if (list[0] < 0 || !(m = model_of(type)) || !(d = model_of(donor))) return NULL;

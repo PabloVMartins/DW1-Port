@@ -72,7 +72,7 @@ static int map_ok(int id)
 	       MAP_ENTRIES[id].loadingName >= 0 && MAP_ENTRIES[id].loadingName < 70;
 }
 /* only the forms that can be a partner: the others (NPCs, WereGarurumon) have no model or no animations */
-static int digi_ok(int id) { return id > 0 && (id < NUM_PARTNER_DIGIMON || dw_new_partner_donor(id)) && id < NUM_DIGIMON && DIGIMON_DATA[id].boneCount > 0 && DIGIMON_NAME(id) && DIGIMON_NAME(id)[0] > ' '; }
+static int digi_ok(int id) { return id > 0 && (id < NUM_PARTNER_DIGIMON || dw_new_partner_donor(id) || id >= NUM_DIGIMON_ORIG) && id < NUM_DIGIMON && DIGIMON_DATA[id].boneCount > 0 && DIGIMON_NAME(id) && DIGIMON_NAME(id)[0] > ' '; }
 static int move_ok(int id) { return id >= 0 && id < 64 && id < NUM_MOVE_NAMES && MOVE_NAMES[id] && MOVE_NAMES[id][0] > ' '; }
 static int item_ok(int id) { return id >= 0 && id < NUM_ITEMS && ITEM_PARA[id].name[0] > ' '; }
 
@@ -451,19 +451,22 @@ int dwc_command(const char *name, int a, int b)
 	if (!strcmp(name, "mash")) { mash = a != 0; return 1; }
 	if (!strcmp(name, "finishers")) {   /* in a battle: the enemies' finisher bars become full (1 = the partner's) */
 		int k;
-		if (GAME_STATE != 1 || !COMBAT_DATA_PTR) return 0;
+		if ((GAME_STATE != 1 && GAME_STATE != 4) || !COMBAT_DATA_PTR) return 0;
 		for (k = a ? 0 : 1; k < (a ? 1 : 4); k++) COMBAT_DATA_PTR->fighter[k].finisherProgress = COMBAT_DATA_PTR->fighter[k].finisherGoal;
 		return 1;
 	}
 	if (!strcmp(name, "use_finisher")) {   /* in a battle: the partner uses its finisher on enemy 1 */
 		extern void BTL_setupQueuedMove(DigimonEntity *digimon, FighterData *fighter, int16_t id, int16_t slot);
+		extern void STD_setupQueuedMove(DigimonEntity *digimon, FighterData *fighter, int16_t id, uint8_t slot);
 		FighterData *f;
-		if (GAME_STATE != 1 || !COMBAT_DATA_PTR) return 0;
+		if ((GAME_STATE != 1 && GAME_STATE != 4) || !COMBAT_DATA_PTR) return 0;
 		f = &COMBAT_DATA_PTR->fighter[0];
 		if (f->flags & (FIGHTER_FLAG_ATTACKING | FIGHTER_FLAG_ON_CHARGEUP | FIGHTER_FLAG_ON_COOLDOWN | FIGHTER_FLAG_KNOCKED_BACK | FIGHTER_FLAG_STUNNED | FIGHTER_FLAG_FLATTENED)) return 0;
 		COMBAT_DATA_PTR->player.currentCommand[0] = 11;
 		f->targetId = 1;
-		BTL_setupQueuedMove((DigimonEntity *)ENTITY_TABLE[1], f, 0, 3);
+		f->speedBuffer = 100;   /* without waiting for the speed bar */
+		if (GAME_STATE == 4) STD_setupQueuedMove((DigimonEntity *)ENTITY_TABLE[1], f, 0, 3);
+		else BTL_setupQueuedMove((DigimonEntity *)ENTITY_TABLE[1], f, 0, 3);
 		f->finisherProgress = 0;
 		return 1;
 	}
