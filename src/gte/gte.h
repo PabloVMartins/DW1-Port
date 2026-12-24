@@ -38,6 +38,7 @@ uint32_t dw_gte_divide(uint32_t h, uint32_t sz3); /* exposed for tests */
 /* Geometry precision (PGXP style): when SXY is written to memory, stores the position
    with its fraction in a per-address table; the high-resolution GPU looks it up. */
 extern int dw_pgxp_enabled;   /* rastreia posicoes precisas / identidades */
+extern int dw_gs_model;       /* drawing the polygons of a 3D model: its vertices keep their depth (z = 0 for the others) */
 extern int dw_pgxp_draw;      /* draw with the precise positions (precise geometry) */
 void dw_gte_ldv(int reg, uintptr_t addr);          /* lwc2 of VXY0/1/2 recording the origin */
 int  dw_pgxp_lookup_id(const void *addr, uint32_t val, float *fx, float *fy, float *fz, uint32_t *id);

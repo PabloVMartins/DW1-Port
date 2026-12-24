@@ -175,12 +175,12 @@ static void push_sxy(int32_t sx, int32_t sy, int ok, float fx, float fy, float f
            position, even when the value reached the primitive through an untracked path
            (avoids gaps between neighbouring polygons) */
         extern void dw_pgxp_vcache_put(uint32_t v, float x, float y, float z, uint32_t id);
-        dw_pgxp_vcache_put((uint32_t)G->dr[D_SXY2], fx, fy, fz, id);
+        dw_pgxp_vcache_put((uint32_t)G->dr[D_SXY2], fx, fy, dw_gs_model ? fz : 0, id);
     }
 }
 
 /* ---------- geometry precision: address -> position-with-fraction table ---------- */
-int dw_pgxp_enabled, dw_pgxp_draw;
+int dw_pgxp_enabled, dw_pgxp_draw, dw_gs_model;
 typedef struct { uint32_t addr, val; float x, y, z; uint32_t id; } PgxpEnt;
 uint32_t dw_pgxp_frame;   /* incremented for every frame shown (+2) */
 
@@ -234,7 +234,7 @@ void dw_pgxp_st(uintptr_t addr, int reg)
     {
         PgxpEnt *e = &pgxp_tab[((uint32_t)addr >> 2) & ((1u << PGXP_BITS) - 1)];
         if (G->sxy_ok[k] && G->sxy_i[k] == (int32_t)v) {
-            e->addr = (uint32_t)addr; e->val = v; e->x = G->sxy_fx[k]; e->y = G->sxy_fy[k]; e->z = G->sxy_fz[k];
+            e->addr = (uint32_t)addr; e->val = v; e->x = G->sxy_fx[k]; e->y = G->sxy_fy[k]; e->z = dw_gs_model ? G->sxy_fz[k] : 0;
             e->id = G->sxy_id[k];
         } else if (e->addr == (uint32_t)addr) e->addr = 0;
     }
