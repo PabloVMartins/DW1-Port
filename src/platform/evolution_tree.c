@@ -217,13 +217,14 @@ void dw_partner_changed(int type)
 {
 	if (type == cur_partner) return;
 	cur_partner = type;
+	if (find(type)) dw_portrait_place(type, &RAISE_DATA[type].viewX, &RAISE_DATA[type].viewY, &RAISE_DATA[type].viewZ);
 	set_rows();
 }
 
 void dw_expanded_apply(int on)
 {
 	static int filled;
-	int i, k;
+	int i;
 	on = on != 0;
 	if (filled && on == dw_expanded) return;
 	if (!filled) {
@@ -245,19 +246,15 @@ void dw_expanded_apply(int on)
 		}
 		for (i = 0; i < N_NEW; i++) {
 			const NewPartner *n = &NEW[i];
-			int t = n->type, best = 3, h = t == 115 ? disc_height * 3 / 4 : DIGIMON_DATA[t].height;
+			int t = n->type;
 			EVOLUTION_REQS[t] = n->req;
 			set_gains(t, n->gains);
 			RAISE_DATA[t] = RAISE_DATA[n->care];
 			RAISE_DATA[t].defaultWeight = (uint8_t)(n->level == 3 ? 15 : n->req.weight);
-			/* place in the status screen: as the partner of the closest height */
-			for (k = 3; k <= 62; k++)
-				if (DIGIMON_DATA[k].level >= 3 && abs(DIGIMON_DATA[k].height - h) < abs(DIGIMON_DATA[best].height - h)) best = k;
-			RAISE_DATA[t].viewX = RAISE_DATA[best].viewX;
-			RAISE_DATA[t].viewY = RAISE_DATA[best].viewY;
-			RAISE_DATA[t].viewZ = RAISE_DATA[best].viewZ;
 			ITEM_TAKE_DISTANCE[t - 1] = ITEM_TAKE_DISTANCE[n->donor - 1];
-			DIGIMON_VLALL_SOUND_ID[t] = DIGIMON_VLALL_SOUND_ID[n->donor];
+			/* cries of the daily life: Myotismon moves as Andromon, but it is no machine (Devimon's); Icemon and
+			 * Meteormon move as Agumon (Frigimon's) */
+			DIGIMON_VLALL_SOUND_ID[t] = DIGIMON_VLALL_SOUND_ID[t == 66 ? 6 : t == 94 || t == 113 ? 23 : n->donor];
 			TRN_TRAINING_ANIM_IDS[t][0] = TRN2_TRAINING_ANIM_IDS[t][0] = 0x2e;
 			TRN_TRAINING_ANIM_IDS[t][1] = TRN2_TRAINING_ANIM_IDS[t][1] = 0xa;
 			if (t >= 112) STD_BRACKET_PROJECTILE_ICONS[t] = STD_BRACKET_PROJECTILE_ICONS[n->donor];

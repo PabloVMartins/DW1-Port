@@ -29,6 +29,8 @@ extern char *PTR_DIGIMON_FILE_NAMES[];
 uint8_t *dw_cd_read_file(const char *path, uint32_t *size);   /* psx_cd.c */
 int dw_borrowed_finisher(int type, int *donor_place);         /* evolution_tree.c */
 
+int32_t dwModelScale(int32_t type, int32_t entity_type);
+
 int dw_care_anims_error;
 
 #define MAX_BONES 40
@@ -417,6 +419,22 @@ static int same_body(const Model *m, const Model *d)
 
 typedef struct { uint8_t *made[N_ANIMS]; uint32_t table[2][N_ANIMS]; uint8_t done; } Extra;
 
+/* An animation of another body comes with the steps of that body (the metal feet of Andromon): its own steps instead */
+static int step_sound(const Model *m)
+{
+	static const uint8_t WALKS[] = { 2, 35, 4, 36 };
+	static Take t;
+	int k;
+	for (k = 0; k < (int)sizeof WALKS; k++)
+		if (anim_of(m, WALKS[k]) && record(m, WALKS[k], &t) && t.n_sounds && t.sounds[0].sound >> 8 == 1) return t.sounds[0].sound;
+	return 0;
+}
+static void own_steps(const Model *m, const Model *d, Take *t)
+{
+	int i, own = step_sound(m), other = step_sound(d);
+	if (own && other) for (i = 0; i < t->n_sounds; i++) if (t->sounds[i].sound == other) t->sounds[i].sound = (uint16_t)own;
+}
+
 /* The cries of the daily life come from a set shared by several partners (bank 3). Gekomon's would be the
  * ones of Agumon: when happy it uses its own cry, from its battle sounds (bank 4) */
 enum { HAPPY_CRY = 0x332, OWN_CRY = 0x435 };
@@ -450,7 +468,7 @@ static Extra *extra_of(int type)
 		if (k >= FIRST_MOVE) { if (k - FIRST_MOVE != place) continue; from = FIRST_MOVE + place_d; }
 		if (anim_of(m, k) || x->made[k] || !anim_of(d, from)) continue;
 		if (body) x->made[k] = anim_of(d, from);
-		else if (record(d, from, &in)) { own_voice(type, &in); transfer(m, d, map, &own, &stand, &in, &out); x->made[k] = encode(m, &out, k); }
+		else if (record(d, from, &in)) { own_voice(type, &in); own_steps(m, d, &in); transfer(m, d, map, &own, &stand, &in, &out); x->made[k] = encode(m, &out, k); }
 	}
 	x->done = 1;
 	return x;
@@ -473,6 +491,52 @@ long *dwAnimTable(int32_t type, int32_t entity_type, long *table)
 		         : x->made[k] ? (uint32_t)(uintptr_t)x->made[k] - (uint32_t)(uintptr_t)t : 0;
 	}
 	return (long *)t;
+}
+
+/* Place of a partner in the status screen (game_menu.c, renderDigiviceEntity: camera at 1300, 0, -3280 that looks at the
+ * origin, projection 512): the standing body fills the panel beside the bars as the original partners do */
+int dw_portrait_place(int type, int16_t *px, int16_t *py, int16_t *pz)
+{
+	enum { LEFT = -120, RIGHT = -30, MIDDLE = -64, UP = -8, DOWN = 74 };
+	static Take t;
+	static World w;
+	const Model *m = model_of(type);
+	const float len = sqrtf(1300.0f * 1300.0f + 3280.0f * 3280.0f), fx = -1300 / len, fz = 3280 / len;
+	const float scale = dwModelScale(type, 3) / 4096.0f;
+	float cx = 0, cy = 0, cz = 2000;     /* place seen from the camera */
+	int pass, b;
+	if (!m || m->bones > MAX_BONES || !record(m, 0, &t)) return 0;
+	whole(m, &t.pose[1], &w);
+	for (pass = 0; pass < 12; pass++) {
+		float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f, size;
+		const uint8_t *tmd = m->file + rd32(m->file), *obj = tmd + 12, *v;
+		for (b = 1; b < m->bones; b++) {
+			uint32_t n, i = (uint32_t)m->skel[b].objIndex;
+			if (m->skel[b].objIndex < 0 || i >= rd32(tmd + 8)) continue;
+			v = obj + rd32(obj + i * 28);
+			n = rd32(obj + i * 28 + 4);
+			if (v + 8 * n > m->file + m->size) continue;
+			for (; n; n--, v += 8) {
+				float q[3], x, z;
+				int k;
+				for (k = 0; k < 3; k++) q[k] = scale * (w.p[b][k] + w.g[b][k][0] * rd16(v) + w.g[b][k][1] * rd16(v + 2) + w.g[b][k][2] * rd16(v + 4));
+				z = cz + fx * q[0] + fz * q[2];
+				if (z < 300) z = 300;
+				x = 512 * (cx + fz * q[0] - fx * q[2]) / z;
+				q[1] = 512 * (cy + q[1]) / z;
+				x0 = fminf(x0, x); x1 = fmaxf(x1, x); y0 = fminf(y0, q[1]); y1 = fmaxf(y1, q[1]);
+			}
+		}
+		if (x1 <= x0 || y1 <= y0) return 0;
+		size = fmaxf((x1 - x0) / (RIGHT - LEFT), (y1 - y0) / (DOWN - UP));
+		cz *= size;
+		cx = cx * size + (fminf(MIDDLE, RIGHT - (x1 - x0) / size / 2) - (x0 + x1) / 2) * cz / 512;   /* narrow bodies go to the middle */
+		cy = cy * size + (DOWN - y1) * cz / 512;
+	}
+	*px = (int16_t)(1300 + fz * cx + fx * cz);
+	*py = (int16_t)cy;
+	*pz = (int16_t)(-3280 - fx * cx + fz * cz);
+	return 1;
 }
 
 /* Where an attack comes out of the body: each effect lists the species that use it. For a borrowed finisher it is the
