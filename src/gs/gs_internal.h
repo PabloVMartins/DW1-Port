@@ -32,6 +32,6 @@ typedef PACKET *(*GsTmdFn)(u_long *prim, SVECTOR *vert, SVECTOR *norm, PACKET *p
 #define G_CTC2(r, v) dw_gte_ctc2((r), (uint32_t)(v))
 #define G_CMD(c)     dw_gte_cop2(c)
 
-/* P_TAG: 24-bit host address (the executable is 32-bit, low base) */
-#define DW_ADDR24(p) ((u_long)(uintptr_t)(p) & 0xFFFFFF)
+/* value of a link in the 24-bit field of an OT entry or packet (see gfx_platform.h) */
+#define DW_LINK(p) ((u_long)dw_prim_link(p))
 #endif

@@ -48,7 +48,7 @@ static void env_new(Env *e)
     /* OT chained like ClearOTag (with a random high byte sometimes) */
     for (i = 0; i < e->n; i++) {
         uint32_t hi = (!ot_hi_rand || rr(8)) ? 0 : (rnd() & 0xFF000000u);
-        uint32_t he = (i + 1 < e->n) ? (uint32_t)DW_ADDR24(e->tags.host + 4 * (i + 1)) : 0xFFFFFF;
+        uint32_t he = (i + 1 < e->n) ? (uint32_t)DW_LINK(e->tags.host + 4 * (i + 1)) : 0xFFFFFF;
         uint32_t ee = (i + 1 < e->n) ? ((e->tags.emu + 4 * (i + 1)) & 0xFFFFFF) : 0xFFFFFF;
         DW_ST32((uintptr_t)e->tags.host + 4 * i, hi | he);
         mips_wr32(&or_cpu, e->tags.emu + 4 * i, hi | ee);

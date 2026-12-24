@@ -171,10 +171,10 @@ RC
 fi
 # decomp with Horizon's 60 fps (logic at 20 Hz, drawing interpolated by the game itself)
 $CC $CF -O2 -fexec-charset=UTF-8 $SDLF -Isrc/compat -I"$PSYQ" -Isrc/gte -Isrc/gpu $PSRC "$OBJ"/*.o $RES $LDX $SDLL -lm -lpthread -o "$OUT"
-# all data must stay below 16 MB (24-bit addresses in the primitives)
+# the drawing lists reach 64 MB (src/gpu/gfx_platform.h)
 NM=nm; [ "$TARGET" = win ] && NM=i686-w64-mingw32-nm
 MAXA=$($NM "$OUT" | awk '$2 ~ /^[bBdD]$/ {print $1}' | sort | tail -1)
-if [ $((0x$MAXA)) -ge $((0x1000000)) ]; then
-  echo "ERROR: data above 16 MB (0x$MAXA); reduce the host's static buffers" >&2; exit 1
+if [ $((0x$MAXA)) -ge $((0x4000000)) ]; then
+  echo "ERROR: data above 64 MB (0x$MAXA); reduce the host's static buffers" >&2; exit 1
 fi
 echo "ok: $OUT (highest data address 0x$MAXA)"

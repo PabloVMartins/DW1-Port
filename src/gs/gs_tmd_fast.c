@@ -56,7 +56,7 @@ static inline void ot_link(GsOT *ot, uint32_t otz, int shift, void *pk, uint32_t
     uintptr_t e = (uintptr_t)ot->org + idx * 4u;
     uint32_t t = DW_LD32(e);
     SW(pk, 0, (len << 24) | (t & 0xFFFFFF));
-    DW_ST32(e, (t & 0xFF000000u) | DW_ADDR24(pk));
+    DW_ST32(e, (t & 0xFF000000u) | DW_LINK(pk));
 }
 
 /* ---------------- no texture ---------------- */
