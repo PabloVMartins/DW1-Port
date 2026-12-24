@@ -1,7 +1,7 @@
 /* Expanded evolutions (option "expanded", see evolution_tree.h).
  *
  * The disc has 49 Digimon with a full set of battle animations that the original game only uses as
- * opponents. 24 of them were chosen to be partners. Everything they need is here: level, raising data, requirements,
+ * opponents. 23 of them were chosen to be partners. Everything they need is here: level, raising data, requirements,
  * stat gains and the evolution links. The numbers are the port's own; hunger, sleep, sounds and
  * the like come from the partner in `care`. The missing animations are in care_anims.c.
  *
@@ -48,7 +48,6 @@ static const NewPartner NEW[] = {
 	{  80, 34,  3, 3, ROOKIE(1, X, 1, X, X, X, 26), {  900,  400,  80,  50,  45,  30 } }, /* Goburimon */
 	{  84,  3,  3, 3, ROOKIE(X, X, X, 1, X, 1, 26), {  800,  500,  55,  75,  40,  45 } }, /* ToyAgumon */
 	{  96, 31, 31, 3, ROOKIE(X, X, 1, X, 1, 1, 26), {  500,  900,  50,  40,  65,  60 } }, /* Tsukaimon */
-	{  98,  3,  3, 3, ROOKIE(X, 1, X, 1, X, 1,  4), {  800,  600,  50,  70,  40,  55 } }, /* ClearAgumon */
 	{ 109,  4,  4, 3, ROOKIE(1, 1, 1, 1, 1, 1,  4), {  600,  900,  40,  50,  50,  60 } }, /* Otamamon */
 	{ 111, 19, 18, 3, ROOKIE(1, 1, X, 1, X, X, 26), {  700,  700,  45,  65,  45,  60 } }, /* Tentomon */
 
@@ -76,34 +75,36 @@ static const NewPartner NEW[] = {
 	/* Mega */
 	{ 115,  5, 12, 6, REQ(700, 600, 650, 650,   X, 450,  10, 65,  95,  X,  60, 45), { 8000, 7000, 850, 850, 600, 650 } }, /* Machinedramon */
 };
-/* Partners of the original game that are Megas with the option on. With it off they are as on the disc: Ultimates */
+/* Partners of the original game that change with the option on (level, requirements, gains): the last
+ * three become Megas; Panjyamon, a Champion on the disc, is the Ultimate form of Leomon; Gigadramon had no requirements */
 static const struct {
-	uint8_t type;
+	uint8_t type, level;
 	EvoRequirements req;
 	int16_t gains[6];
-} PROMOTED[] = {
-	{ 59, REQ(  X, 650,   X,   X, 600, 700,   3, 30,  95,  X,   X, 45), { 6500, 8000, 650, 600, 850, 850 } }, /* Phoenixmon */
-	{ 60, REQ(750,   X, 600, 700,   X,   X,   5, 55,   X,  X,  50, 45), { 8500, 6000, 750, 900, 650, 600 } }, /* HerculesKabuterimon */
-	{ 65, REQ(600,   X, 700,   X, 600,   X,  10, 40,   X,  X,  60, 45), { 7500, 7500, 900, 750, 800, 650 } }, /* MetalEtemon */
+} CHANGED[] = {
+	{ 63, 5, REQ(400,   X, 450,   X, 400,   X,   3, 20,  95,  X,  40, 40), { 5000, 5000, 550, 450, 500, 500 } }, /* Panjyamon */
+	{ 64, 5, REQ(400,   X, 500,   X, 400,   X,  -5, 55,   X,  X,  40, 35), { 6000, 5500, 650, 550, 550, 500 } }, /* Gigadramon */
+	{ 59, 6, REQ(  X, 650,   X,   X, 600, 700,   3, 30,  95,  X,   X, 45), { 6500, 8000, 650, 600, 850, 850 } }, /* Phoenixmon */
+	{ 60, 6, REQ(750,   X, 600, 700,   X,   X,   5, 55,   X,  X,  50, 45), { 8500, 6000, 750, 900, 650, 600 } }, /* HerculesKabuterimon */
+	{ 65, 6, REQ(600,   X, 700,   X, 600,   X,  10, 40,   X,  X,  60, 45), { 7500, 7500, 900, 750, 800, 650 } }, /* MetalEtemon */
 };
-enum { N_PROMOTED = sizeof PROMOTED / sizeof PROMOTED[0] };
-static EvoRequirements disc_req[N_PROMOTED];
-static EvoStatsGains disc_gains[N_PROMOTED];
+enum { N_CHANGED = sizeof CHANGED / sizeof CHANGED[0] };
+static EvoRequirements disc_req[N_CHANGED];
+static EvoStatsGains disc_gains[N_CHANGED];
 
 enum { N_NEW = sizeof NEW / sizeof NEW[0], NEW_FIRST = 66, NEW_LAST = 115 };
 
 static const uint8_t LINKS[][2] = {
 	/* In-Training */
-	{ 2, 80 }, { 2, 84 }, { 2, 98 },
+	{ 2, 80 }, { 2, 84 },
 	{ 16, 68 },
 	{ 30, 96 }, { 30, 109 }, { 30, 111 },
 	{ 44, 111 },
 	/* new Rookies */
 	{ 68, 92 }, { 68, 94 }, { 68, 108 }, { 68, 47 },
-	{ 80, 69 }, { 80, 34 }, { 80, 101 },
+	{ 80, 69 }, { 80, 34 }, { 80, 76 }, { 80, 101 },
 	{ 84, 76 }, { 84, 92 }, { 84, 5 }, { 84, 38 },
 	{ 96, 107 }, { 96, 37 }, { 96, 6 },
-	{ 98, 76 }, { 98, 8 }, { 98, 9 },
 	{ 109, 110 }, { 109, 49 }, { 109, 10 },
 	{ 111, 67 }, { 111, 19 }, { 111, 51 },
 	/* new Champions from the original Rookies */
@@ -120,6 +121,8 @@ static const uint8_t LINKS[][2] = {
 	/* new Ultimates from the original Champions */
 	{ 6, 66 }, { 37, 66 }, { 34, 70 }, { 52, 70 }, { 8, 88 }, { 47, 88 }, { 35, 88 }, { 36, 90 }, { 58, 90 },
 	{ 9, 104 }, { 33, 104 }, { 7, 112 }, { 10, 112 }, { 38, 113 }, { 23, 113 },
+	/* the original game reached these two only with an item */
+	{ 48, 63 }, { 7, 64 }, { 76, 64 }, { 101, 64 },
 	/* original Champions that led to a Digimon that is now a Mega */
 	{ 19, 90 }, { 20, 56 }, { 21, 55 }, { 21, 56 }, { 50, 56 }, { 51, 27 },
 	/* Mega */
@@ -193,11 +196,11 @@ static void set_rows(void)
 		if (on) borrow_finisher(&NEW[i]);
 		else if (borrowed[t]) { DIGIMON_DATA[t].moves[borrowed[t] - 1] = 0xff; borrowed[t] = 0; }
 	}
-	for (i = 0; i < N_PROMOTED; i++) {
-		int t = PROMOTED[i].type;
-		DIGIMON_DATA[t].level = dw_expanded ? 6 : disc_level[t];
-		EVOLUTION_REQS[t] = dw_expanded ? PROMOTED[i].req : disc_req[i];
-		if (dw_expanded) set_gains(t, PROMOTED[i].gains);
+	for (i = 0; i < N_CHANGED; i++) {
+		int t = CHANGED[i].type;
+		DIGIMON_DATA[t].level = dw_expanded ? CHANGED[i].level : disc_level[t];
+		EVOLUTION_REQS[t] = dw_expanded ? CHANGED[i].req : disc_req[i];
+		if (dw_expanded) set_gains(t, CHANGED[i].gains);
 		else EVOLUTION_STATS_GAINS[t] = disc_gains[i];
 	}
 	/* the boss is too large for the paths of the maps: as the partner it is smaller */
@@ -236,9 +239,9 @@ void dw_expanded_apply(int on)
 			memcpy(STD_INTRO_DIGIMON_NAMES[i], VS__INTRO_DIGIMON_NAMES[i], 14);
 			STD_DIGIMON_SPRITE_CLUT[i] = STD_DIGIMON_SPRITE_CLUT[111];
 		}
-		for (i = 0; i < N_PROMOTED; i++) {
-			disc_req[i] = EVOLUTION_REQS[PROMOTED[i].type];
-			disc_gains[i] = EVOLUTION_STATS_GAINS[PROMOTED[i].type];
+		for (i = 0; i < N_CHANGED; i++) {
+			disc_req[i] = EVOLUTION_REQS[CHANGED[i].type];
+			disc_gains[i] = EVOLUTION_STATS_GAINS[CHANGED[i].type];
 		}
 		for (i = 0; i < N_NEW; i++) {
 			const NewPartner *n = &NEW[i];

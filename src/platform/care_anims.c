@@ -417,6 +417,16 @@ static int same_body(const Model *m, const Model *d)
 
 typedef struct { uint8_t *made[N_ANIMS]; uint32_t table[2][N_ANIMS]; uint8_t done; } Extra;
 
+/* The cries of the daily life come from a set shared by several partners (bank 3). Gekomon's would be the
+ * ones of Agumon: when happy it uses its own cry, from its battle sounds (bank 4) */
+enum { HAPPY_CRY = 0x332, OWN_CRY = 0x435 };
+static void own_voice(int type, Take *t)
+{
+	int i;
+	if (type != 110) return;
+	for (i = 0; i < t->n_sounds; i++) if (t->sounds[i].sound == HAPPY_CRY) t->sounds[i].sound = OWN_CRY;
+}
+
 static Extra *extra_of(int type)
 {
 	static Extra *cache[NUM_DIGIMON];
@@ -440,7 +450,7 @@ static Extra *extra_of(int type)
 		if (k >= FIRST_MOVE) { if (k - FIRST_MOVE != place) continue; from = FIRST_MOVE + place_d; }
 		if (anim_of(m, k) || x->made[k] || !anim_of(d, from)) continue;
 		if (body) x->made[k] = anim_of(d, from);
-		else if (record(d, from, &in)) { transfer(m, d, map, &own, &stand, &in, &out); x->made[k] = encode(m, &out, k); }
+		else if (record(d, from, &in)) { own_voice(type, &in); transfer(m, d, map, &own, &stand, &in, &out); x->made[k] = encode(m, &out, k); }
 	}
 	x->done = 1;
 	return x;
