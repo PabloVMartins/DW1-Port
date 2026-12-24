@@ -97,7 +97,7 @@ enum {
 	D_HP, D_MP, D_OFF, D_DEF, D_SPD, D_BRA, D_RESTORE, D_WEIGHT, D_HAPPY, D_DISC, D_TIRED,
 	D_LIFE, D_MISTAKES, D_BATTLES, D_CURE, D_N
 };
-enum { E_NOW, E_SEL, E_EVOLVE, E_MSEL, E_LEARN, E_FORGET, E_LEARNALL, E_N };
+enum { E_NOW, E_SEL, E_EVOLVE, E_MSEL, E_LEARN, E_FORGET, E_LEARNALL, E_CHART, E_N };   /* new rows go to the end: recordings name them by number */
 enum { T_NOW, T_MAP, T_EXIT, T_GO, T_HOUR, T_MIN, T_DAY, T_YEAR, T_TRIG, T_SET, T_CLEAR, T_N };
 enum { I_MONEY, I_SEL, I_QTY, I_GIVE, I_N };
 
@@ -110,6 +110,8 @@ int dwc_nitems(int g)
 	default: return I_N;
 	}
 }
+
+static int is_partner_now(int type) { return PARTNER_ENTITY.digimonEntity.entity.type == type; }
 
 static int in_field(void) { return GAME_STATE == 0 && tamerGetState() == 0 && PARTNER_STATE == 1; }
 
@@ -147,13 +149,14 @@ int dwc_item(int g, int i, char *l, int ln, char *v, int vn)
 	case E_SEL: L("Digimon alvo", "Target Digimon");
 		trim(nm, sizeof nm, DIGIMON_NAME(sel_digi)); snprintf(v, (size_t)vn, "%03d  %s", sel_digi, nm); return 0;
 	case E_EVOLVE: L("Evoluir agora", "Evolve now");
-		snprintf(v, (size_t)vn, "%s", in_field() ? S("pronto", "ready") : S("só no campo", "field only")); return 1;
+		snprintf(v, (size_t)vn, "%s", is_partner_now(sel_digi) ? S("já é o parceiro", "already the partner") : in_field() ? S("pronto", "ready") : S("só no campo", "field only")); return 1;
 	case E_MSEL: L("Técnica", "Move");
 		trim(nm, sizeof nm, MOVE_NAMES[sel_move]);
 		snprintf(v, (size_t)vn, "%02d  %s  %s", sel_move, nm, hasMove(sel_move) ? "*" : ""); return 0;
 	case E_LEARN: L("Aprender técnica", "Learn move"); return 1;
 	case E_FORGET: L("Esquecer técnica", "Forget move"); return 1;
 	case E_LEARNALL: L("Aprender todas", "Learn all moves"); return 1;
+	case E_CHART: L("Quadro completo", "Full chart"); snprintf(v, (size_t)vn, "%s", dw_chart_full ? S("ligado", "on") : S("desligado", "off")); return 1;
 	}
 	if (g == G_TELE) switch (i) {
 	case T_NOW: L("Mapa atual", "Current map");
@@ -218,6 +221,7 @@ void dwc_adjust(int g, int i, int dir, int big)
 		if (dir && big) { int k; for (k = 1; k < 10; k++) sel_digi = cycle(sel_digi, dir, NUM_DIGIMON, digi_ok); }
 		return;
 	case E_EVOLVE:
+		if (is_partner_now(sel_digi)) { say(S("O parceiro já é esse Digimon.", "The partner already is this Digimon.")); return; }
 		if (!in_field()) { say(S("Evolução só no campo, sem menus nem cenas.", "Evolution works only in the field, outside menus and scenes.")); return; }
 		EVOLUTION_TARGET = (int16_t)sel_digi;
 		tamerSetState(6);
@@ -231,6 +235,11 @@ void dwc_adjust(int g, int i, int dir, int big)
 	case E_FORGET: PARTNER_ENTITY.learnedMoves[sel_move / 32] &= ~(1u << (sel_move % 32)); say(S("Técnica esquecida.", "Move forgotten.")); return;
 	case E_LEARNALL: { int k; for (k = 0; k < 64; k++) if (move_ok(k)) learnMove(k); }
 		say(S("Todas as técnicas aprendidas.", "All moves learned.")); return;
+	case E_CHART:   /* only what the chart shows: marking them as raised would also give the medal and a tamer level */
+		dw_chart_full = !dw_chart_full;
+		say(dw_chart_full ? S("O quadro mostra todos os Digimon. O save não muda.", "The chart shows every Digimon. The save does not change.")
+		                  : S("O quadro mostra só os que você já criou.", "The chart shows only the ones you raised."));
+		return;
 	}
 	if (g == G_TELE) switch (i) {
 	case T_NOW: return;

@@ -121,7 +121,7 @@ static struct { const uint8_t *a, *b; int side; int rx0, ry0, rx1, ry1; } hud_r[
 static int hud_n, hud_sp;
 static struct { const uint8_t *a; int side; int rx0, ry0, rx1, ry1; } hud_st[8];
 int dw_hud_rx0, dw_hud_ry0, dw_hud_rx1, dw_hud_ry1;   /* mode 3: rectangle without mask */
-int dw_hud_cur;   /* side (-1/+1) of the primitive being drawn, 0 = none; 2 = world; 3 = no mask test */
+int dw_hud_cur;   /* side (-1/+1) of the primitive being drawn, 0 = none; 2 = world; 3 = no mask test; 4 = may use the margins, but is never stretched to fill them */
 extern unsigned char *GsGetWorkBase(void);
 void dw_hud_begin(int side)
 {
@@ -858,7 +858,7 @@ static void h_run_band(Gpu *g, int band)
                 HCmd e = *c;
                 int k, mn, mx;
                 if (e.type == HC_RECT) {
-                    if (e.x <= bx1 && e.x + e.w > bx2) { e.x -= g->ws_m; e.rfx -= g->ws_m; e.w += 2 * g->ws_m; }
+                    if (e.x <= bx1 && e.x + e.w > bx2 && e.hud != 2) { e.x -= g->ws_m; e.rfx -= g->ws_m; e.w += 2 * g->ws_m; }
                     if (e.x != c->x) { h_rect(&cx, e.rfx, e.rfy, e.w, e.h, e.u0, e.v0, 0, e.semi, e.raw, 0, 0, e.r, e.gr, e.b, NULL); continue; }
                 } else {
                     mn = imin(e.v[0].x, imin(e.v[1].x, e.v[2].x)); mx = imax(e.v[0].x, imax(e.v[1].x, e.v[2].x));
@@ -1124,7 +1124,7 @@ static void poly(Gpu *g, const uint32_t *w, int n)
         int pass, npass = (dw_hud_cur == 3) ? 2 : 1;
         for (pass = 0; pass < npass; pass++) {
             HCmd *c = h_push(g, HC_TRI);
-            c->hud = (uint8_t)(g->wsb && dw_hud_cur);
+            c->hud = (uint8_t)(g->wsb && dw_hud_cur ? (dw_hud_cur == 4 ? 2 : 1) : 0);
             if (dw_hud_cur == 3) {
                 if (pass == 0) {   /* 3 = model in place of a 2D figure: no mask only inside its rectangle */
                     c->st.check_mask = 0;
@@ -1174,7 +1174,7 @@ static void lines(Gpu *g, const uint32_t *w, int n)
             b = cur;
             if (dw_gpu_trace) fprintf(stderr, "[gpu] linha cmd %02X (%d,%d)-(%d,%d) cor %06X n=%d\n", cmd, a.x, a.y, b.x, b.y, col, n);
             line(g, a, b, semi);
-            if (g->hv) { HCmd *c = h_push(g, HC_LINE); c->hud = (uint8_t)(g->wsb && dw_hud_cur == 2); c->semi = (uint8_t)semi; c->v[0] = a; c->v[1] = b; }
+            if (g->hv) { HCmd *c = h_push(g, HC_LINE); c->hud = (uint8_t)(g->wsb && (dw_hud_cur == 2 || dw_hud_cur == 4)); c->semi = (uint8_t)semi; c->v[0] = a; c->v[1] = b; }
             a = b;
         }
         else { a = cur; have = 1; }
@@ -1221,7 +1221,7 @@ static void rect(Gpu *g, const uint32_t *w, int n)
         c->x = x; c->y = y; c->rfx = (float)x; c->rfy = (float)y;
         if (g->wsb && dw_hud_cur) {
             int d = (dw_hud_cur == 1 || dw_hud_cur == -1) ? dw_hud_cur * g->ws_m : 0;
-            c->hud = 1; c->x += d; c->rfx += (float)d;
+            c->hud = dw_hud_cur == 4 ? 2 : 1; c->x += d; c->rfx += (float)d;
         }
         c->w = rw; c->h = rh; c->u0 = u0; c->v0 = v0; c->tex = (uint8_t)tex; c->semi = (uint8_t)semi;
         c->raw = (uint8_t)raw; c->clutx = clutx; c->cluty = cluty; c->r = r; c->gr = gr; c->b = b;

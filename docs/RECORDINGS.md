@@ -33,7 +33,7 @@ Actions:
 | `finish` | ends the run as soon as the player is free |
 | `section N` | runs section N of the map's script |
 | `tournament CUP` | plays a whole tournament (in map 208, with Digimon recruited) |
-| `evolve DIGIMON` | evolves the partner |
+| `evolve DIGIMON` | evolves the partner (nothing happens if it already is this Digimon) |
 | `become DIGIMON` | the partner becomes this Digimon at once, without the scene (it starts a new life) |
 | `partner_age HOURS` | hours since the last evolution, so that the next natural evolution comes by itself |
 | `animation N [ANGLE]` | the partner stands where the player is and only plays animation N |

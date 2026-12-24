@@ -1,0 +1,159 @@
+# port: chart with all the partners of the expanded evolutions, icons for them in the tournament (src/platform/evolution_chart.c, src/platform/species_icons.c)
+--- a/src/main/game_menu.c
++++ b/src/main/game_menu.c
+@@ -1658,6 +1658,12 @@
+ 	return 0;
+ }
+ 
++int32_t dwChartOn(void); /* port: src/platform/evolution_chart.c */
++void dwChartTick(void);
++void dwChartRender(void);
++void dwChartBox(int32_t chart);
++int32_t dwChartRaised(int32_t type);
++
+ void tickPlayerMenu(void)
+ {
+ 	RECT finalPos;
+@@ -1710,7 +1716,9 @@
+ 			CHART_SELECTED_DIGIMON = -1;
+ 		}
+ 
+-		if (PLAYER_MENU_STATE == 1) {
++		if (PLAYER_MENU_STATE == 1 && dwChartOn()) { /* port */
++			dwChartTick();
++		} else if (PLAYER_MENU_STATE == 1) {
+ 			if (MENU_STATE == 2) {
+ 				previousRow = CHART_SELECTED_COLUMN;
+ 				previousColumn = CHART_SELECTED_ROW;
+@@ -1787,7 +1795,7 @@
+ 				}
+ 				CHART_SELECTED_DIGIMON = i + 1;
+ 				if (isKeyDown(CONFIRM_BUTTON) != 0) {
+-					if (hasDigimonRaised(
++					if (dwChartRaised(
+ 						    (uint16_t)CHART_SELECTED_DIGIMON) != 0) {
+ 						if (CHART_SELECTED_COLUMN < 3) {
+ 							selectorX =
+@@ -1934,12 +1942,17 @@
+ 	PlayerTabs tabs;
+ 
+ 	tabs = MAIN_D_801342A4;
++	dwChartBox(PLAYER_MENU_STATE == 1); /* port */
+ 	switch (PLAYER_MENU_STATE) {
+ 	case 0:
+ 		renderPlayerInfoView();
+ 		break;
+ 	case 1:
+-		renderEvoChartView();
++		if (dwChartOn()) { /* port */
++			dwChartRender();
++		} else {
++			renderEvoChartView();
++		}
+ 		break;
+ 	case 2:
+ 		renderMedalView();
+@@ -2932,7 +2945,7 @@
+ 		/* fall through */
+ 	case 1:
+ 		for (i = 0; i < NUM_EVO_CHART_DIGIMON; i++) {
+-			if (hasDigimonRaised((i + 1) & 0xffff)) {
++			if (dwChartRaised((i + 1) & 0xffff)) {
+ 				shift = 0;
+ 				if ((i + 1 == CHART_SELECTED_DIGIMON) && (1 < MENU_STATE) &&
+ 				    ((PLAYTIME_FRAMES % 10) < 5)) {
+@@ -3115,7 +3128,7 @@
+ 	for (j = 0; j < fromCount; j++) {
+ 		id = EVOLUTION_PATHS[CHART_SELECTED_DIGIMON - 1].from[j];
+ 		if (id > 0) {
+-			if (hasDigimonRaised(id & 0xffff) == 1) {
++			if (dwChartRaised(id & 0xffff) == 1) {
+ 				renderRectPolyFT4(fromSprites->posX, fromSprites->posY,
+ 				                  0x10, 0x10,
+ 				                  EVO_CHART_BOXES[id - 1].u,
+@@ -3133,7 +3146,7 @@
+ 	for (j = 0; j < toCount; j++) {
+ 		id = EVOLUTION_PATHS[CHART_SELECTED_DIGIMON - 1].to[j];
+ 		if (id > 0) {
+-			if (hasDigimonRaised(id & 0xffff) == 1) {
++			if (dwChartRaised(id & 0xffff) == 1) {
+ 				renderRectPolyFT4(toSprites->posX, toSprites->posY,
+ 				                  0x10, 0x10,
+ 				                  EVO_CHART_BOXES[id - 1].u,
+--- a/src/main/ui.c
++++ b/src/main/ui.c
+@@ -104,8 +104,28 @@
+ 	}
+ }
+ 
++/* port: a box wider than the screen of the PS1 may use the widescreen margins */
++int32_t dwChartWide(int32_t box);
++void dw_hud_begin(int side);
++void dw_hud_end(void);
++
++static void dwBoxStatic(int16_t instanceId);
+ void renderUIBoxStatic(instanceId)
+ 	int16_t instanceId;
++{
++	int32_t wide;
++
++	wide = dwChartWide(instanceId);
++	if (wide) {
++		dw_hud_begin(4);
++	}
++	dwBoxStatic(instanceId);
++	if (wide) {
++		dw_hud_end();
++	}
++}
++
++static void dwBoxStatic(int16_t instanceId)
+ {
+ 	RECT *rect;
+ 	POLY_F4 *p;
+@@ -365,6 +385,12 @@
+ 		x2 = x1;
+ 		y2 = (start->y + start->h) + fr * ((final->y + final->h) - (start->y + start->h)) / (4 * 4096);
+ 	}
++	if (dwChartWide(instanceId)) {
++		dw_hud_begin(4);
++	}
+ 	drawLine3P(0x808080, x0, y0, x1, y1, x2, y2, 6 - instanceId, 0);
+ 	drawLine3P(0x808080, x2, y2, x0, y2, x0, y0, 6 - instanceId, 0);
+-}
++	if (dwChartWide(instanceId)) {
++		dw_hud_end();
++	}
++}
+--- a/src/std/std_main.c
++++ b/src/std/std_main.c
+@@ -3058,6 +3058,8 @@
+ 	addObject(0x1b0, i, STD_tickBracketHitFlash, 0);
+ }
+ 
++void dwBracketIcon(POLY_FT4 *p, int32_t type); /* port: src/platform/species_icons.c */
++
+ void STD_renderBracketDigimon(int16_t id)
+ {
+ 	POLY_FT4 *prim;
+@@ -3105,6 +3107,7 @@
+ 		swapShort(&prim->x2, &prim->x3);
+ 		STD_setFlippedUV(prim, prim->u0, w, h);
+ 	}
++	dwBracketIcon(prim, tile); /* port */
+ 	AddPrim(ACTIVE_ORDERING_TABLE->org + 5, prim++);
+ 	GsSetWorkBase((PACKET *)prim);
+ }
+--- a/src/std/std_setup.c
++++ b/src/std/std_setup.c
+@@ -255,6 +255,10 @@
+ 	STD_loadWinLoseModel();
+ 	loadTIMFile(STD_GRADES[arg[0]], GENERAL_BUFFER_PTR);
+ 	STD_loadTIMToVRAM(STD_PATH_STDDAT_STDTIM_BIN);
++	{ /* port: icons that the disc lacks */
++		void dwBracketIcons(void);
++		dwBracketIcons();
++	}
+ 	loadTIMFile(STD_PATH_STDDAT_TIME_TIM, GENERAL_BUFFER);
+ 	STD_initializeFinisherAuraModel(STD_FINISHER_TIM, STD_FINISHER_MODEL);
+ 	STD_initializePoisonBubble();

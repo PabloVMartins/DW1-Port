@@ -170,6 +170,8 @@ static const NewPartner *find(int type)
 	return NULL;
 }
 int dw_new_partner_donor(int type) { const NewPartner *p = find(type); return p ? p->donor : 0; }
+/* WereGarurumon has a name, but no model */
+int dw_is_partner_species(int type) { return type > 0 && type < NUM_DIGIMON && (type < NEW_FIRST || find(type)) && DIGIMON_DATA[type].boneCount > 0; }
 
 /* The finisher: the disc gives it only to a few of them, the others learn their donor's.
  * It takes the place after the last move, so its animation (46 + place) comes from care_anims.c. */
@@ -316,9 +318,12 @@ DigimonId *dwEvolutionTargets(int32_t type)
 }
 
 /* flag "has been raised": 512 + type up to 62, as in the original. The flags after 574 are used by the
- * story, so the new partners have the free ones from 717 (717 to 766) */
+ * story, so the new partners have the free ones from 717 (717 to 766). The original game has none for
+ * 63 to 65: they use 765 (nobody is 114) and the last two free ones */
 int32_t dwRaisedTrigger(int32_t type)
 {
+	static const int16_t no_flag[3] = { 765, 797, 798 };
+	if (type >= NUM_EVOLVING_DIGIMON && type < NEW_FIRST) return no_flag[type - NUM_EVOLVING_DIGIMON];
 	if (type >= 0 && type < NUM_EVOLVING_DIGIMON) return TRIGGER_RAISED_BASE + type;
 	return find(type) ? 717 + type - NEW_FIRST : -1;
 }

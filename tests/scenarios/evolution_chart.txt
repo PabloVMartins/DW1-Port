@@ -1,0 +1,51 @@
+# Chart of the player menu with every species, its page with more links than the original had room for, and
+# back to the field. Then "Evolve now" with the species that the partner already is: nothing may happen.
+set videos 0
+set widescreen 1
+set expanded 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+985 0
+panel 840 a 1 7 0 0
+do 850 become 40
+do 900 teleport 1 0
+1100 10
+1106 0
+1160 2000
+1166 0
+1220 2000
+1226 0
+1280 40
+1286 0
+1340 2000
+1346 0
+1400 40
+1406 0
+# Fresh and Mega: the bands at both ends reach the widescreen margins
+lit 1440 38 42 20 150
+lit 1440 370 42 18 150
+1460 40
+1466 0
+# the box of the page
+lit 1520 34 42 40 170
+1540 10
+1546 0
+1600 10
+1606 0
+1660 10
+1666 0
+1720 10
+1726 0
+expect 1780 tamer=0 partner=1 digimon=40
+do 1790 evolve 40
+expect 1850 tamer=0 partner=1 game=0
+end 1860

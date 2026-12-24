@@ -35,7 +35,7 @@ exceção) e endereços fixos de RAM (janela de 2 MB em `0x80000000`).
 - **Evoluções expandidas:** 49 Digimon que o jogo original só usa como inimigos podem ser criados
   (Tentomon, Myotismon, WaruMonzaemon...), com requisitos próprios, e existe um nível **Mega** depois do
   Ultimate: Machinedramon, Phoenixmon, HerculesKabuterimon e MetalEtemon. Todas as evoluções originais continuam possíveis. As novas ficam em
-  `src/platform/evolution_tree.c`.
+  `src/platform/evolution_tree.c`. O quadro do menu do jogador mostra todos.
 - **Digimon 3D no cenário:** Digimon que o jogo desenha como figura plana (Punimon no sofá da
   casa do Jijimon, Tanemon no canteiro, Coelamon na barraca de itens de File City) aparecem com
   os modelos 3D do próprio jogo.
@@ -66,7 +66,7 @@ Aperte **F1** no teclado ou **Select** no controle durante o jogo para mudar ima
 
 ### Painel de testes
 
-Ligue o **Painel de testes** na aba Mods do menu inicial ou no grupo Extras do F1 (`test_panel = 1` no `DigimonWorld.ini`) para ter mais grupos no painel do F1 (teclado, mouse e controle). Eles só aparecem com uma partida aberta, não na tela de título. **Tab** troca de grupo, **↑/↓** escolhe a linha, **←/→** muda o valor (**Shift** = passo grande), **Enter** executa uma ação. Clique em um número para digitá-lo. Listas longas (Digimon, técnicas, mapas, itens) abrem um seletor com busca. Grupos: stats e cuidado do parceiro, evolução e técnicas, teleporte e tempo (mais flags da história), itens e dinheiro. Evoluir e teleportar só funcionam no campo, fora de menus e cenas. As alterações valem direto no save atual.
+Ligue o **Painel de testes** na aba Mods do menu inicial ou no grupo Extras do F1 (`test_panel = 1` no `DigimonWorld.ini`) para ter mais grupos no painel do F1 (teclado, mouse e controle). Eles só aparecem com uma partida aberta, não na tela de título. **Tab** troca de grupo, **↑/↓** escolhe a linha, **←/→** muda o valor (**Shift** = passo grande), **Enter** executa uma ação. Clique em um número para digitá-lo. Listas longas (Digimon, técnicas, mapas, itens) abrem um seletor com busca. Grupos: stats e cuidado do parceiro, evolução e técnicas, teleporte e tempo (mais flags da história), itens e dinheiro. **Quadro completo** mostra todos os Digimon no quadro sem mudar o save. Evoluir e teleportar só funcionam no campo, fora de menus e cenas. As alterações valem direto no save atual.
 
 ## Compilar
 
