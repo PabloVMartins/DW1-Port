@@ -21,6 +21,9 @@ CONTROLES
   F1, ou Select no controle (L3+R3 na batalha) = configuracoes durante o jogo.
   Alt+Enter = tela cheia. F12 = salva uma foto da tela em PNG na pasta Screenshots. Feche pelo X da janela.
 
+Evolucoes expandidas (aba Mods, ligada por padrao): 23 Digimon que eram so inimigos podem ser
+criados, existe o nivel Mega, e o quadro do menu do jogador mostra todos os Digimon.
+
 F10 durante o jogo: mostra no titulo da janela quanto tempo cada quadro leva
 (media, pior caso e quantos passaram do limite de 16,7 ms). Aperte de novo para esconder.
 
