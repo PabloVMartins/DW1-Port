@@ -5,6 +5,8 @@
  *   *.MMD          model and animations, in the game's own format
  *   *.TIM          texture (0x4800 bytes, as one entry of ALLTIM.TIM)
  *   *.VHB          optional: its own voice in battle, as one entry of VBALL.VHB (notes 53, 54 and 55)
+ *   *_daily.VHB    optional: its voice outside battles, as one entry of VLALL.VHB (notes 48 sleep, 49 happy,
+ *                  50 startled, 51 refusing, 52 effort)
  *   icon.tim       optional: icon of the chart and the tournament (16x16, 4 bits per pixel)
  *   *skeleton.bin  pairs {object, parent}, one per bone
  * The tables of the game have NUM_DIGIMON_NEW spare rows; dw_new_digimon_load fills them once,
@@ -65,14 +67,17 @@ extern uint8_t STD_INTRO_DIGIMON_NAMES[][14], VS__INTRO_DIGIMON_NAMES[][14];
 #define TIM_SECTOR 128
 #define VHB_SECTOR 160
 #define VHB_SIZE (7 * 2048)                  /* one entry of VBALL.VHB */
+#define DAILY_SECTOR 176
+#define DAILY_SIZE (15 * 2048)               /* one entry of VLALL.VHB */
 #define FIRST_MOVE_ANIM 0x2E
 
 typedef struct {
 	int used, care, body, has_icon;
 	uint16_t icon_colors[16];
 	uint8_t icon[128];
-	uint8_t *mmd, *tim, *vhb;
+	uint8_t *mmd, *tim, *vhb, *daily;
 	uint32_t mmd_size;
+	char daily_file[8];                      /* N180D */
 	char file[8];                            /* name the game asks for: N180 */
 	SkeletonBone bones[64];
 	int has_mouth, has_map;
@@ -113,6 +118,18 @@ static int ends(const char *s, const char *e)
 {
 	size_t a = strlen(s), b = strlen(e);
 	return a >= b && !strcasecmp(s + a - b, e);
+}
+/* a sound bank: header (0xC20 bytes: one program) and samples, inside the file and its place in the sound memory */
+static uint8_t *read_voice(const char *path, uint32_t max, uint32_t samples)
+{
+	uint32_t sz, vb;
+	uint8_t *b = read_all(path, max, &sz), *out = NULL;
+	if (!b) return NULL;
+	vb = rd32(b + 4);
+	if (sz > 0x1000 && rd32(b) == 12 && rd32(b + 12) == 0x56414270 && vb <= 12 + 0x1000 && vb < sz && sz - vb <= samples && (out = calloc(1, max)) != NULL)
+		memcpy(out, b, sz);
+	free(b);
+	return out;
 }
 /* reads up to n numbers (decimal or 0x..); "-" = none = `none` */
 static int numbers(const char *s, int *out, int n, int none)
@@ -167,7 +184,7 @@ static void load_one(const char *root, const char *folder, int t)
 {
 	NewDigimon *d = &slots[t - NUM_DIGIMON_ORIG];
 	DigimonPara *p = &DIGIMON_DATA[t];
-	char path[1400], line[1024], msg[200], mmd[300] = "", tim[300] = "", skel[300] = "", vhb[300] = "";
+	char path[1400], line[1024], msg[200], mmd[300] = "", tim[300] = "", skel[300] = "", vhb[300] = "", daily[300] = "";
 	uint8_t *sk;
 	uint32_t sz, tmd, nobj;
 	struct dirent *e;
@@ -181,6 +198,7 @@ static void load_one(const char *root, const char *folder, int t)
 		if (strlen(e->d_name) >= sizeof mmd) continue;
 		if (ends(e->d_name, ".MMD")) strcpy(mmd, e->d_name);
 		else if (ends(e->d_name, ".TIM") && strcasecmp(e->d_name, "icon.tim")) strcpy(tim, e->d_name);
+		else if (ends(e->d_name, "_daily.VHB")) strcpy(daily, e->d_name);
 		else if (ends(e->d_name, ".VHB")) strcpy(vhb, e->d_name);
 		else if (ends(e->d_name, "skeleton.bin")) strcpy(skel, e->d_name);
 	}
@@ -226,14 +244,13 @@ static void load_one(const char *root, const char *folder, int t)
 	free(sk);
 
 	if (vhb[0]) {
-		uint8_t *b;
 		snprintf(path, sizeof path, "%s/%s/%s", root, folder, vhb);
-		b = read_all(path, VHB_SIZE, &sz);
-		/* header (0xC20 bytes: one program) and samples, inside the file and the sound memory of a fighter */
-		if (b && sz > 0x1000 && rd32(b) == 12 && rd32(b + 12) == 0x56414270 && rd32(b + 4) <= 12 + 0x1000 && rd32(b + 4) < sz && sz - rd32(b + 4) <= 0x2800) {
-			if ((d->vhb = calloc(1, VHB_SIZE)) != NULL) memcpy(d->vhb, b, sz);
-		} else problem(folder, "the .VHB is not a battle voice (at most 14336 bytes, 10240 of samples)");
-		free(b);
+		if (!(d->vhb = read_voice(path, VHB_SIZE, 0x2800))) problem(folder, "the .VHB is not a battle voice (at most 14336 bytes, 10240 of samples)");
+	}
+	if (daily[0]) {
+		snprintf(path, sizeof path, "%s/%s/%s", root, folder, daily);
+		if (!(d->daily = read_voice(path, DAILY_SIZE, 0x7800))) problem(folder, "the _daily.VHB is not a daily voice (at most 30720 bytes)");
+		snprintf(d->daily_file, sizeof d->daily_file, "N%dD", t);
 	}
 	snprintf(path, sizeof path, "%s/%s/icon.tim", root, folder);
 	if ((sk = read_all(path, 0x1000, &sz)) != NULL) {
@@ -372,6 +389,7 @@ const uint16_t *dw_new_species_icon(int t, const uint8_t **pixels)
 	return d->icon_colors;
 }
 char *dwOwnVoice(int32_t t) { const NewDigimon *d = get(t); return d && d->vhb ? (char *)d->file : NULL; }
+char *dwOwnDailyVoice(int32_t t) { const NewDigimon *d = get(t); return d && d->daily ? (char *)d->daily_file : NULL; }
 int dw_new_species(int t) { return get(t) != NULL; }
 int dw_new_species_body(int t, const int8_t **map)
 {
@@ -437,6 +455,11 @@ int32_t dwLookupNewFile(char *name, uint32_t *size)
 	if (t < 0 || t >= NUM_DIGIMON_NEW || !slots[t].used) return 0;
 	if (ends(name, ".MMD")) { *size = slots[t].mmd_size; return SECTOR_BASE + t * SECTOR_STRIDE; }
 	if (ends(name, ".TIM")) { *size = TIM_SIZE; return SECTOR_BASE + t * SECTOR_STRIDE + TIM_SECTOR; }
+	if (ends(name, "D.VHB")) {
+		if (!slots[t].daily) return 0;
+		*size = DAILY_SIZE;
+		return SECTOR_BASE + t * SECTOR_STRIDE + DAILY_SECTOR;
+	}
 	if (ends(name, ".VHB") && slots[t].vhb) { *size = VHB_SIZE; return SECTOR_BASE + t * SECTOR_STRIDE + VHB_SECTOR; }
 	return 0;
 }
@@ -451,9 +474,9 @@ int dw_new_digimon_sector(uint32_t lba, uint8_t *out)
 	s = (lba - SECTOR_BASE) % SECTOR_STRIDE;
 	memset(out, 0, 2048);
 	if (!d->used) return 1;
-	src = s >= VHB_SECTOR ? d->vhb : s >= TIM_SECTOR ? d->tim : d->mmd;
-	size = s >= VHB_SECTOR ? VHB_SIZE : s >= TIM_SECTOR ? TIM_SIZE : d->mmd_size;
-	off = (s >= VHB_SECTOR ? s - VHB_SECTOR : s >= TIM_SECTOR ? s - TIM_SECTOR : s) * 2048;
+	src = s >= DAILY_SECTOR ? d->daily : s >= VHB_SECTOR ? d->vhb : s >= TIM_SECTOR ? d->tim : d->mmd;
+	size = s >= DAILY_SECTOR ? DAILY_SIZE : s >= VHB_SECTOR ? VHB_SIZE : s >= TIM_SECTOR ? TIM_SIZE : d->mmd_size;
+	off = (s >= DAILY_SECTOR ? s - DAILY_SECTOR : s >= VHB_SECTOR ? s - VHB_SECTOR : s >= TIM_SECTOR ? s - TIM_SECTOR : s) * 2048;
 	if (src && off < size) memcpy(out, src + off, size - off < 2048 ? size - off : 2048);
 	return 1;
 }
@@ -474,6 +497,7 @@ void dwEvolutionVoice(int32_t type, int32_t frame, int32_t busy)
 	loaded = 1;
 	if (dwOwnVoice(type)) loadVHBFile(4, dwOwnVoice(type), battle, 0, 7);
 	else loadVHBFile(4, "VBALL", battle, DIGIMON_VBALL_SOUND_ID[type] * 7, 7);
+	if (dwOwnDailyVoice(type)) { loadVHBFile(3, dwOwnDailyVoice(type), daily, 0, 15); return; }
 	if (type < NUM_PARTNER_DIGIMON || DIGIMON_VLALL_SOUND_ID[type]) id = DIGIMON_VLALL_SOUND_ID[type];
 	loadVHBFile(3, "VLALL", daily, id * 15, 15);
 }
