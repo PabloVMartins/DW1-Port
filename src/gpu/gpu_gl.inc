@@ -78,6 +78,8 @@ typedef intptr_t GLsizeiptr;
 #define GLF(ret, name, args) static ret (GLAPI_CC *p_##name) args;
 #define GL_FUNCS \
     GLF(void, glGenTextures, (GLsizei, GLuint *)) \
+    GLF(void, glDeleteTextures, (GLsizei, const GLuint *)) \
+    GLF(void, glDeleteFramebuffers, (GLsizei, const GLuint *)) \
     GLF(void, glBindTexture, (GLenum, GLuint)) \
     GLF(void, glTexImage2D, (GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void *)) \
     GLF(void, glTexSubImage2D, (GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void *)) \
@@ -140,6 +142,7 @@ static GLint ggl_u_size, ggl_u_pass, ggl_u_abr, ggl_u_chk, ggl_pu_rect;
 static GLuint ggl_tex_smain, ggl_tex_swide, ggl_fb_smain, ggl_fb_swide;   /* copies for the mask test */
 static int ggl_dx0 = 1 << 30, ggl_dy0 = 1 << 30, ggl_dx1 = -1, ggl_dy1 = -1;   /* original VRAM changed */
 static int ggl_ptex_w, ggl_ptex_h;
+static GLuint b_fb = (GLuint)-1;   /* target of the current batch */
 
 typedef struct {
     float x, y, u, v, r, g, b;
@@ -304,12 +307,27 @@ static GLuint ggl_newfb(GLuint tex)
 }
 
 /* framebuffers for scale S and margin M (called by gpu_set_scale) */
+static void ggl_drop(void)      /* before a change of scale or margin with the game open */
+{
+    GLuint t[4] = { ggl_tex_main, ggl_tex_smain, ggl_tex_wide, ggl_tex_swide };
+    GLuint f[4] = { ggl_fb_main, ggl_fb_smain, ggl_fb_wide, ggl_fb_swide };
+    ggl_on = 0;
+    if (!ggl_ready || !ggl_tex_main) return;
+    p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    p_glDeleteFramebuffers(4, f); p_glDeleteTextures(4, t);
+    ggl_tex_main = ggl_tex_smain = ggl_tex_wide = ggl_tex_swide = 0;
+    ggl_fb_main = ggl_fb_smain = ggl_fb_wide = ggl_fb_swide = 0;
+    b_fb = (GLuint)-1;
+}
+
 static void ggl_setup(int S, int M)
 {
     ggl_S = S; ggl_M = M;
     if (!ggl_tex_vram) {
         ggl_tex_vram = ggl_newtex(GPU_VRAM_W, GPU_VRAM_H, GL_R16UI, GL_RED_INTEGER, GL_UNSIGNED_SHORT, GL_NEAREST);
         ggl_tex_atlas = ggl_newtex(128, 128 * 64, GL_R8UI, GL_RED_INTEGER, GL_UNSIGNED_BYTE, GL_NEAREST);
+    }
+    if (!ggl_tex_main) {
         ggl_tex_main = ggl_newtex(GPU_VRAM_W * S, GPU_VRAM_H * S, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
         ggl_fb_main = ggl_newfb(ggl_tex_main);
         ggl_tex_smain = ggl_newtex(GPU_VRAM_W * S, GPU_VRAM_H * S, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
@@ -355,7 +373,6 @@ static void ggl_sync_vram(const Gpu *g)
 }
 
 /* ---- batch of triangles with the same target/clip/blend ---- */
-static GLuint b_fb = (GLuint)-1;
 static int b_sx, b_sy, b_sw, b_sh, b_abr = -1, b_w, b_h, b_chk;
 
 static void ggl_draw_batch(void)

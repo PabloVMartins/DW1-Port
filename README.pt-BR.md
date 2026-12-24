@@ -56,9 +56,13 @@ quadro a quadro e `--replay` repete a partida, com as configurações e as açõ
 do memory card (formato e cenários de teste: [docs/RECORDINGS.md](docs/RECORDINGS.md), em inglês);
 `--debug` gera log detalhado.
 
-### Painel de testes (F1)
+### Configurações no jogo (F1 ou Select)
 
-Ligue o **Painel de testes** na aba Mods do menu (`test_panel = 1` no `DigimonWorld.ini`) e aperte **F1** no jogo para abrir um painel sobre a janela (teclado e mouse); o jogo continua rodando, mas ignora a própria entrada enquanto o painel está aberto. **Tab** troca de grupo, **↑/↓** escolhe a linha, **←/→** muda o valor (**Shift** = passo grande), **Enter** executa uma ação. Clique em um número para digitá-lo. Listas longas (Digimon, técnicas, mapas, itens) abrem um seletor com busca. Grupos: stats e cuidado do parceiro, evolução e técnicas, teleporte e tempo (mais flags da história), itens e dinheiro. Evoluir e teleportar só funcionam no campo, fora de menus e cenas. As alterações valem direto no save atual.
+Aperte **F1** no teclado ou **Select** no controle durante o jogo para mudar imagem, som, teclado, controle e extras. As mudanças valem na hora e ficam gravadas no `DigimonWorld.ini`. O jogo continua rodando, mas ignora a própria entrada enquanto o painel está aberto. Na batalha, o Select mantém a função original (mostra as barras de vida dos inimigos): pause com Start antes, ou use L3+R3. A escolha entre placa de vídeo e processador, o som ligado/desligado e o idioma ficam no menu inicial.
+
+### Painel de testes
+
+Ligue o **Painel de testes** na aba Mods do menu inicial ou no grupo Extras do F1 (`test_panel = 1` no `DigimonWorld.ini`) para ter mais grupos no painel do F1 (teclado, mouse e controle). Eles só aparecem com uma partida aberta, não na tela de título. **Tab** troca de grupo, **↑/↓** escolhe a linha, **←/→** muda o valor (**Shift** = passo grande), **Enter** executa uma ação. Clique em um número para digitá-lo. Listas longas (Digimon, técnicas, mapas, itens) abrem um seletor com busca. Grupos: stats e cuidado do parceiro, evolução e técnicas, teleporte e tempo (mais flags da história), itens e dinheiro. Evoluir e teleportar só funcionam no campo, fora de menus e cenas. As alterações valem direto no save atual.
 
 ## Compilar
 

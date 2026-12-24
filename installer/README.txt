@@ -18,6 +18,7 @@ CONTROLS
   The music keeps playing between screens that use the same music.
   Digimon the game used to draw as flat pictures (like the one on the sofa in Jijimon's house)
   are shown with the game's own 3D models; this can be turned off in the Mods tab.
+  F1, or Select on the controller (L3+R3 in battle) = settings while playing.
   Alt+Enter = fullscreen. F12 = saves a PNG screenshot in the Screenshots folder. Close the game
   with the window's X.
 

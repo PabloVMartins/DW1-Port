@@ -1,0 +1,62 @@
+# port: the camera follows a change of the widescreen setting with the game open
+--- a/src/main/map.c
++++ b/src/main/map.c
+@@ -4712,6 +4712,46 @@
+ 	unloadMapParts();
+ }
+ 
++/* port: the widescreen setting changed with the game open: places the camera again, as when the map is loaded
++   (otherwise it keeps the old limits until the player walks) */
++int dw_recenter_camera;
++static void dwRecenterCamera(void)
++{
++	dw_recenter_camera = 0;
++	MOD_INTERP_MAP_GEN++;
++	MAP_TILE_DATA.cameraX = ((MAP_TILE_DATA.width * 128) / 2) - 160;
++	MAP_TILE_DATA.cameraY = ((MAP_TILE_DATA.height * 128) / 2) - 120;
++	DRAW_OFFSET_LIMIT_X_MAX = MAP_TILE_DATA.cameraX + 160;
++	DRAW_OFFSET_LIMIT_X_MIN = -(MAP_TILE_DATA.width * 128 - 320 - DRAW_OFFSET_LIMIT_X_MAX);
++	DRAW_OFFSET_LIMIT_Y_MAX = MAP_TILE_DATA.cameraY + 120;
++	DRAW_OFFSET_LIMIT_Y_MIN = -(MAP_TILE_DATA.height * 128 - 240 - DRAW_OFFSET_LIMIT_Y_MAX);
++	PLAYER_OFFSET_X = DRAWING_OFFSET_X = 160;
++	PLAYER_OFFSET_Y = DRAWING_OFFSET_Y = 120;
++
++	initializeDrawingOffsets(MAP_TILE_DATA.tiles);
++
++	MAP_TILE_X = MAP_TILE_DATA.cameraX / 128;
++	if (MAP_TILE_DATA.width < 5) {
++		MAP_TILE_X = 0;
++	} else if ((MAP_TILE_X + 4) > MAP_TILE_DATA.width) {
++		MAP_TILE_X -= (MAP_TILE_X + 4) - MAP_TILE_DATA.width;
++	}
++
++	PREV_TILE_X = MAP_TILE_X;
++
++	MAP_TILE_Y = MAP_TILE_DATA.cameraY / 128;
++	if (MAP_TILE_DATA.height < 4) {
++		MAP_TILE_Y = 0;
++	} else if ((MAP_TILE_Y + 3) > MAP_TILE_DATA.height) {
++		MAP_TILE_Y -= (MAP_TILE_Y + 3) - MAP_TILE_DATA.height;
++	}
++
++	PREV_TILE_Y = MAP_TILE_Y;
++
++	uploadMapTileImages(MAP_TILE_DATA.tiles,
++			    MAP_TILE_X + ((long)MAP_TILE_Y * MAP_TILE_DATA.width));
++}
++
+ void tickCameraFollowPlayer(void)
+ {
+ 	SVECTOR worldPos;
+@@ -4720,6 +4760,11 @@
+ 	int16_t oldCameraX;
+ 	int16_t oldCameraY;
+ 
++	if (dw_recenter_camera && GAME_STATE == 0 && CAMERA_FOLLOW_PLAYER == 1 && tamerGetState() == 0 &&
++	    IS_SCRIPT_PAUSED == 1 && MAP_TILE_DATA.width > 0) {
++		dwRecenterCamera();
++	}
++
+ 	if ((GAME_STATE == 0) &&
+ 	    (CAMERA_FOLLOW_PLAYER == 1) &&
+ 	    (tamerGetState() == 0) &&

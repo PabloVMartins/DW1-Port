@@ -18,6 +18,7 @@ uint32_t dw_pad_script;   /* automatic input (tests): ORed into the state */
 #include <string.h>
 #include "config.h"
 static SDL_Gamepad *pad;
+void dw_present_toggle_panel(void);   /* present.c */
 /* mapping from DigimonWorld.ini, in dw_cfg_button_names order */
 static const uint32_t bit_of[DW_NBUTTONS] = { P_UP, P_DOWN, P_LEFT, P_RIGHT, P_CRO, P_CIR, P_SQU, P_TRI,
                                               P_L1, P_R1, P_L2, P_R2, P_STA, P_SEL };
@@ -65,12 +66,14 @@ static void build_map(void)
         }
     }
 }
+void dw_pad_remap(void) { mapped = 0; }   /* the commands changed in the F1 panel */
 #endif
 
 uint32_t dw_pad_state(void)
 {
     uint32_t b = dw_pad_script;
-    if (dwc_open) return 0;    /* test panel open: the game receives no input */
+    static int let_go;         /* panel just closed: the button that closed it does not reach the game */
+    if (dwc_open) { let_go = 1; return 0; }    /* panel open: the game receives no input */
 #ifdef DW_HAVE_SDL3
     const bool *k;
     if (!SDL_WasInit(SDL_INIT_VIDEO)) return b;
@@ -108,7 +111,10 @@ uint32_t dw_pad_state(void)
         }
     }
     if (pad) {
-        int i, j;
+        static int was;
+        uint32_t keyboard = b;
+        int i, j, sel;
+        b = 0;
         for (i = 0; i < DW_NBUTTONS; i++)
             for (j = 0; j < MAXK; j++) {
                 int v = padb[i][j];
@@ -123,8 +129,13 @@ uint32_t dw_pad_state(void)
             if (y < -16000) b |= P_UP;
             if (y > 16000) b |= P_DOWN;
         }
+        sel = (b & P_SEL) != 0;   /* Select of the controller opens the settings (the keyboard has F1) */
+        i = sel && !was; was = sel;
+        b |= keyboard;
+        if (i && !let_go && dwc_select_free()) { dw_present_toggle_panel(); let_go = 1; return 0; }
     }
 #endif
+    if (let_go) { if (b) return 0; let_go = 0; }
     return b;
 }
 

@@ -64,12 +64,13 @@ static void sp_read_sector(uint32_t lba, uint8_t *out)
 }
 static uint32_t cur_lba;
 static int cur_mode;        /* last CdlSetmode */
+int dw_cd_movies_possible = 1;
 int dw_cd_enable_movies = 1;  /* 0: CdSearchFile does not find .STR (the game skips the video) */
 
 void dw_cd_attach(Disc *d)
 {
     g_disc = d;
-    if (d->fmt != DISC_FMT_RAW2352) dw_cd_enable_movies = 0;   /* 2048-byte .iso: no raw sectors for the videos */
+    if (d->fmt != DISC_FMT_RAW2352) dw_cd_enable_movies = dw_cd_movies_possible = 0;   /* 2048-byte .iso: no raw sectors for the videos */
 }
 
 static int bcd(int v) { return ((v / 10) << 4) | (v % 10); }

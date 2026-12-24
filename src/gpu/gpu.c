@@ -50,6 +50,7 @@ static void ggl_fill_margins(Gpu *g, int y, int h, uint16_t c);
 static void ggl_dirty(int x, int y, int w, int h);
 static int ggl_read_display(const Gpu *g, uint32_t *out, int max_w, int max_h, int *w, int *h);
 static void ggl_setup(int S, int M);
+static void ggl_drop(void);
 int ggl_is_ready(void);
 static inline uint16_t *hvp(const Gpu *g, int X, int Y);
 #define HV(g, X, Y) (*hvp((g), (X), (Y)))
@@ -1012,6 +1013,7 @@ void gpu_set_scale(Gpu *g, int s)
     if (s < 1) s = 1;
     if (s > 4) s = 4;
     gpu_hflush(g);
+    ggl_drop();
     free(g->hv);
     g->hv = NULL;
     g->hs = 1;

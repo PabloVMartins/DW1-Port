@@ -1,0 +1,19 @@
+# port: tells the F1 panel when a game is in progress
+--- a/src/main/main.c
++++ b/src/main/main.c
+@@ -3478,8 +3478,13 @@
+ #if VERSION_EQUAL_OR_NEWER(US)
+ 		recalculatePPandArena();
+ #endif
+-		while (MAIN_STATE != 3) {
+-			gameLoop();
++		{
++			extern int dw_game_running; /* port: the test groups of the F1 panel need a game in progress */
++			dw_game_running = 1;
++			while (MAIN_STATE != 3) {
++				gameLoop();
++			}
++			dw_game_running = 0;
+ 		}
+ 		cleanupGame();
+ 		finalizeMusic();
