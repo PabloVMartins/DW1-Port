@@ -379,7 +379,26 @@ typedef struct {
     int tw_mask_x, tw_mask_y, tw_off_x, tw_off_y;
     int set_mask, check_mask;
 } HState;
-typedef struct { const Gpu *g; HState st; int y0, y1; } HCtx;
+typedef struct { double c, dx, dy, lo, hi, e[3]; int thin; } HPlane;   /* depth over the picture: c + dx*X + dy*Y, within lo..hi; e: see HZ_EDGE */
+typedef struct { const Gpu *g; HState st; int y0, y1; int zm; uint32_t zep; HPlane zp; } HCtx;
+
+/* ---- depth of the 3D models ----
+   The PS1 has no depth buffer: the game sorts whole polygons by their average distance, so
+   pieces of a model that touch or cross come out in the wrong order. The original resolution
+   hides most of it; the higher ones do not. With precise geometry, the polygons of models are
+   also compared pixel by pixel. Everything else keeps the order of the list and erases the
+   depth under it, so scenery, effects and windows cover the models as before.
+   Depth is HZ_NEAR / distance (bigger = closer), linear on the screen. On the CPU each value
+   carries the number of the ordering table in its top 8 bits, which saves clearing it. */
+#define HZ_NEAR 128.0
+#define HZ_RANK 0.02   /* a polygon counts as this much closer than the one drawn before it: ties keep the original order */
+#define HZ_THIN 0.999  /* polygons seen almost from the side: just behind their farthest vertex */
+#define HZ_EDGE 0.991  /* the border that closes gaps (0.75 subpixel around the polygon) counts as a little farther
+                          than the edge it comes from: it fills holes but never covers a real surface */
+enum { HZ_OFF, HZ_SOLID, HZ_TEST };   /* not a model / tests and writes / only tests (semi-transparent) */
+static uint32_t *hz_main, *hz_wide;
+static uint32_t hz_epoch = 1;
+static int hz_rank;
 
 /* position in the big VRAM, wrapping around the edges (3x is not a power of 2: uses a remainder) */
 int gpu_ws_margin;
@@ -399,6 +418,74 @@ static inline uint16_t *hvp(const Gpu *g, int X, int Y)
     if (g->hs & (g->hs - 1)) { X %= W; if (X < 0) X += W; Y %= H; if (Y < 0) Y += H; }
     else { X &= W - 1; Y &= H - 1; }
     return &g->hv[(size_t)Y * (size_t)W + (size_t)X];
+}
+
+/* depth of the pixel p of the big image */
+static inline uint32_t *hz_at(const Gpu *g, const uint16_t *p)
+{
+    size_t n = g->wsb ? (size_t)((WS_W + 2 * g->ws_m) * g->hs) * (size_t)(WS_H * g->hs) : 0;
+    if (n && p >= g->wsb && p < g->wsb + n) return hz_wide ? &hz_wide[p - g->wsb] : NULL;
+    return hz_main ? &hz_main[p - g->hv] : NULL;
+}
+
+/* o: edge values of the polygon without the border (a pixel right on an edge belongs to only one
+   of the two polygons that share it: top-left rule); outside it, uses the depth of the nearest edge */
+#define UV_IN (1.0 / 64)   /* the highest u or v of a polygon belongs to the texel after it (garbage or another piece) */
+static inline double uv_top(double lo, double hi) { return hi > lo ? hi - UV_IN : hi; }
+
+/* The texels right on the edges of a piece of texture often show what is around it. For the border
+   that closes gaps and for polygons seen almost from the side, which would show only those texels:
+   coordinates of the vertices with every edge moved one texel inwards. */
+static void uv_inset(const Vtx *a, const Vtx *b, const Vtx *c, double uv[3][2])
+{
+    const Vtx *v[3] = { a, b, c };
+    double la = hypot(b->u - c->u, b->v - c->v), lb = hypot(c->u - a->u, c->v - a->v), lc = hypot(a->u - b->u, a->v - b->v);
+    double l = la + lb + lc, area2 = fabs((double)(b->u - a->u) * (c->v - a->v) - (double)(b->v - a->v) * (c->u - a->u));
+    double cu, cv, t;
+    int k;
+    if (l < 1e-6) { for (k = 0; k < 3; k++) { uv[k][0] = v[k]->u; uv[k][1] = v[k]->v; } return; }
+    cu = (la * a->u + lb * b->u + lc * c->u) / l; cv = (la * a->v + lb * b->v + lc * c->v) / l;   /* incentre */
+    t = area2 > l ? 1 - l / area2 : 0;        /* 1 texel / inradius */
+    for (k = 0; k < 3; k++) { uv[k][0] = cu + (v[k]->u - cu) * t; uv[k][1] = cv + (v[k]->v - cv) * t; }
+}
+
+static inline int hz_pass(const HCtx *cx, uint32_t *zp, double d, const double *ed, int64_t o0, int64_t o1, int64_t o2)
+{
+    uint32_t v;
+    if ((o0 | o1 | o2) < 0) {
+        double w0 = o0 > 0 ? (double)o0 : 0, w1 = o1 > 0 ? (double)o1 : 0, w2 = o2 > 0 ? (double)o2 : 0, w = w0 + w1 + w2;
+        d = w > 0 ? (w0 * ed[0] + w1 * ed[1] + w2 * ed[2]) / w : cx->zp.lo * HZ_EDGE;
+    } else d = d < cx->zp.lo ? cx->zp.lo : d > cx->zp.hi ? cx->zp.hi : d;
+    v = ((cx->zep % 255 + 1) << 24) | (uint32_t)(d * 16777215.0);
+    if (v < *zp) return 0;
+    if (cx->zm == HZ_SOLID) *zp = v;
+    return 1;
+}
+
+/* plane of a model polygon, from the unrounded positions (S = scale) */
+static HPlane hz_plane(const Vtx *v, int rank, int S)
+{
+    HPlane pl;
+    double d[3], x[3], y[3], a;
+    int k;
+    pl.thin = 0;
+    for (k = 0; k < 3; k++) {
+        double z = v[k].fz - rank * HZ_RANK;
+        d[k] = z <= HZ_NEAR ? 1.0 : HZ_NEAR / z;
+        x[k] = v[k].fx * S; y[k] = v[k].fy * S;
+    }
+    pl.lo = fmin(d[0], fmin(d[1], d[2])); pl.hi = fmax(d[0], fmax(d[1], d[2]));
+    for (k = 0; k < 3; k++) pl.e[k] = d[k] * HZ_EDGE;
+    a = (x[1] - x[0]) * (y[2] - y[0]) - (y[1] - y[0]) * (x[2] - x[0]);
+    {   /* seen almost from the side (less than about a subpixel high): only fills holes, like the border */
+        double l = 0;
+        for (k = 0; k < 3; k++) l = fmax(l, hypot(x[(k + 1) % 3] - x[k], y[(k + 1) % 3] - y[k]));
+        if (fabs(a) < 1.5 * l || l < 0.01) { pl.dx = pl.dy = 0; pl.c = pl.lo = pl.hi = pl.lo * HZ_THIN; pl.thin = 1; return pl; }
+    }
+    pl.dx = ((d[1] - d[0]) * (y[2] - y[0]) - (d[2] - d[0]) * (y[1] - y[0])) / a;
+    pl.dy = ((d[2] - d[0]) * (x[1] - x[0]) - (d[1] - d[0]) * (x[2] - x[0])) / a;
+    pl.c = d[0] - pl.dx * x[0] - pl.dy * y[0];
+    return pl;
 }
 
 static int h_fetch(const HCtx *cx, int u, int v, int clutx, int cluty)
@@ -456,6 +543,9 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
     int S = g->hs, minx, maxx, miny, maxy, x, y, tl0, tl1, tl2;
     int64_t area, e0r, e1r, e2r, d0x, d1x, d2x, d0y, d1y, d2y;
     double ia, A[6], dAx[6], dAy[6], row[5];
+    double ed[3] = { cx->zp.e[0], cx->zp.e[1], cx->zp.e[2] };
+    double iuv[3][2];
+    int64_t g0 = 0, g1 = 0, g2 = 0;   /* size of the border, in edge values */
     int persp, grow;
     int k;
     if (abs(a.x - b.x) > 1023 || abs(b.x - c.x) > 1023 || abs(a.x - c.x) > 1023) return;
@@ -466,7 +556,7 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
 #undef HSCALE
     area = edge(a.x, a.y, b.x, b.y, c.x, c.y);
     if (area == 0) return;
-    if (area < 0) { Vtx t = b; b = c; c = t; area = -area; }
+    if (area < 0) { Vtx t = b; double z = ed[1]; b = c; c = t; ed[1] = ed[2]; ed[2] = z; area = -area; }
     /* with precise geometry, opaque polygons grow a little to close gaps
        between pieces that the original's rounding hid */
     grow = (!semi && (a.hp == 1 || b.hp == 1 || c.hp == 1)) ? 1 : 0;
@@ -501,21 +591,26 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
         }
     }
     if (grow) {   /* ~0.75 subpixel outwards on each edge (edge value = distance * length) */
-        e0r += (int64_t)ceil(0.75 * sqrt((double)d0x * d0x + (double)d0y * d0y));
-        e1r += (int64_t)ceil(0.75 * sqrt((double)d1x * d1x + (double)d1y * d1y));
-        e2r += (int64_t)ceil(0.75 * sqrt((double)d2x * d2x + (double)d2y * d2y));
+        e0r += g0 = (int64_t)ceil(0.75 * sqrt((double)d0x * d0x + (double)d0y * d0y));
+        e1r += g1 = (int64_t)ceil(0.75 * sqrt((double)d1x * d1x + (double)d1y * d1y));
+        e2r += g2 = (int64_t)ceil(0.75 * sqrt((double)d2x * d2x + (double)d2y * d2y));
     }
+    if (tex && cx->zm) uv_inset(&a, &b, &c, iuv);
     /* UV limits of the polygon: between the original's samples, interpolation may fall on the
        neighbouring texel outside the region (e.g. eyes/mouths swapped by MoveImage); the
        original never reads outside the vertices' range, so we clamp to it */
     {
-        double ulo = imin(a.u, imin(b.u, c.u)), uhi = imax(a.u, imax(b.u, c.u));
-        double vlo = imin(a.v, imin(b.v, c.v)), vhi = imax(a.v, imax(b.v, c.v));
+        double ulo = imin(a.u, imin(b.u, c.u)), uhi = uv_top(ulo, imax(a.u, imax(b.u, c.u)));
+        double vlo = imin(a.v, imin(b.v, c.v)), vhi = uv_top(vlo, imax(a.v, imax(b.v, c.v)));
 #define UCL(x) ((int)((x) < ulo ? ulo : (x) > uhi ? uhi : (x) + 1e-6))
 #define VCL(x) ((int)((x) < vlo ? vlo : (x) > vhi ? vhi : (x) + 1e-6))
     {
         int gour = !(a.r == b.r && b.r == c.r && a.g == b.g && b.g == c.g && a.b == b.b && b.b == c.b);
         int cr = a.r, cg = a.g, cb = a.b;
+        /* the border is outside the polygon: its colour must not leave the range of the vertices */
+        int r0 = imin(a.r, imin(b.r, c.r)), r1 = imax(a.r, imax(b.r, c.r)), g_0 = imin(a.g, imin(b.g, c.g)), g_1 = imax(a.g, imax(b.g, c.g));
+        int b0 = imin(a.b, imin(b.b, c.b)), b1 = imax(a.b, imax(b.b, c.b));
+#define CCL(x, lo, hi) imax(lo, imin(hi, (int)((x) + 1e-6)))
         for (y = miny; y <= maxy; y++) {
             /* span [xs, xe] of the row where the three edges are >= 0 */
             int64_t ee[3] = { e0r, e1r, e2r }, dd[3] = { d0x, d1x, d2x };
@@ -542,6 +637,10 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
                 double rr = A[0] + dAx[0] * n0, rg = A[1] + dAx[1] * n0, rb = A[2] + dAx[2] * n0;
                 double ru = A[3] + dAx[3] * n0, rv = A[4] + dAx[4] * n0, rq = A[5] + dAx[5] * n0;
                 uint16_t *dst = hv_run(g, xs, y, xe - xs + 1);
+                uint32_t *zp = dst && cx->zm ? hz_at(g, dst) : NULL;
+                double zd = cx->zp.c + cx->zp.dx * xs + cx->zp.dy * y;
+#define ZPASS (!zp || hz_pass(cx, zp + (x - xs), zd + cx->zp.dx * (x - xs), ed, \
+                    e0r - g0 + d0x * (x - minx) - !tl0, e1r - g1 + d1x * (x - minx) - !tl1, e2r - g2 + d2x * (x - minx) - !tl2))
                 if (!dst) goto slow;   /* span crosses the buffer edge: pixel by pixel */
                 if (tex && !semi && !st->check_mask && !st->tw_mask_x && !st->tw_mask_y) {
                     /* fast path: opaque texture (with or without lighting), direct read */
@@ -552,20 +651,33 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
                     /* u, v in 16.16 fixed point (the same rounding as the double version) */
                     int32_t fu = (int32_t)floor(ru * 65536.0 + 0.0655), fv = (int32_t)floor(rv * 65536.0 + 0.0655);
                     int32_t dfu = (int32_t)floor(dAx[3] * 65536.0 + 0.5), dfv = (int32_t)floor(dAx[4] * 65536.0 + 0.5);
-                    int32_t flo = (int32_t)ulo << 16, fhi = (int32_t)uhi << 16, glo = (int32_t)vlo << 16, ghi = (int32_t)vhi << 16;
+                    int32_t flo = (int32_t)ulo << 16, fhi = (int32_t)(uhi * 65536), glo = (int32_t)vlo << 16, ghi = (int32_t)(vhi * 65536);
                     (void)rq;
                     for (x = xs; x <= xe; x++, dst++) {
                         int u = ((fu < flo ? flo : fu > fhi ? fhi : fu) >> 16) & 0xFF;
                         int v = ((fv < glo ? glo : fv > ghi ? ghi : fv) >> 16) & 0xFF, texel;
-                        const uint16_t *trow = g->vram[(tpy + v) & 511];
+                        const uint16_t *trow;
+                        if (zp) {   /* border that closes gaps: uses the texture next to the edge, see uv_inset */
+                            double w0 = (double)(e0r - g0 + d0x * (x - minx)), w1 = (double)(e1r - g1 + d1x * (x - minx)), w2 = (double)(e2r - g2 + d2x * (x - minx)), w;
+                            if (w0 < 0 || w1 < 0 || w2 < 0 || cx->zp.thin) {
+                                double pu, pv;
+                                if (w0 < 0) w0 = 0;
+                                if (w1 < 0) w1 = 0;
+                                if (w2 < 0) w2 = 0;
+                                w = w0 + w1 + w2; if (w <= 0) { w = 1; w0 = 1; }
+                                pu = (w0 * iuv[0][0] + w1 * iuv[1][0] + w2 * iuv[2][0]) / w; pv = (w0 * iuv[0][1] + w1 * iuv[1][1] + w2 * iuv[2][1]) / w;
+                                u = UCL(pu) & 0xFF; v = VCL(pv) & 0xFF;
+                            }
+                        }
+                        trow = g->vram[(tpy + v) & 511];
                         if (depth == 0) texel = clut[(clutx + ((trow[(tpx + (u >> 2)) & 1023] >> ((u & 3) * 4)) & 0xF)) & 1023];
                         else if (depth == 1) texel = clut[(clutx + ((trow[(tpx + (u >> 1)) & 1023] >> ((u & 1) * 8)) & 0xFF)) & 1023];
                         else texel = trow[(tpx + u) & 1023];
-                        if (texel) {
+                        if (texel && ZPASS) {
                             if (plain) *dst = (uint16_t)(texel | setm);
                             else {
                                 int mr, mg, mb, tr = texel & 31, tg = (texel >> 5) & 31, tb = (texel >> 10) & 31;
-                                if (gour) { mr = (int)(rr + 1e-6); mg = (int)(rg + 1e-6); mb = (int)(rb + 1e-6); }
+                                if (gour) { mr = CCL(rr, r0, r1); mg = CCL(rg, g_0, g_1); mb = CCL(rb, b0, b1); }
                                 else { mr = cr; mg = cg; mb = cb; }
                                 tr = (tr * mr) >> 7; if (tr > 31) tr = 31;
                                 tg = (tg * mg) >> 7; if (tg > 31) tg = 31;
@@ -585,7 +697,7 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
                     (void)rq;
                     for (x = xs; x <= xe; x++, dst++) {
                         int pr, pg, pb, stp = 0, doblend = semi;
-                        if (gour) { cr = (int)(rr + 1e-6); cg = (int)(rg + 1e-6); cb = (int)(rb + 1e-6); }
+                        if (gour) { cr = CCL(rr, r0, r1); cg = CCL(rg, g_0, g_1); cb = CCL(rb, b0, b1); }
                         if (tex) {
                             /* u, v as in the slow path (accumulated double): no seams at the edges */
                             int u = UCL(ru) & 0xFF, v = VCL(rv) & 0xFF, texel;
@@ -608,6 +720,7 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
                         {
                             uint16_t back = *dst;
                             if (chk && (back & 0x8000)) continue;
+                            if (!ZPASS) continue;
                             if (doblend) {
                                 int br = back & 31, bg = (back >> 5) & 31, bb = (back >> 10) & 31;
                                 switch (abr) {
@@ -629,7 +742,7 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
                             texel = h_fetch(cx, UCL(pu), VCL(pv), clutx, cluty);
                         }
                         if (!tex || texel) {
-                            if (gour) { cr = (int)(rr + 1e-6); cg = (int)(rg + 1e-6); cb = (int)(rb + 1e-6); }
+                            if (gour) { cr = CCL(rr, r0, r1); cg = CCL(rg, g_0, g_1); cb = CCL(rb, b0, b1); }
                             h_put(cx, x, y, cr, cg, cb, tex, texel, semi, raw);
                         }
                         if (gour) { rr += dAx[0]; rg += dAx[1]; rb += dAx[2]; }
@@ -642,6 +755,8 @@ static void h_tri(const HCtx *cx, Vtx a, Vtx b, Vtx c, int tex, int semi, int ra
         }
     }
     }
+#undef ZPASS
+#undef CCL
 #undef UCL
 #undef VCL
     (void)row;
@@ -768,6 +883,9 @@ typedef struct {
     int x, y, w, h, u0, v0, r, gr, b;
     float rfx, rfy;        /* rectangle origin (may have a fraction in the interpolation) */
     const uint8_t *ram;    /* map tile read from memory (widescreen), 128x128 8 bits */
+    uint8_t zm;            /* depth: HZ_OFF, HZ_SOLID, HZ_TEST */
+    uint32_t zep;          /* ordering table it belongs to */
+    int zrank;             /* order among the model polygons */
     uint8_t hud;           /* interface pinned to an edge of the wide screen (may go to the margin) */
     int ox, oy;            /* draw offset when it was recorded */
     HState st;
@@ -804,6 +922,7 @@ static HCmd *h_push(Gpu *g, int type)
     c->type = (uint8_t)type;
     c->st = h_state(g);
     c->ox = g->ofs_x; c->oy = g->ofs_y;
+    c->zep = hz_epoch;
     return c;
 }
 
@@ -828,11 +947,31 @@ static int ws_world(const HCmd *c)
     return c->tex && w >= 64 && h >= 64;                        /* scenery tile */
 }
 
+/* something that is not a model was drawn: erases the depth in the rectangle around it */
+static void hz_erase(const HCtx *cx, const HCmd *c)
+{
+    const Gpu *g = cx->g;
+    int S = g->hs, x0, y0, x1, y1, Y;
+    if (c->type == HC_TRI) {
+        x0 = imin(c->v[0].x, imin(c->v[1].x, c->v[2].x)); x1 = imax(c->v[0].x, imax(c->v[1].x, c->v[2].x)) + 1;
+        y0 = imin(c->v[0].y, imin(c->v[1].y, c->v[2].y)); y1 = imax(c->v[0].y, imax(c->v[1].y, c->v[2].y)) + 1;
+    } else if (c->type == HC_RECT) { x0 = c->x; x1 = c->x + c->w; y0 = c->y; y1 = c->y + c->h; }
+    else return;
+    x0 = imax(x0, cx->st.clip_x1) * S; x1 = (imin(x1, cx->st.clip_x2 + 1)) * S;
+    y0 = imax(imax(y0, cx->st.clip_y1) * S, cx->y0); y1 = imin(imin(y1, cx->st.clip_y2 + 1) * S, cx->y1);
+    for (Y = y0; Y < y1 && x0 < x1; Y++) {
+        uint16_t *p = hv_run(g, x0, Y, x1 - x0);
+        uint32_t *z = p ? hz_at(g, p) : NULL;
+        if (z) memset(z, 0, (size_t)(x1 - x0) * sizeof *z);
+    }
+}
+
 static void h_run_band(Gpu *g, int band)
 {
     int i, span = h_by1 - h_by0;
+    uint32_t zlast = 0;      /* ordering table with models already drawn */
     HCtx cx;
-    cx.g = g;
+    cx.g = g; cx.zm = HZ_OFF; cx.zep = 0; memset(&cx.zp, 0, sizeof cx.zp);
     cx.y0 = h_by0 + (int)((int64_t)span * band / h_nbands);
     cx.y1 = h_by0 + (int)((int64_t)span * (band + 1) / h_nbands);
     if (cx.y0 >= cx.y1) return;
@@ -873,6 +1012,9 @@ static void h_run_band(Gpu *g, int band)
                 }
             }
         }
+        cx.zm = c->zm; cx.zep = c->zep;
+        if (c->zm) { cx.zp = hz_plane(c->v, c->zrank, g->hs); zlast = c->zep; }
+        else if (c->zep == zlast) hz_erase(&cx, c);
         switch (c->type) {
         case HC_TRI: h_tri(&cx, c->v[0], c->v[1], c->v[2], c->tex, c->semi, c->raw, c->clutx, c->cluty); break;
         case HC_RECT: h_rect(&cx, c->rfx, c->rfy, c->w, c->h, c->u0, c->v0, c->tex, c->semi, c->raw, c->clutx, c->cluty, c->r, c->gr, c->b, c->ram); break;
@@ -1018,13 +1160,16 @@ void gpu_set_scale(Gpu *g, int s)
     g->hv = NULL;
     g->hs = 1;
     free(g->wsb); g->wsb = NULL; g->ws_m = 0;
+    free(hz_main); free(hz_wide); hz_main = hz_wide = NULL;
     if (s == 1 && !gpu_ws_margin) return;
     g->hv = (uint16_t *)malloc((size_t)GPU_VRAM_W * s * GPU_VRAM_H * s * 2);
     if (!g->hv) return;
     g->hs = s;
+    if (!ggl_is_ready()) hz_main = (uint32_t *)calloc((size_t)GPU_VRAM_W * s * GPU_VRAM_H * s, sizeof *hz_main);
     if (gpu_ws_margin > 0) {
         g->wsb = (uint16_t *)calloc((size_t)(WS_W + 2 * gpu_ws_margin) * s * (size_t)WS_H * s, 2);
         if (g->wsb) g->ws_m = gpu_ws_margin;
+        if (!ggl_is_ready()) hz_wide = (uint32_t *)calloc((size_t)(WS_W + 2 * gpu_ws_margin) * s * (size_t)WS_H * s, sizeof *hz_wide);
     }
     if (ggl_is_ready()) ggl_setup(s, g->ws_m);
     h_from_native(g, 0, 0, GPU_VRAM_W, GPU_VRAM_H);
@@ -1032,6 +1177,17 @@ void gpu_set_scale(Gpu *g, int s)
 
 
 void gpu_ws_frame_start(Gpu *g) { (void)g; }
+
+void gpu_depth_begin(Gpu *g)
+{
+    if (!g->hv) return;
+    hz_rank = 0;
+    if (++hz_epoch % 255) return;
+    gpu_hflush(g);      /* the numbers start again: clears the old ones */
+    if (hz_main) memset(hz_main, 0, (size_t)GPU_VRAM_W * g->hs * GPU_VRAM_H * g->hs * sizeof *hz_main);
+    if (hz_wide) memset(hz_wide, 0, (size_t)(WS_W + 2 * g->ws_m) * g->hs * (size_t)WS_H * g->hs * sizeof *hz_wide);
+}
+
 static void ws_emit_tiles(Gpu *g)
 {
     int i;
@@ -1077,7 +1233,7 @@ static void poly(Gpu *g, const uint32_t *w, int n)
         if (tex) { if (idx >= n) return; tc = w[idx++]; }
         v[k].x = s11((int)(xy & 0xFFFF)) + g->ofs_x;
         v[k].y = s11((int)(xy >> 16)) + g->ofs_y;
-        v[k].hp = 0;
+        v[k].hp = 0; v[k].fz = 0;
         { extern long dw_pgxp_cnt[2]; dw_pgxp_cnt[0]++; }
         v[k].id = 0;
         if (g->hv && dw_pgxp_enabled && dw_pgxp_lookup_id(&w[idx - (tex ? 2 : 1)], xy, &v[k].fx, &v[k].fy, &v[k].fz, &v[k].id)) {
@@ -1122,6 +1278,10 @@ static void poly(Gpu *g, const uint32_t *w, int n)
     }
     if (g->hv) {
         int pass, npass = (dw_hud_cur == 3) ? 2 : 1;
+        int zm = HZ_SOLID;
+        for (k = 0; k < nv; k++) if (v[k].hp != 1 || v[k].fz <= 0) zm = HZ_OFF;
+        if (zm && semi) zm = HZ_TEST;
+        if (zm) hz_rank++;
         for (pass = 0; pass < npass; pass++) {
             HCmd *c = h_push(g, HC_TRI);
             c->hud = (uint8_t)(g->wsb && dw_hud_cur ? (dw_hud_cur == 4 ? 2 : 1) : 0);
@@ -1138,6 +1298,7 @@ static void poly(Gpu *g, const uint32_t *w, int n)
                 }
             }
             c->tex = (uint8_t)tex; c->semi = (uint8_t)semi; c->raw = (uint8_t)raw; c->clutx = clutx; c->cluty = cluty;
+            c->zm = (uint8_t)zm; c->zrank = hz_rank;
             c->v[0] = v[0]; c->v[1] = v[1]; c->v[2] = v[2];
             if (quad) {
                 /* copy before asking for the slot: h_push may reallocate the queue and invalidate c */

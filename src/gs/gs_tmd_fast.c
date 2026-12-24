@@ -42,7 +42,33 @@ static inline void ldv(int reg, const void *tab, uint32_t idx)
 }
 
 static inline int flag_neg(void) { return (int32_t)G_CFC2(R_FLAG) < 0; }
-static inline int nclip_ok(void) { G_CMD(C_NCLIP); return (int32_t)G_MFC2(R_MAC0) > 0; }
+/* Seen from behind? The game tests it in whole pixels and, in quads, only on the first half: a
+   polygon seen almost from the side, or a bent quad, disappears and leaves a hole. With precise
+   geometry the test uses the exact positions, and a quad goes only if both halves are turned away. */
+static int quad_front;
+static inline int precise_area(double *a) { return dw_pgxp_draw && dw_gs_model && dw_gte_area(a); }
+static inline int nclip_ok(void)
+{
+    double a;
+    G_CMD(C_NCLIP);
+    return precise_area(&a) ? a > 0 : (int32_t)G_MFC2(R_MAC0) > 0;
+}
+/* quads: after NCLIP (first half) and after the projection of the 4th vertex (second half) */
+static inline int quad_behind1(void)
+{
+    double a;
+    int front = (int32_t)G_MFC2(R_MAC0) > 0;
+    quad_front = 1;
+    if (!precise_area(&a)) return !front;
+    quad_front = a > 0;
+    return 0;
+}
+static inline int quad_behind2(void)
+{
+    double a;
+    if (quad_front) return 0;
+    return !precise_area(&a) || a >= 0;   /* opposite winding */
+}
 static inline uint32_t ton25(void) { return (uint32_t)GsTON << 25; }
 /* packet code from the mode byte (lb, signed) and GsTON */
 static inline uint32_t code_hi(const void *p) { return (LB(p, 3) | (uint32_t)GsTON << 1) << 24; }
@@ -103,11 +129,11 @@ PACKET *GsTMDfastNF4(u_long *prim, SVECTOR *vert, PACKET *pk, int n, int shift, 
         if (flag_neg()) continue;
         G_CMD(C_NCLIP);
         ldv(0, vert, v3);
-        if ((int32_t)G_MFC2(R_MAC0) <= 0) continue;
+        if (quad_behind1()) continue;
         SWC2(pk, 4, R_RGB2);
         SWC2(pk, 8, R_SXY0); SWC2(pk, 12, R_SXY1); SWC2(pk, 16, R_SXY2);
         G_CMD(C_RTPS);
-        if (flag_neg()) continue;
+        if (flag_neg() || quad_behind2()) continue;
         G_CMD(C_AVSZ4);
         otz = G_MFC2(R_OTZ);
         SWC2(pk, 20, R_SXY2);
@@ -133,11 +159,11 @@ PACKET *GsTMDfastF4NL(u_long *prim, SVECTOR *vert, SVECTOR *norm, PACKET *pk, in
         if (flag_neg()) continue;
         G_CMD(C_NCLIP);
         ldv(0, vert, v3);
-        if ((int32_t)G_MFC2(R_MAC0) <= 0) continue;
+        if (quad_behind1()) continue;
         SWC2(pk, 4, R_RGB2);
         SWC2(pk, 8, R_SXY0); SWC2(pk, 12, R_SXY1); SWC2(pk, 16, R_SXY2);
         G_CMD(C_RTPS);
-        if (flag_neg()) continue;
+        if (flag_neg() || quad_behind2()) continue;
         G_CMD(C_AVSZ4);
         otz = G_MFC2(R_OTZ);
         SWC2(pk, 20, R_SXY2);
@@ -164,10 +190,10 @@ PACKET *GsTMDfastF4L(u_long *prim, SVECTOR *vert, SVECTOR *norm, PACKET *pk, int
         if (flag_neg()) continue;
         G_CMD(C_NCLIP);
         ldv(0, vert, v3);
-        if ((int32_t)G_MFC2(R_MAC0) <= 0) continue;
+        if (quad_behind1()) continue;
         SWC2(pk, 8, R_SXY0); SWC2(pk, 12, R_SXY1); SWC2(pk, 16, R_SXY2);
         G_CMD(C_RTPS);
-        if (flag_neg()) continue;
+        if (flag_neg() || quad_behind2()) continue;
         G_CMD(C_AVSZ4);
         ldv(0, norm, nidx);
         otz = G_MFC2(R_OTZ);
@@ -184,6 +210,7 @@ PACKET *GsTMDfastF4L(u_long *prim, SVECTOR *vert, SVECTOR *norm, PACKET *pk, int
 PACKET *GsTMDfastG3L(u_long *prim, SVECTOR *vert, SVECTOR *norm, PACKET *pk, int n,
                      int shift, GsOT *ot, u_long *scratch)
 {
+    int front;
     u_char *p = (u_char *)prim;
     uint32_t c, w2, w3, w4, otz;
     for (c = (uint32_t)n; c; c--) {
@@ -191,9 +218,9 @@ PACKET *GsTMDfastG3L(u_long *prim, SVECTOR *vert, SVECTOR *norm, PACKET *pk, int
         ldv(0, vert, w2 >> 16); ldv(2, vert, w3 >> 16); ldv(4, vert, w4 >> 16);
         G_CMD(C_RTPT);
         if (flag_neg()) { p += 20; continue; }
-        G_CMD(C_NCLIP);
+        front = nclip_ok();
         G_MTC2(R_RGBC, LW(p, 4) | ton25());
-        if ((int32_t)G_MFC2(R_MAC0) <= 0) { p += 20; continue; }
+        if (!front) { p += 20; continue; }
         G_CMD(C_AVSZ3);
         ldv(0, norm, w2 & 0xFFFF); ldv(2, norm, w3 & 0xFFFF); ldv(4, norm, w4 & 0xFFFF);
         otz = G_MFC2(R_OTZ);
@@ -221,12 +248,12 @@ PACKET *GsTMDfastG4L(u_long *prim, SVECTOR *vert, SVECTOR *norm, PACKET *pk, int
         if (flag_neg()) { p += 24; continue; }
         G_CMD(C_NCLIP);
         ldv(0, vert, w5 >> 16);
-        if ((int32_t)G_MFC2(R_MAC0) <= 0) { p += 24; continue; }
+        if (quad_behind1()) { p += 24; continue; }
         SWC2(pk, 8, R_SXY0); SWC2(pk, 16, R_SXY1); SWC2(pk, 24, R_SXY2);
         G_CMD(C_RTPS);
         G_MTC2(R_RGBC, LW(p, 4) | ton25());
         ldv(2, norm, w3 & 0xFFFF); ldv(4, norm, w4 & 0xFFFF);
-        if (flag_neg()) { p += 24; continue; }
+        if (flag_neg() || quad_behind2()) { p += 24; continue; }
         G_CMD(C_AVSZ4);
         ldv(0, norm, w5 & 0xFFFF);
         otz = G_MFC2(R_OTZ);
@@ -344,11 +371,11 @@ PACKET *GsTMDfastTNF4(u_long *prim, SVECTOR *vert, PACKET *pk, int n, int shift,
         if (flag_neg()) continue;
         G_CMD(C_NCLIP);
         ldv(0, vert, v3);
-        if ((int32_t)G_MFC2(R_MAC0) <= 0) continue;
+        if (quad_behind1()) continue;
         SWC2(pk, 8, R_SXY0); SWC2(pk, 16, R_SXY1); SWC2(pk, 24, R_SXY2);
         G_CMD(C_RTPS);
         copy_uv4(pk, q, 12, 8);
-        if (flag_neg()) continue;
+        if (flag_neg() || quad_behind2()) continue;
         G_CMD(C_AVSZ4);
         otz = G_MFC2(R_OTZ);
         SWC2(pk, 32, R_SXY2);
@@ -373,12 +400,12 @@ PACKET *GsTMDfastTF4NL(u_long *prim, SVECTOR *vert, SVECTOR *norm, PACKET *pk, i
         if (flag_neg()) continue;
         G_CMD(C_NCLIP);
         ldv(0, vert, v3);
-        if ((int32_t)G_MFC2(R_MAC0) <= 0) continue;
+        if (quad_behind1()) continue;
         SWC2(pk, 8, R_SXY0); SWC2(pk, 16, R_SXY1); SWC2(pk, 24, R_SXY2);
         G_CMD(C_RTPS);
         copy_uv4(pk, q, 12, 8);
         SW(pk, 4, code_hi(q) | 0x808080);
-        if (flag_neg()) continue;
+        if (flag_neg() || quad_behind2()) continue;
         G_CMD(C_AVSZ4);
         otz = G_MFC2(R_OTZ);
         SWC2(pk, 32, R_SXY2);
@@ -405,11 +432,11 @@ PACKET *GsTMDfastTF4L(u_long *prim, SVECTOR *vert, SVECTOR *norm, PACKET *pk, in
         if (flag_neg()) continue;
         G_CMD(C_NCLIP);
         ldv(0, vert, v3);
-        if ((int32_t)G_MFC2(R_MAC0) <= 0) continue;
+        if (quad_behind1()) continue;
         SWC2(pk, 8, R_SXY0); SWC2(pk, 16, R_SXY1); SWC2(pk, 24, R_SXY2);
         G_CMD(C_RTPS);
         copy_uv4(pk, q, 12, 8);
-        if (flag_neg()) continue;
+        if (flag_neg() || quad_behind2()) continue;
         G_CMD(C_AVSZ4);
         ldv(0, norm, nidx);
         otz = G_MFC2(R_OTZ);
@@ -520,10 +547,10 @@ PACKET *GsTMDfastTNG4(u_long *prim, SVECTOR *vert, PACKET *pk, int n, int shift,
         if (flag_neg()) continue;
         G_CMD(C_NCLIP);
         ldv(0, vert, v3);
-        if ((int32_t)G_MFC2(R_MAC0) <= 0) continue;
+        if (quad_behind1()) continue;
         SWC2(pk, 8, R_SXY0); SWC2(pk, 20, R_SXY1); SWC2(pk, 32, R_SXY2);
         G_CMD(C_RTPS);
-        if (flag_neg()) continue;
+        if (flag_neg() || quad_behind2()) continue;
         G_CMD(C_AVSZ4);
         copy_uv4(pk, q, 12, 12);
         otz = G_MFC2(R_OTZ);
@@ -549,11 +576,11 @@ PACKET *GsTMDfastTG4NL(u_long *prim, SVECTOR *vert, SVECTOR *norm, PACKET *pk, i
         if (flag_neg()) continue;
         G_CMD(C_NCLIP);
         ldv(0, vert, v3);
-        if ((int32_t)G_MFC2(R_MAC0) <= 0) continue;
+        if (quad_behind1()) continue;
         SWC2(pk, 8, R_SXY0); SWC2(pk, 16, R_SXY1); SWC2(pk, 24, R_SXY2);
         G_CMD(C_RTPS);
         SW(pk, 4, code_gnl(q) | 0x2D808080u);
-        if (flag_neg()) continue;
+        if (flag_neg() || quad_behind2()) continue;
         G_CMD(C_AVSZ4);
         copy_uv4(pk, q, 12, 8);
         otz = G_MFC2(R_OTZ);
@@ -579,11 +606,11 @@ PACKET *GsTMDfastTG4L(u_long *prim, SVECTOR *vert, SVECTOR *norm, PACKET *pk, in
         if (flag_neg()) continue;
         G_CMD(C_NCLIP);
         ldv(0, vert, w8 >> 16);
-        if ((int32_t)G_MFC2(R_MAC0) <= 0) continue;
+        if (quad_behind1()) continue;
         SWC2(pk, 8, R_SXY0); SWC2(pk, 20, R_SXY1); SWC2(pk, 32, R_SXY2);
         G_CMD(C_RTPS);
         ldv(2, norm, w6 & 0xFFFF); ldv(4, norm, w7 & 0xFFFF);
-        if (flag_neg()) continue;
+        if (flag_neg() || quad_behind2()) continue;
         G_CMD(C_AVSZ4);
         ldv(0, norm, w8 & 0xFFFF);
         otz = G_MFC2(R_OTZ);
