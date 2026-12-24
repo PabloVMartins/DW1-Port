@@ -439,3 +439,21 @@ int dw_new_digimon_sector(uint32_t lba, uint8_t *out)
 }
 
 uint32_t dw_new_digimon_find(const char *name, uint32_t *size) { return (uint32_t)dwLookupNewFile((char *)name, size); }
+
+/* Evolution scene. The original loads the voice of the new species before the old one cries, so the old one
+ * cried with the voice of the other. Here it is loaded when the cry is over, long before the new one appears
+ * (frame 0x11C). A buffer of its own: the scene keeps its data in the general one. */
+void loadVHBFile(int32_t vabId, char *name, uint8_t *buffer, int32_t offset, int32_t sectors);
+void dwEvolutionVoice(int32_t type, int32_t frame, int32_t busy)
+{
+	static uint8_t battle[7 * 2048], daily[15 * 2048];
+	static int32_t loaded;
+	int32_t id = 15;
+	if (frame < 0xA8) { loaded = 0; return; }        /* the cry starts at 0x6A */
+	if (loaded || (busy && frame < 0x11B)) return;   /* not while the model is being read */
+	loaded = 1;
+	if (dwOwnVoice(type)) loadVHBFile(4, dwOwnVoice(type), battle, 0, 7);
+	else loadVHBFile(4, "VBALL", battle, DIGIMON_VBALL_SOUND_ID[type] * 7, 7);
+	if (type < NUM_PARTNER_DIGIMON || DIGIMON_VLALL_SOUND_ID[type]) id = DIGIMON_VLALL_SOUND_ID[type];
+	loadVHBFile(3, "VLALL", daily, id * 15, 15);
+}

@@ -199,7 +199,27 @@
  		}
 --- a/src/evl/evl.c
 +++ b/src/evl/evl.c
-@@ -1436,7 +1436,7 @@ void EVL_applyEvolution(Entity *entity, Stats *stats, PartnerPara *para, int16_t
+@@ -304,6 +304,8 @@ void EVL_resetSparks(void)
+ 	}
+ }
+ 
++void dwEvolutionVoice(int32_t type, int32_t frame, int32_t busy);
++
+ void EVL_tickEvoSequence(int32_t instanceId)
+ {
+ 	int32_t i;
+@@ -341,6 +343,10 @@ void EVL_tickEvoSequence(int32_t instanceId)
+ 		startAnimation(&PARTNER_ENTITY.digimonEntity.entity, 1);
+ 	}
+ 
++	if (data->state == 2) {
++		dwEvolutionVoice(data->digimonId, frame, data->hasFinishedLoading != 0); /* port: src/platform/new_digimon.c */
++	}
++
+ 	switch (data->state) {
+ 	case 0:
+ 		if (frame < 0x20) {
+@@ -1436,7 +1442,7 @@ void EVL_applyEvolution(Entity *entity, Stats *stats, PartnerPara *para, int16_t
  		if (DIGIMON_DATA[newId].moves[i] < 0x3a) {
  			continue;
  		}
@@ -219,6 +239,17 @@
  extern DR_OFFSET DR_OFFSETS[2];
  
  int32_t isInvisible(Entity *entity);
+--- a/src/main/evl.c
++++ b/src/main/evl.c
+@@ -98,7 +98,7 @@ int16_t isInitialized;
+ 	stopSound();
+ 	loadMapSounds2(18);
+ 	isSoundLoaded(0, 8);
+-	loadVLALL(data->digimonId, GENERAL_BUFFER_PTR);
++	/* port: the voice of the new species is loaded after the old one cries (EVL_tickEvoSequence) */
+ 	loadDynamicLibrary(EVL_REL, (uint8_t *)&IS_LOAD_EVL_COMPLETE, 0, 0, 0);
+ 	IS_LOAD_EVL_COMPLETE = 0;
+ 	addObject(0x809, instanceId, tickEvoSequenceLoading, renderEvoSequenceLoading);
 --- a/src/main/file.c
 +++ b/src/main/file.c
 @@ -25,6 +25,17 @@ int32_t lookupFileTable(FileLookup *lookup, char *path)
