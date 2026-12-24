@@ -19,7 +19,7 @@ int dw_ui_en;
 
 /* embedded fonts (generated at build time from assets/fonts) */
 extern const unsigned char dw_font_regular[], dw_font_medium[], dw_font_bold[], dw_font_logo[];
-extern const unsigned char dw_logo[];   /* assets/logo.bin: 256 colours + LOGO_W x LOGO_H indexes */
+extern const unsigned char dw_logo[];   /* assets/logo.pal256: 256 colours + LOGO_W x LOGO_H indexes */
 enum { LOGO_W = 400, LOGO_H = 224 };
 
 /* ---------- cores ---------- */
