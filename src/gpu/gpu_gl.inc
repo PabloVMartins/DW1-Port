@@ -674,7 +674,8 @@ static void ggl_exec(Gpu *g)
             ggl_vtx(&o[5], x1, y1, u1, v1, e.r, e.gr, e.b, clx, cly, tpx, tpy, fl, tw, noclamp);
         } else if (e.type == HC_LINE) {
             /* line: 1-pixel band of the original (S pixels) */
-            float ax = (float)(e.v[0].x * S) + (float)ox, ay = (float)(e.v[0].y * S), bx = (float)(e.v[1].x * S) + (float)ox, by = (float)(e.v[1].y * S);
+            float ax = (e.v[0].hp ? (float)lrintf(e.v[0].fx * S) : (float)(e.v[0].x * S)) + (float)ox, ay = e.v[0].hp ? (float)lrintf(e.v[0].fy * S) : (float)(e.v[0].y * S);
+            float bx = (e.v[1].hp ? (float)lrintf(e.v[1].fx * S) : (float)(e.v[1].x * S)) + (float)ox, by = e.v[1].hp ? (float)lrintf(e.v[1].fy * S) : (float)(e.v[1].y * S);
             float dx = bx - ax, dy = by - ay, hs = (float)S;
             int fl = e.semi ? GF_SEMI : 0;
             GV *o;

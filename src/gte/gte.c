@@ -248,6 +248,20 @@ void dw_pgxp_st(uintptr_t addr, int reg)
     }
 }
 
+void dw_pgxp_move(const void *addr, uint32_t old, uint32_t val, float x, float y)
+{
+    PgxpEnt *e;
+    if (!dw_pgxp_enabled) return;
+    if (!pgxp_tab) {
+        pgxp_tab = (PgxpEnt *)calloc((size_t)1 << PGXP_BITS, sizeof *pgxp_tab);
+        if (!pgxp_tab) { dw_pgxp_enabled = 0; return; }
+    }
+    e = &pgxp_tab[((uint32_t)(uintptr_t)addr >> 2) & ((1u << PGXP_BITS) - 1)];
+    /* not a vertex projected by the GTE (2D drawing): z = -1 */
+    if (e->addr != (uint32_t)(uintptr_t)addr || e->val != old) { e->addr = (uint32_t)(uintptr_t)addr; e->z = -1; e->id = 0; }
+    e->val = val; e->x = x; e->y = y;
+}
+
 void dw_pgxp_cp(void *dst, const void *src)
 {
     uint32_t v, id;
