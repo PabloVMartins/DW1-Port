@@ -19,6 +19,8 @@ int dw_ui_en;
 
 /* embedded fonts (generated at build time from assets/fonts) */
 extern const unsigned char dw_font_regular[], dw_font_medium[], dw_font_bold[], dw_font_logo[];
+extern const unsigned char dw_logo[];   /* assets/logo.bin: 256 colours + LOGO_W x LOGO_H indexes */
+enum { LOGO_W = 400, LOGO_H = 224 };
 
 /* ---------- cores ---------- */
 #define C_BG        0x0A1522
@@ -729,6 +731,29 @@ static void page_about(Ui *ui, float y)
     text(F_REG, 11.5f, MAIN_X, y + 20, C_DIM, 0, T("Digimon World © Bandai. Fontes Poppins e Archivo Black (SIL Open Font License).", "Digimon World © Bandai. Poppins and Archivo Black fonts (SIL Open Font License)."));
 }
 
+/* the banner, scaled to w x h (average of the covered pixels) with round corners */
+static void logo(float x, float y, float w, float h, float r)
+{
+    int X0 = (int)(x * S + 0.5f), Y0 = (int)(y * S + 0.5f), WW = (int)(w * S + 0.5f), HH = (int)(h * S + 0.5f), i, j;
+    float R = r * S;
+    for (j = 0; j < HH; j++) {
+        int v0 = j * LOGO_H / HH, v1 = (j + 1) * LOGO_H / HH;
+        if (v1 <= v0) v1 = v0 + 1;
+        for (i = 0; i < WW; i++) {
+            int u0 = i * LOGO_W / WW, u1 = (i + 1) * LOGO_W / WW, u, v, n = 0, c[3] = { 0, 0, 0 }, a = 255;
+            float dx = fmaxf(fmaxf(R - (i + 0.5f), (i + 0.5f) - (WW - R)), 0), dy = fmaxf(fmaxf(R - (j + 0.5f), (j + 0.5f) - (HH - R)), 0);
+            if (dx > 0 && dy > 0) { float d = R - sqrtf(dx * dx + dy * dy) + 0.5f; a = (int)(clampf(d, 0, 1) * 255); }
+            if (!a) continue;
+            if (u1 <= u0) u1 = u0 + 1;
+            for (v = v0; v < v1; v++) for (u = u0; u < u1; u++) {
+                const unsigned char *p = dw_logo + 3 * dw_logo[768 + v * LOGO_W + u];
+                c[0] += p[0]; c[1] += p[1]; c[2] += p[2]; n++;
+            }
+            blend(X0 + i, Y0 + j, (uint32_t)(c[0] / n) << 16 | (uint32_t)(c[1] / n) << 8 | (uint32_t)(c[2] / n), a);
+        }
+    }
+}
+
 /* ---------- frame ---------- */
 void ui_init(Ui *ui)
 {
@@ -751,13 +776,16 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
 
     /* barra lateral */
     rrect(0, 0, 220, UI_H, 0, C_SIDE, 255);
-    text(F_LOGO, 36, 24 + 2, 62 + 3, 0x123E7A, 0, "DIGIMON");
-    text(F_LOGO, 36, 24, 62, C_YELLOW, 0, "DIGIMON");
-    text(F_LOGO, 19, 25, 86, C_CYAN, 0, "WORLD");
-    rrect(24, 96, 92, 18, 5, C_ORANGE, 255);
-    text(F_BOLD, 10.5f, 70, 109, C_DARK, 1, T("PORT NATIVO", "NATIVE PORT"));
+    logo(10, 10, 200, 112, 10);
+    {
+        float sz = 21, gap = 6, wd = text_w(F_LOGO, sz, "DIGIMON"), ww = text_w(F_LOGO, sz, "WORLD"), lx = 110 - (wd + gap + ww) / 2;
+        text(F_LOGO, sz, lx + 1.5f, 149, 0x123E7A, 0, "DIGIMON");
+        text(F_LOGO, sz, lx, 147, C_YELLOW, 0, "DIGIMON");
+        text(F_LOGO, sz, lx + wd + gap, 147, C_CYAN, 0, "WORLD");
+        text(F_BOLD, 11, 110, 164, C_MUTED, 1, "DW1-PORT");
+    }
     for (i = 0; i < UI_NPAGES; i++) {
-        float iy = 138 + (float)i * 46;
+        float iy = 180 + (float)i * 43;
         int sel = ui->page == i, hv = hover(10, iy, 200, 40) && !ui->capturing;
         if (sel) { rrect(10, iy, 200, 40, 9, C_PANEL, 255); }
         else if (hv) rrect(10, iy, 200, 40, 9, 0x112438, 255);
@@ -767,19 +795,19 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
     }
     /* cards in the sidebar footer */
     {
-        int hv = hover(10, 470, 200, 54);
-        rrect(10, 470, 200, 54, 10, hv ? 0x1C5577 : 0x17496A, 255);
-        text(F_BOLD, 13, 24, 492, C_TEXT, 0, T("Código no GitHub", "Code on GitHub"));
-        text(F_REG, 11, 24, 510, 0xBFE6F2, 0, "PabloVMartins/DW1-Port");
+        int hv = hover(10, 494, 200, 54);
+        rrect(10, 494, 200, 54, 10, hv ? 0x1C5577 : 0x17496A, 255);
+        text(F_BOLD, 13, 24, 516, C_TEXT, 0, T("Código no GitHub", "Code on GitHub"));
+        text(F_REG, 11, 24, 534, 0xBFE6F2, 0, "PabloVMartins/DW1-Port");
         if (hv && in->mclick) ui->action = UI_OPEN_URL;
     }
     {
         char s[48];
-        rrect(10, 534, 200, 40, 10, 0x2A2412, 255);
-        rrect(10, 534, 4, 40, 2, C_YELLOW, 255);
+        rrect(10, 558, 200, 40, 10, 0x2A2412, 255);
+        rrect(10, 558, 4, 40, 2, C_YELLOW, 255);
         snprintf(s, sizeof s, "v%s", ui->version);
-        text(F_BOLD, 13.5f, 26, 559, C_YELLOW, 0, s);
-        text(F_REG, 12, 26 + text_w(F_BOLD, 13.5f, s) + 10, 559, C_MUTED, 0, T("experimental", "experimental"));
+        text(F_BOLD, 13.5f, 26, 583, C_YELLOW, 0, s);
+        text(F_REG, 12, 26 + text_w(F_BOLD, 13.5f, s) + 10, 583, C_MUTED, 0, T("experimental", "experimental"));
     }
 
     /* cabecalho */
