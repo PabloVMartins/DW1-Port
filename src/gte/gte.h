@@ -45,6 +45,7 @@ void dw_gte_ldv(int reg, uintptr_t addr);          /* lwc2 of VXY0/1/2 recording
 int  dw_pgxp_lookup_id(const void *addr, uint32_t val, float *fx, float *fy, float *fz, uint32_t *id);
 int  dw_pgxp_vcache_get(uint32_t v, float *x, float *y, float *z, uint32_t *id);
 void dw_pgxp_st(uintptr_t addr, int reg);          /* writes SXY (reg 12..14) to addr */
+void dw_pgxp_move(const void *addr, uint32_t old, uint32_t val, float x, float y);   /* new position for the vertex at addr */
 void dw_pgxp_cp(void *dst, const void *src);      /* copies 4 bytes carrying the fraction along */
 int  dw_pgxp_lookup(const void *addr, uint32_t val, float *fx, float *fy, float *fz);
 

@@ -8,6 +8,7 @@ int dw_is_world_object(int id)
     case 0x192: /* numbers and words over a character */
     case 0x194: /* thrown item */
     case 0x196: /* flee sign */
+    case 0x1A6: /* "BATTLE" at the start of a fight */
     case 0x1B1: /* Monochromon's mood sign */
     case 0x500: /* attack effects */
     case 0x51F: /* finishers of the port */

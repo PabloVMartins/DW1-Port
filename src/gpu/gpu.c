@@ -778,13 +778,14 @@ static void h_block(const HCtx *cx, int X, int Y, int r, int gr, int b, int semi
 /* line with the same visual thickness as the original (1 pixel = hs subpixels) */
 static void h_line(const HCtx *cx, Vtx a, Vtx b, int semi)
 {
-    int S = cx->g->hs, dx = b.x - a.x, dy = b.y - a.y, n, i, X0, Y0, last_x = 1 << 30, last_y = 1 << 30;
+    int S = cx->g->hs, dx = b.x - a.x, dy = b.y - a.y, n, i, X0, Y0, X1, Y1, last_x = 1 << 30, last_y = 1 << 30;
     if (abs(dx) > 1023 || abs(dy) > 511) return;
-    n = imax(abs(dx), abs(dy)) * S;
-    X0 = a.x * S; Y0 = a.y * S;
+    X0 = a.hp ? (int)lrintf(a.fx * S) : a.x * S; Y0 = a.hp ? (int)lrintf(a.fy * S) : a.y * S;
+    X1 = b.hp ? (int)lrintf(b.fx * S) : b.x * S; Y1 = b.hp ? (int)lrintf(b.fy * S) : b.y * S;
+    n = imax(abs(X1 - X0), abs(Y1 - Y0));
     for (i = 0; i <= n; i++) {
-        int X = n ? X0 + (dx * S * i + (dx >= 0 ? n / 2 : -n / 2)) / n : X0;
-        int Y = n ? Y0 + (dy * S * i + (dy >= 0 ? n / 2 : -n / 2)) / n : Y0;
+        int X = n ? X0 + ((X1 - X0) * i + (X1 >= X0 ? n / 2 : -n / 2)) / n : X0;
+        int Y = n ? Y0 + ((Y1 - Y0) * i + (Y1 >= Y0 ? n / 2 : -n / 2)) / n : Y0;
         int r = n ? a.r + (b.r - a.r) * i / n : a.r;
         int gr = n ? a.g + (b.g - a.g) * i / n : a.g;
         int bl = n ? a.b + (b.b - a.b) * i / n : a.b;
@@ -1237,7 +1238,7 @@ static void poly(Gpu *g, const uint32_t *w, int n)
         { extern long dw_pgxp_cnt[2]; dw_pgxp_cnt[0]++; }
         v[k].id = 0;
         if (g->hv && dw_pgxp_enabled && dw_pgxp_lookup_id(&w[idx - (tex ? 2 : 1)], xy, &v[k].fx, &v[k].fy, &v[k].fz, &v[k].id)) {
-            v[k].fx += (float)g->ofs_x; v[k].fy += (float)g->ofs_y; v[k].hp = dw_pgxp_draw;
+            v[k].fx += (float)g->ofs_x; v[k].fy += (float)g->ofs_y; v[k].hp = dw_pgxp_draw ? (v[k].fz < 0 ? 2 : 1) : 0;
             { extern long dw_pgxp_cnt[2]; dw_pgxp_cnt[1]++; }
         } else { xys[k] = xy; v[k].hp = 0; }
         /* vertex built on the stack: only the (semi-transparent) shadows use this identity;
@@ -1252,7 +1253,7 @@ static void poly(Gpu *g, const uint32_t *w, int n)
        traced), look up by value -- closes gaps without touching the 2D interface */
     if (g->hv && dw_pgxp_enabled && (v[0].id || v[1].id || v[2].id || (quad && v[3].id))) {
         for (k = 0; k < nv; k++)
-            if (!v[k].id && dw_pgxp_vcache_get(xys[k], &v[k].fx, &v[k].fy, &v[k].fz, &v[k].id)) {
+            if (!v[k].id && v[k].hp != 2 && dw_pgxp_vcache_get(xys[k], &v[k].fx, &v[k].fy, &v[k].fz, &v[k].id)) {
                 v[k].fx += (float)g->ofs_x; v[k].fy += (float)g->ofs_y; v[k].hp = dw_pgxp_draw;
                 if ((v[k].id & 2u) && !semi) v[k].id = 0;
             }
@@ -1331,6 +1332,10 @@ static void lines(Gpu *g, const uint32_t *w, int n)
         cur.y = s11((int)(xy >> 16)) + g->ofs_y;
         cur.r = (int)(col & 0xFF); cur.g = (int)((col >> 8) & 0xFF); cur.b = (int)((col >> 16) & 0xFF);
         cur.u = cur.v = 0; cur.hp = 0; cur.id = 0;
+        if (g->hv && dw_pgxp_draw && dw_pgxp_lookup_id(&w[idx - 1], xy, &cur.fx, &cur.fy, &cur.fz, &cur.id)) {
+            cur.fx += (float)g->ofs_x; cur.fy += (float)g->ofs_y; cur.hp = 1;
+        }
+        cur.id = 0;
         if (have) {
             b = cur;
             if (dw_gpu_trace) fprintf(stderr, "[gpu] linha cmd %02X (%d,%d)-(%d,%d) cor %06X n=%d\n", cmd, a.x, a.y, b.x, b.y, col, n);
@@ -1379,7 +1384,10 @@ static void rect(Gpu *g, const uint32_t *w, int n)
     }
     if (g->hv) {
         HCmd *c = h_push(g, HC_RECT);
+        float fx, fy, fz;
+        uint32_t id;
         c->x = x; c->y = y; c->rfx = (float)x; c->rfy = (float)y;
+        if (dw_pgxp_draw && dw_pgxp_lookup_id(&w[1], w[1], &fx, &fy, &fz, &id) && fz < 0) { c->rfx = fx + (float)g->ofs_x; c->rfy = fy + (float)g->ofs_y; }
         if (g->wsb && dw_hud_cur) {
             int d = (dw_hud_cur == 1 || dw_hud_cur == -1) ? dw_hud_cur * g->ws_m : 0;
             c->hud = dw_hud_cur == 4 ? 2 : 1; c->x += d; c->rfx += (float)d;
@@ -1396,6 +1404,14 @@ static void rect(Gpu *g, const uint32_t *w, int n)
 }
 
 /* how many words the GP0 command in w[0] takes (at most n) */
+/* a frame that was built but will not be drawn */
+void dw_gpu_frame_dropped(void)
+{
+    extern uint32_t dw_pgxp_frame;
+    ws_ntiles = 0; hud_n = 0;
+    dw_pgxp_frame += 4;
+}
+
 static int gp0_cmd_words(const uint32_t *w, int n)
 {
     uint32_t cmd = w[0] >> 24;
@@ -1433,6 +1449,8 @@ static int gp0_cmd_words(const uint32_t *w, int n)
 static void gp0_one(Gpu *g, const uint32_t *w, int n);
 
 /* one packet may carry several commands in a row (e.g. GsSortBoxFill = E1 + TILE) */
+int dw_gp0_words(const uint32_t *w, int n) { return gp0_cmd_words(w, n); }
+
 void gpu_gp0(Gpu *g, const uint32_t *w, int n)
 {
     while (n > 0) {
