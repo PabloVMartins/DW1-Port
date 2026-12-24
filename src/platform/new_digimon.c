@@ -22,6 +22,8 @@
  *   finisher, finisher_effect, finisher_power   its own finisher (finishers.c); 200 in `moves` stands for it
  *   gains      hp, mp, offense, defense, speed, brains gained when evolving into it
  *   mouth      bone, x, y, z: origin of the techniques that `body` has no entry for
+ *   hit        move, bone, x, y, z: origin of one technique; one line for each. Bone 0 = the Digimon itself, that
+ *              faces -z. Without it, the ones that touch hit 2.5 times the radius ahead
  *   drop       item, chance
  *   map        for a model with its own skeleton: which bone of `body` moves each bone, from bone 1 (-1 = none,
  *              -2 = its own standing animation). The animations that the model lacks are then made from
@@ -46,6 +48,7 @@
 #include <dw/partner.h>
 #include <dw/evl.h>
 #include <dw/efe.h>
+#include <dw/move.h>
 #include "new_digimon.h"
 
 extern char *PTR_DIGIMON_FILE_NAMES[];
@@ -76,6 +79,8 @@ typedef struct {
 	int8_t map[64];
 	uint8_t from[16], to[16];                /* end in 0 */
 	EfeTechBoneOffset mouth;
+	struct { int move; EfeTechBoneOffset at; } hits[16];
+	int n_hits;
 } NewDigimon;
 #define OWN_FINISHER 200                     /* in the list `moves` */
 static NewDigimon *slots;                    /* outside .bss (16 MB limit of static data) */
@@ -295,6 +300,10 @@ static void load_one(const char *root, const char *folder, int t)
 			d->has_mouth = 1;
 			d->mouth.type = (int16_t)t;
 			memcpy(&d->mouth.offset, (int16_t[4]){ (int16_t)v[0], (int16_t)v[1], (int16_t)v[2], (int16_t)v[3] }, 8);
+		} else if (!strcmp(k, "hit") && n == 5 && d->n_hits < 16 && v[1] >= 0 && v[1] < bones) {
+			d->hits[d->n_hits].move = v[0];
+			d->hits[d->n_hits].at.type = (int16_t)t;
+			memcpy(&d->hits[d->n_hits++].at.offset, (int16_t[4]){ (int16_t)v[1], (int16_t)v[2], (int16_t)v[3], (int16_t)v[4] }, 8);
 		} else if (!strcmp(k, "banner")) {
 			memset(STD_INTRO_DIGIMON_NAMES[t], 0, 14);
 			for (i = 0; i < n && i < 13; i++) STD_INTRO_DIGIMON_NAMES[t][i] = (uint8_t)v[i];
@@ -392,12 +401,23 @@ int32_t dwDigimonFigure(int32_t type)
 	return type >= NUM_DIGIMON_ORIG && type < NUM_DIGIMON && slots ? slots[type - NUM_DIGIMON_ORIG].care : type;
 }
 
+/* Where an attack comes out (and, for the ones that touch, where it hits: far ahead, over the target).
+ * The disc has a list of species for each attack; a new one brings its own (`hit`, `mouth`). */
 int16_t *dwNewTechOrigin(int32_t type)
 {
-	NewDigimon *d;
-	if (type < NUM_DIGIMON_ORIG || type >= NUM_DIGIMON || !slots) return NULL;
-	d = &slots[type - NUM_DIGIMON_ORIG];
-	return d->used && d->has_mouth ? (int16_t *)&d->mouth : NULL;
+	extern EfeSlot *EFE_DATA_ITERATOR;
+	static EfeTechBoneOffset touch;
+	const NewDigimon *d = get(type);
+	int move = EFE_DATA_ITERATOR->effectId - 0x100, k;
+	if (!d) return NULL;
+	for (k = 0; k < d->n_hits; k++) if (d->hits[k].move == move) return (int16_t *)&d->hits[k].at;
+	if (move >= 0 && move < NUM_MOVES_ORIG && MOVE_DATA[move].range == 1) {
+		int16_t ahead[4] = { 0, 0, (int16_t)(-DIGIMON_DATA[type].height / 2), (int16_t)(-DIGIMON_DATA[type].radius * 5 / 2) };
+		touch.type = (int16_t)type;
+		memcpy(&touch.offset, ahead, 8);
+		return (int16_t *)&touch;
+	}
+	return d->has_mouth ? (int16_t *)&d->mouth : NULL;
 }
 
 /* `file` comes with ALLTIM.TIM, where each original species has 9 sectors */
