@@ -16,6 +16,7 @@
 #include <dw/combat.h>
 #include <dw/world_object.h>
 #include "test_panel.h"
+#include "evolution_tree.h"
 #include "recording.h"
 
 extern int8_t GAME_STATE;
@@ -30,6 +31,7 @@ void unsetCameraFollowPlayer(void);
 void tamerSetState(int32_t state);
 int32_t hasMove(int32_t move);
 void learnMove(int32_t move);
+void readMapTFS(int32_t map);
 
 int dwc_en;
 int dwc_open;
@@ -69,8 +71,8 @@ static int map_ok(int id)
 	return id >= 0 && id < NUM_SCREENS && MAP_ENTRIES[id].filename[0] >= 'A' &&
 	       MAP_ENTRIES[id].loadingName >= 0 && MAP_ENTRIES[id].loadingName < 70;
 }
-/* only the partner forms that have a model: the others (enemies, WereGarurumon) hang the evolution scene */
-static int digi_ok(int id) { return id > 0 && id < NUM_PARTNER_DIGIMON && DIGIMON_DATA[id].boneCount > 0 && DIGIMON_NAME(id) && DIGIMON_NAME(id)[0] > ' '; }
+/* only the forms that can be a partner: the others (NPCs, WereGarurumon) have no model or no animations */
+static int digi_ok(int id) { return id > 0 && (id < NUM_PARTNER_DIGIMON || dw_new_partner_donor(id)) && id < NUM_DIGIMON && DIGIMON_DATA[id].boneCount > 0 && DIGIMON_NAME(id) && DIGIMON_NAME(id)[0] > ' '; }
 static int move_ok(int id) { return id >= 0 && id < 64 && id < NUM_MOVE_NAMES && MOVE_NAMES[id] && MOVE_NAMES[id][0] > ' '; }
 static int item_ok(int id) { return id >= 0 && id < NUM_ITEMS && ITEM_PARA[id].name[0] > ' '; }
 
@@ -444,6 +446,18 @@ int dwc_command(const char *name, int a, int b)
 		for (k = a ? 0 : 1; k < (a ? 1 : 4); k++) COMBAT_DATA_PTR->fighter[k].finisherProgress = COMBAT_DATA_PTR->fighter[k].finisherGoal;
 		return 1;
 	}
+	if (!strcmp(name, "use_finisher")) {   /* in a battle: the partner uses its finisher on enemy 1 */
+		extern void BTL_setupQueuedMove(DigimonEntity *digimon, FighterData *fighter, int16_t id, int16_t slot);
+		FighterData *f;
+		if (GAME_STATE != 1 || !COMBAT_DATA_PTR) return 0;
+		f = &COMBAT_DATA_PTR->fighter[0];
+		if (f->flags & (FIGHTER_FLAG_ATTACKING | FIGHTER_FLAG_ON_CHARGEUP | FIGHTER_FLAG_ON_COOLDOWN | FIGHTER_FLAG_KNOCKED_BACK | FIGHTER_FLAG_STUNNED | FIGHTER_FLAG_FLATTENED)) return 0;
+		COMBAT_DATA_PTR->player.currentCommand[0] = 11;
+		f->targetId = 1;
+		BTL_setupQueuedMove((DigimonEntity *)ENTITY_TABLE[1], f, 0, 3);
+		f->finisherProgress = 0;
+		return 1;
+	}
 	/* scenes: only while the player walks freely */
 	if (!strcmp(name, "teleport")) {
 		if (!map_ok(a) || b < 0 || b > 9) return -1;
@@ -457,6 +471,36 @@ int dwc_command(const char *name, int a, int b)
 		if (!in_field() || !IS_SCRIPT_PAUSED) return 0;
 		sel_digi = a;
 		dwc_adjust(G_EVO, E_EVOLVE, 0, 0);
+		return 1;
+	}
+	if (!strcmp(name, "animation")) {   /* the partner stands where the player is and only plays animation a (b = angle) */
+		VECTOR *q = &ENTITY_TABLE[0]->posData->location;
+		if (PARTNER_STATE != 12) {
+			if (!in_field() || !IS_SCRIPT_PAUSED) return 0;
+			setEntityPosition(1, (int)q->vx, (int)q->vy, (int)q->vz);
+			setEntityPosition(0, (int)q->vx + 700, (int)q->vy, (int)q->vz);
+			PARTNER_STATE = 12;
+		}
+		setEntityRotation(1, 0, b, 0);
+		PARTNER_ENTITY.digimonEntity.entity.anim.animFlag |= 2;
+		startAnimation(ENTITY_TABLE[1], (uint8_t)a);
+		return 1;
+	}
+	if (!strcmp(name, "become")) {   /* the partner becomes Digimon a at once, without the scene (it starts a new life) */
+		int old = PARTNER_ENTITY.digimonEntity.entity.type;
+		VECTOR *p = &PARTNER_ENTITY.digimonEntity.entity.posData->location;
+		int x = (int)p->vx, y = (int)p->vy, z = (int)p->vz;
+		if (!digi_ok(a)) return -1;
+		if (!in_field() || !IS_SCRIPT_PAUSED) return 0;
+		removeEntity(old, 1);
+		ENTITY_TABLE[1] = NULL;
+		thunkUnloadModel(old, 3);
+		initializePartner(a, x, y, z, 0, 0, 0);
+		readMapTFS(CURRENT_SCREEN);   /* its sounds went through the buffer of the map's colors */
+		return 1;
+	}
+	if (!strcmp(name, "partner_age")) {   /* hours since the last evolution (the natural evolution comes by itself) */
+		PARTNER_PARA.evoTimer = (int16_t)a;
 		return 1;
 	}
 	if (!strcmp(name, "death") || !strcmp(name, "battle_death")) {   /* only the scene: it does not take a life */

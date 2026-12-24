@@ -1,0 +1,499 @@
+# port: opponents of the disc as partners, Mega level (src/platform/evolution_tree.c, src/platform/care_anims.c)
+--- a/include/dw/evl.h
++++ b/include/dw/evl.h
+@@ -80,8 +80,8 @@
+ extern EvoSequenceData EVO_SEQUENCE_DATA;
+ 
+ extern EvoStatsGains EVOLUTION_STATS_GAINS[];
+-extern EvolutionPath EVOLUTION_PATHS[NUM_EVOLVING_DIGIMON - 1];
+-extern EvoRequirements EVOLUTION_REQS[NUM_EVOLVING_DIGIMON];
++extern EvolutionPath EVOLUTION_PATHS[NUM_DIGIMON];
++extern EvoRequirements EVOLUTION_REQS[NUM_DIGIMON];
+ 
+ extern int8_t MAIN_D_801349F4;
+ 
+--- a/include/dw/ids.h
++++ b/include/dw/ids.h
+@@ -27,8 +27,10 @@
+ 
+ /* Digimon types */
+ #define NUM_DIGIMON		180	/* DIGIMON_DATA, models, skeletons, voices */
+-#define NUM_PARTNER_DIGIMON	66	/* RAISE_DATA, cards; partners are 1..65 */
+-#define NUM_EVOLVING_DIGIMON	63	/* EVOLUTION_REQS (by type), raised flags; EVOLUTION_PATHS is by type - 1 */
++#define NUM_PARTNER_DIGIMON	66	/* cards; partners of the original game are 1..65 */
++#define NUM_EVOLVING_DIGIMON	63	/* the original rows of EVOLUTION_REQS (by type); EVOLUTION_PATHS is by type - 1 */
++/* port: the partner tables have NUM_DIGIMON rows; the new ones are filled by src/platform/evolution_tree.c */
++DigimonId *dwEvolutionTargets(int32_t type); /* port: ends in -1 */
+ #define NUM_EVO_CHART_DIGIMON	61	/* EVO_CHART_BOXES, by type - 1 */
+ #define NUM_RECRUITABLE_DIGIMON	0x70	/* recruited flags = trigger 200 + type, types 0..111 */
+ 
+--- a/include/dw/partner.h
++++ b/include/dw/partner.h
+@@ -29,7 +29,7 @@
+ 	int8_t size;
+ } PoopPile;
+ 
+-extern RaiseData RAISE_DATA[NUM_PARTNER_DIGIMON];
++extern RaiseData RAISE_DATA[NUM_DIGIMON];
+ extern PoopPile WORLD_POOP[];
+ 
+ void partnerTick(int32_t instanceId);
+--- a/src/btl/battle_effect.c
++++ b/src/btl/battle_effect.c
+@@ -4544,10 +4544,18 @@
+ 	EfeTechBoneOffset *entry;
+ 	int16_t type;
+ 
+-	entry = EFE_POP1(EfeTechBoneOffset *);
++	int16_t *dwTechOrigin(int16_t *list, int32_t type); /* port: finishers that new partners borrow */
++	EfeTechBoneOffset *first;
++
++	first = entry = EFE_POP1(EfeTechBoneOffset *);
+ 	type = (int16_t)getOriginalType(EFE_SCRIPT_CONTEXT->sourceEntity->type);
+ 	while (entry->type != type) {
+ 		if (entry->type < 0) {
++			EfeTechBoneOffset *own = (EfeTechBoneOffset *)dwTechOrigin((int16_t *)first, EFE_SCRIPT_CONTEXT->sourceEntity->type);
++			if (own != NULL) {
++				entry = own;
++				break;
++			}
+ 			EFE_ACTIVE_SECTION = -1;
+ 			EFE_SCRIPT_PTR = NULL;
+ 			break;
+--- a/src/dget/dget.c
++++ b/src/dget/dget.c
+@@ -305,6 +305,8 @@
+ 	SCRIPT_POINTER = saved;
+ }
+ 
++int32_t dwCupType(int32_t type); /* port: evolution_tree.c */
++
+ int32_t tournamentCheckFair(uint8_t value)
+ {
+ 	uint8_t *jumpTable;
+@@ -314,7 +316,7 @@
+ 
+ 	jumpTable = getCupDataJumpTable(10, value);
+ 	typePtr = getCupDataJumpTableEntry(jumpTable, 2) + 2;
+-	partnerType = PARTNER_ENTITY.digimonEntity.entity.type;
++	partnerType = dwCupType(PARTNER_ENTITY.digimonEntity.entity.type);
+ 	while ((type = *typePtr++) < 0xfe) {
+ 		if (type == partnerType) {
+ 			return 1;
+@@ -412,7 +414,7 @@
+ 
+ 	jumpTable = getCupDataJumpTable(10, tournament);
+ 	typePtr = getCupDataJumpTableEntry(jumpTable, 3) + 2;
+-	partnerType = PARTNER_ENTITY.digimonEntity.entity.type;
++	partnerType = dwCupType(PARTNER_ENTITY.digimonEntity.entity.type);
+ 	while ((type = *typePtr++) < 0xfe) {
+ 		if (type == partnerType) {
+ 			return 1;
+--- a/src/evl/evl.c
++++ b/src/evl/evl.c
+@@ -1359,6 +1359,9 @@
+ 				if (DIGIMON_DATA[newId].level == 5) {
+ 					addTamerLevel(100, 1);
+ 				}
++				if (DIGIMON_DATA[newId].level == 6) { /* port */
++					addTamerLevel(100, 1);
++				}
+ 			}
+ 		}
+ 		newId = gains->targetDigimon;
+@@ -1369,6 +1372,9 @@
+ 	level = DIGIMON_DATA[newId].level;
+ 	if (level == 5 && HAS_USED_EVOITEM == 0) {
+ 		para->remainingLifetime += 96;
++	}
++	if (level == 6 && oldLevel != 6 && HAS_USED_EVOITEM == 0) { /* port: a Mega lives 6 days more */
++		para->remainingLifetime += 144;
+ 	}
+ 	special = DIGIMON_DATA[newId].special[0];
+ 	if (special == 0) {
+--- a/src/main/evolution.c
++++ b/src/main/evolution.c
+@@ -27,7 +27,7 @@
+ int8_t getNumMasteredMoves(void);
+ 
+ // clang-format off
+-EvoRequirements EVOLUTION_REQS[NUM_EVOLVING_DIGIMON] = {
++EvoRequirements EVOLUTION_REQS[NUM_DIGIMON] = {
+ 	{
+ 		0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
+ 		0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0x00,
+@@ -345,7 +345,7 @@
+ 	},
+ };
+ 
+-EvoStatsGains EVOLUTION_STATS_GAINS[NUM_PARTNER_DIGIMON] = {
++EvoStatsGains EVOLUTION_STATS_GAINS[NUM_DIGIMON] = {
+ 	{ 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x000a, 0x0000 },
+ 	{ 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x000a, 0x0001 },
+ 	{ 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x000a, 0x0002 },
+@@ -414,7 +414,7 @@
+ 	{ 0x1770, 0x1d4c, 0x0384, 0x02bc, 0x0384, 0x02ee, 0x0041 },
+ };
+ 
+-EvolutionPath EVOLUTION_PATHS[NUM_EVOLVING_DIGIMON - 1] = {
++EvolutionPath EVOLUTION_PATHS[NUM_DIGIMON] = {
+ 	{
+ 		{   -1,   -1,   -1,   -1,   -1 },
+ 		{   -1,   -1, 0x02,   -1,   -1,   -1 },
+@@ -667,6 +667,7 @@
+ // clang-format on
+ 
+ int16_t EVOLUTION_TARGET;
++extern int dw_expanded;
+ uint8_t HAS_USED_EVOITEM;
+ 
+ GARBAGE(getFreshEvolutionTarget, 10);
+@@ -698,13 +699,9 @@
+ 
+   currentBest = -1;
+   bestScore = 0;
+-  targetPtr = EVOLUTION_PATHS[currentDigimon - 1].to;
+-
+-  for (i = 0; i < 6; i++) {
+-    if (*targetPtr == -1) {
+-      targetPtr++;
+-      continue;
+-    }
++  targetPtr = dwEvolutionTargets(currentDigimon);
++
++  for (; *targetPtr != -1;) {
+ 
+     isMaxCM = (EVOLUTION_REQS[*targetPtr].flags & 0x10) >> 4;
+     isMaxBattles = EVOLUTION_REQS[*targetPtr].flags & 1;
+@@ -731,15 +728,11 @@
+   int8_t isMaxCM;
+   int8_t isMaxBattles;
+ 
+-  targetPtr = EVOLUTION_PATHS[currentDigimon - 1].to;
++  targetPtr = dwEvolutionTargets(currentDigimon);
+   currentBestDigimon = -1;
+   bestScore = statTotal = statCount = 0U;
+ 
+-  for (i = 0; i < 6; i++) {
+-    if (*targetPtr == -1) {
+-      targetPtr++;
+-      continue;
+-    }
++  for (; *targetPtr != -1;) {
+ 
+     isMaxCM = (EVOLUTION_REQS[*targetPtr].flags & 0x10) >> 4;
+     isMaxBattles = EVOLUTION_REQS[*targetPtr].flags & 1;
+@@ -775,6 +768,8 @@
+         currentBestDigimon = *targetPtr;
+         bestScore = statTotal;
+         statTotal = statCount = 0;
++      } else if (dw_expanded) {
++        statTotal = statCount = 0; /* port: a worse candidate counted in the average of the next one */
+       }
+     }
+     targetPtr++;
+@@ -796,15 +791,11 @@
+   int8_t isMaxCM;
+   int8_t isMaxBattles;
+ 
+-  targetPtr = EVOLUTION_PATHS[currentDigimon - 1].to;
++  targetPtr = dwEvolutionTargets(currentDigimon);
+   currentBestDigimon = -1;
+   bestScore = statTotal = statCount = 0U;
+ 
+-  for (i = 0; i < 6; i++) {
+-    if (*targetPtr == -1) {
+-      targetPtr++;
+-      continue;
+-    }
++  for (; *targetPtr != -1;) {
+ 
+     isMaxCM = (EVOLUTION_REQS[*targetPtr].flags & 0x10) >> 4;
+     isMaxBattles = EVOLUTION_REQS[*targetPtr].flags & 1;
+@@ -840,6 +831,8 @@
+         currentBestDigimon = *targetPtr;
+         bestScore = statTotal;
+         statTotal = statCount = 0;
++      } else if (dw_expanded) {
++        statTotal = statCount = 0; /* port: a worse candidate counted in the average of the next one */
+       }
+     }
+     targetPtr++;
+--- a/src/main/model.c
++++ b/src/main/model.c
+@@ -36,6 +36,8 @@
+ void loadDigimonTexture(int32_t digiType, char *path,
+                         ModelComponent *component);
+ ModelComponent *loadMMD(int32_t digiType, int32_t modelType);
++long *dwAnimTable(int32_t type, int32_t entityType, long *table); /* port: with what the disc lacks (care_anims.c) */
++int32_t dwModelScale(int32_t type, int32_t entityType);
+ void uploadModelTexture(void *textureData, ModelComponent *component);
+ 
+ void renderFlatDigimon(Entity *entity);
+@@ -2848,7 +2850,7 @@
+ 		break;
+ 	}
+ 	model = getEntityModelComponent(type, entityType);
+-	entity->animPtr = model->animTablePtr;
++	entity->animPtr = dwAnimTable(type, entityType, model->animTablePtr);
+ 	pos = entity->posData;
+ 	bone = DIGIMON_SKELETONS[type];
+ 	for (i = 0; i < boneCount; ++pos, ++bone, ++i) {
+@@ -2868,11 +2870,7 @@
+ 	anim = (int16_t *)((char *)entity->animPtr + *entity->animPtr);
+ 	++anim;
+ 	pos = entity->posData;
+-	if (type == 0x71) {
+-		pos->scale.vx = 0x1800, pos->scale.vy = 0x1800, pos->scale.vz = 0x1800;
+-	} else {
+-		pos->scale.vx = 0x1000, pos->scale.vy = 0x1000, pos->scale.vz = 0x1000;
+-	}
++	pos->scale.vx = pos->scale.vy = pos->scale.vz = dwModelScale(type, entityType);
+ 	pos->rotation.vx = 0;
+ 	pos->rotation.vy = 0;
+ 	pos->rotation.vz = 0;
+--- a/src/main/partner.c
++++ b/src/main/partner.c
+@@ -43,7 +43,7 @@
+ extern VECTOR STORED_TAMER_POS;
+ 
+ 
+-extern int8_t ITEM_TAKE_DISTANCE[NUM_PARTNER_DIGIMON];
++extern int8_t ITEM_TAKE_DISTANCE[NUM_DIGIMON];
+ 
+ void tickMainMenu(int32_t instanceId);
+ void renderMainMenu(int32_t instanceId);
+--- a/src/main/partner_impl.c
++++ b/src/main/partner_impl.c
+@@ -38,7 +38,7 @@
+ IS_SICK_TEXT
+ 
+ char MAIN_D_801225AC[16] = "\\ETCNA\\UNTI.TMD";
+-RaiseData RAISE_DATA[NUM_PARTNER_DIGIMON] = {
++RaiseData RAISE_DATA[NUM_DIGIMON] = {
+ 	{ { -1, -1, -1, -1, -1, -1, -1, -1 },
+ 	  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 670, 200, -2270 },
+ 	{ { -1, -1, -1, -1, -1, -1, -1, -1 },
+@@ -193,7 +193,7 @@
+ 	{0, 0, 0, 0, 8, 3},
+ };
+ 
+-int8_t ITEM_TAKE_DISTANCE[NUM_PARTNER_DIGIMON] = {
++int8_t ITEM_TAKE_DISTANCE[NUM_DIGIMON] = {
+ 	10, 10, 10, 10, 15, 10, 10, 15, 10, 15, 10, 15, 10, 10, 10, 10, 10,
+ 	10, 15, 10, 10, 15, 10, 15, 10, 25, 10, 10, 10, 10, 10, 10, 10, 10,
+ 	15, 15, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 15,
+@@ -2090,6 +2090,9 @@
+ 		else if (level == 4 && evoTimer >= 144)
+ 			EVOLUTION_TARGET = getChampionEvolutionTarget(
+ 				PARTNER_ENTITY.digimonEntity.entity.type);
++		else if (level == 5 && evoTimer >= 96) /* port: Mega, after 4 days */
++			EVOLUTION_TARGET = getChampionEvolutionTarget(
++				PARTNER_ENTITY.digimonEntity.entity.type);
+ 		if (level == 4 && evoTimer == 360)
+ 			EVOLUTION_TARGET = handleSpecialEvolutions(
+ 				3, ENTITY_TABLE[1]);
+--- a/src/main/script_common.c
++++ b/src/main/script_common.c
+@@ -2924,8 +2924,9 @@
+ 
+ void setDigimonRaised(int32_t digimonId)
+ {
+-	if ((uint32_t)digimonId < NUM_EVOLVING_DIGIMON) {
+-		setTrigger(digimonId + TRIGGER_RAISED_BASE);
++	int32_t dwRaisedTrigger(int32_t type); /* port */
++	if (dwRaisedTrigger(digimonId) >= 0) {
++		setTrigger(dwRaisedTrigger(digimonId));
+ 	}
+ }
+ 
+@@ -2934,7 +2935,8 @@
+ 	uint16_t digimonId;
+ // clang-format on
+ {
+-	return isTriggerSet(digimonId + TRIGGER_RAISED_BASE);
++	int32_t dwRaisedTrigger(int32_t type); /* port */
++	return dwRaisedTrigger(digimonId) >= 0 && isTriggerSet(dwRaisedTrigger(digimonId));
+ }
+ 
+ void unlockMedal(uint16_t medal)
+--- a/src/main/sound.c
++++ b/src/main/sound.c
+@@ -54,7 +54,7 @@
+ 	0x0,
+ };
+ 
+-uint8_t DIGIMON_VLALL_SOUND_ID[NUM_PARTNER_DIGIMON] = {
++uint8_t DIGIMON_VLALL_SOUND_ID[NUM_DIGIMON] = {
+ 	0x00,	/* main character */
+ 	0x00,	/* Botamon */
+ 	0x00,	/* Koromon */
+@@ -681,7 +681,7 @@
+ {
+ 	int32_t soundId;
+ 
+-	if ((type > 0) && (type < NUM_PARTNER_DIGIMON)) {
++	if ((type > 0) && (type < NUM_DIGIMON) && (type < NUM_PARTNER_DIGIMON || DIGIMON_VLALL_SOUND_ID[type] != 0)) {
+ 		soundId = DIGIMON_VLALL_SOUND_ID[type];
+ 	} else {
+ 		soundId = 15;
+--- a/src/main/sound_async.c
++++ b/src/main/sound_async.c
+@@ -278,7 +278,7 @@
+ 
+ 	readVBALLSection(4, idx);
+ 
+-	if ((idx >= 1) && (idx <= 0x41)) {
++	if ((idx >= 1) && (idx <= 0x41 || (idx < 180 && DIGIMON_VLALL_SOUND_ID[idx] != 0))) {
+ 		soundId = DIGIMON_VLALL_SOUND_ID[idx];
+ 	} else {
+ 		soundId = 0xf;
+--- a/src/std/std_effect.c
++++ b/src/std/std_effect.c
+@@ -4695,10 +4695,18 @@
+ 	EfeTechBoneOffset *entry;
+ 	int16_t type;
+ 
+-	entry = EFE_POP1(EfeTechBoneOffset *);
++	int16_t *dwTechOrigin(int16_t *list, int32_t type); /* port: finishers that new partners borrow */
++	EfeTechBoneOffset *first;
++
++	first = entry = EFE_POP1(EfeTechBoneOffset *);
+ 	type = (int16_t)getOriginalType(EFE_SCRIPT_CONTEXT->sourceEntity->type);
+ 	while (entry->type != type) {
+ 		if (entry->type < 0) {
++			EfeTechBoneOffset *own = (EfeTechBoneOffset *)dwTechOrigin((int16_t *)first, EFE_SCRIPT_CONTEXT->sourceEntity->type);
++			if (own != NULL) {
++				entry = own;
++				break;
++			}
+ 			EFE_ACTIVE_SECTION = -1;
+ 			EFE_SCRIPT_PTR = NULL;
+ 			break;
+--- a/src/std/std_main.c
++++ b/src/std/std_main.c
+@@ -666,7 +666,7 @@
+ };
+ 
+ // clang-format off
+-uint8_t STD_INTRO_DIGIMON_NAMES[112][14] = {
++uint8_t STD_INTRO_DIGIMON_NAMES[NUM_DIGIMON][14] = {
+ 	{
+ 		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+ 		0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+@@ -1201,7 +1201,7 @@
+ 	0x001b, 0x0001, 0x0001, 0xffe7, 0xffe7, 0xffcd, 0xffcd, 0xffb8,
+ };
+ 
+-uint8_t STD_DIGIMON_SPRITE_CLUT[112] = {
++uint8_t STD_DIGIMON_SPRITE_CLUT[NUM_DIGIMON] = {
+ 	0x00, 0x00, 0x00, 0x00, 0x01, 0x01, 0x03, 0x01,
+ 	0x00, 0x00, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00,
+ 	0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00,
+@@ -1218,7 +1218,7 @@
+ 	0x02, 0x03, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00,
+ };
+ 
+-uint8_t STD_BRACKET_PROJECTILE_ICONS[112] = {
++uint8_t STD_BRACKET_PROJECTILE_ICONS[NUM_DIGIMON] = {
+ 	0x00, 0x00, 0x00, 0x03, 0x04, 0x02, 0x06, 0x05,
+ 	0x02, 0x06, 0x05, 0x09, 0x01, 0x07, 0x08, 0x0f,
+ 	0x0f, 0x03, 0x04, 0x02, 0x06, 0x05, 0x02, 0x06,
+@@ -1240,11 +1240,11 @@
+ 	0x00, 0x02, 0x03, 0x03, 0x00, 0x03, 0x02, 0x00,
+ };
+ 
+-uint8_t STD_WIN_CHANCES[4][3] = {
+-	{ 0x32, 0x14, 0x05 },
+-	{ 0x50, 0x32, 0x0f },
+-	{ 0x5f, 0x55, 0x32 },
+-	{ 0x00, 0x00, 0x00 },
++uint8_t STD_WIN_CHANCES[4][4] = { /* port: Mega */
++	{ 0x32, 0x14, 0x05, 0x02 },
++	{ 0x50, 0x32, 0x0f, 0x07 },
++	{ 0x5f, 0x55, 0x32, 0x1e },
++	{ 0x62, 0x5d, 0x46, 0x32 },
+ };
+ 
+ StdSrcA598 STD_BRACKET_PATHS[8] = {
+--- a/src/std/std_setup.c
++++ b/src/std/std_setup.c
+@@ -293,6 +293,10 @@
+ 		div = 10;
+ 		mul = 25;
+ 		break;
++	case 6: /* port: Mega */
++		div = 1;
++		mul = 3;
++		break;
+ 	}
+ 	stats = &NPC_ENTITIES[slot].digimonEntity.stats;
+ 	stats->base.off = mul * (base + base * (0x1e - randomLimit(0x3d)) / 100) / div;
+--- a/src/trn/trn_reward.c
++++ b/src/trn/trn_reward.c
+@@ -52,7 +52,7 @@
+ };
+ 
+ // clang-format off
+-int8_t TRN_TRAINING_ANIM_IDS[67][2] = {
++int8_t TRN_TRAINING_ANIM_IDS[NUM_DIGIMON][2] = {
+ 	{ 0x0, 0x0 }, { 0x2e, 0xa }, { 0x2e, 0xa }, { 0x33, 0xc },
+ 	{ 0x2e, 0x14 }, { 0x35, 0x14 }, { 0x2e, 0xa }, { 0x2e, 0xa },
+ 	{ 0x2e, 0xa }, { 0x35, 0xd }, { 0x2e, 0xa }, { 0x2e, 0x14 },
+--- a/src/trn2/trn2_off.c
++++ b/src/trn2/trn2_off.c
+@@ -34,7 +34,7 @@
+ int16_t MAIN_D_801353C6;
+ 
+ // clang-format off
+-int8_t TRN2_TRAINING_ANIM_IDS[67][2] = {
++int8_t TRN2_TRAINING_ANIM_IDS[NUM_DIGIMON][2] = {
+ 	{ 0x0, 0x0 }, { 0x2e, 0xa }, { 0x2e, 0xa }, { 0x33, 0xc },
+ 	{ 0x2e, 0x14 }, { 0x35, 0x14 }, { 0x2e, 0xa }, { 0x2e, 0xa },
+ 	{ 0x2e, 0xa }, { 0x35, 0xd }, { 0x2e, 0xa }, { 0x2e, 0x14 },
+--- a/src/vs/vs_demo.c
++++ b/src/vs/vs_demo.c
+@@ -219,6 +219,10 @@
+ 		div = 10;
+ 		mul = 25;
+ 		break;
++	case 6: /* port: Mega */
++		div = 1;
++		mul = 3;
++		break;
+ 	}
+ 	stats = &((DigimonEntity *)entity)->stats;
+ 	stats->base.off = mul * (base + base * (0x1e - randomLimit(0x3d)) / 100) / div;
+@@ -407,6 +411,10 @@
+ 		div = 10;
+ 		mul = 25;
+ 		break;
++	case 6: /* port: Mega */
++		div = 1;
++		mul = 3;
++		break;
+ 	}
+ 	digimon->offense = mul * (base + base * (0x1e - randomLimit(0x3d)) / 100) / div;
+ 	digimon->defense = mul * (base + base * (0x1e - randomLimit(0x3d)) / 100) / div;
+--- a/src/vs/vs_effect.c
++++ b/src/vs/vs_effect.c
+@@ -4295,10 +4295,18 @@
+ 	EfeTechBoneOffset *entry;
+ 	int16_t type;
+ 
+-	entry = EFE_POP1(EfeTechBoneOffset *);
++	int16_t *dwTechOrigin(int16_t *list, int32_t type); /* port: finishers that new partners borrow */
++	EfeTechBoneOffset *first;
++
++	first = entry = EFE_POP1(EfeTechBoneOffset *);
+ 	type = (int16_t)getOriginalType(EFE_SCRIPT_CONTEXT->sourceEntity->type);
+ 	while (entry->type != type) {
+ 		if (entry->type < 0) {
++			EfeTechBoneOffset *own = (EfeTechBoneOffset *)dwTechOrigin((int16_t *)first, EFE_SCRIPT_CONTEXT->sourceEntity->type);
++			if (own != NULL) {
++				entry = own;
++				break;
++			}
+ 			EFE_ACTIVE_SECTION = -1;
+ 			EFE_SCRIPT_PTR = NULL;
+ 			break;

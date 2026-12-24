@@ -21,7 +21,7 @@ One item per line; `#` starts a comment. Frames are emulated vblanks (60 per sec
 | `state FRAME ...` | checkpoint of the game state (one a second), compared during the replay |
 
 Settings: `smooth_60`, `widescreen`, `bonus_super`, `run`, `battle_speed`, `digimon_3d`,
-`original_text`, `no_sound`, `videos`. The resolution and other drawing-only settings are not saved.
+`original_text`, `no_sound`, `videos`, `expanded` (expanded evolutions; off when the file does not mention it). The resolution and other drawing-only settings are not saved.
 
 Actions:
 
@@ -34,10 +34,14 @@ Actions:
 | `section N` | runs section N of the map's script |
 | `tournament CUP` | plays a whole tournament (in map 208, with Digimon recruited) |
 | `evolve DIGIMON` | evolves the partner |
+| `become DIGIMON` | the partner becomes this Digimon at once, without the scene (it starts a new life) |
+| `partner_age HOURS` | hours since the last evolution, so that the next natural evolution comes by itself |
+| `animation N [ANGLE]` | the partner stands where the player is and only plays animation N |
 | `death`, `battle_death` | plays the death scene only (it does not take a life or run the story after it) |
 | `only_move MOVE [1]` | all attacks of the partner's species (with 1: of the characters of the map) become this move |
 | `weak` | the characters of the map have 1 HP (short battles) |
 | `finishers [1]` | in a battle, fills the enemies' finisher bars (1 = the partner's) |
+| `use_finisher` | in a battle, the partner uses its finisher |
 | `check_half_turn` | checks that turns of exactly 180 degrees end |
 | `flag N 0/1`, `item ID AMOUNT`, `money AMOUNT` | changes values |
 

@@ -685,29 +685,28 @@ static void page_mods(Ui *ui, float y)
 {
     (void)ui;
     text(F_REG, 13.5f, MAIN_X, y + 20, C_MUTED, 0, T("Mudanças opcionais no jogo. Desligadas, o jogo fica como o original (com as correções).", "Optional changes to the game. Turned off, the game plays like the original (with the fixes)."));
-    y += 58;
-    section(y, T("VISUAL", "VISUAL"), NULL, 0, ui);
+    y += 46;
+    section(y, T("JOGO", "GAME"), NULL, 0, ui);
     y += 12;
+    row(y, T("Evoluções expandidas", "Expanded evolutions"), T("49 Digimon que eram só inimigos viram parceiros, e existe o nível Mega", "49 Digimon that were only enemies can be raised, and there is a Mega level"));
+    dw_cfg.mod_expanded = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_expanded);
+    y += 50;
     row(y, T("Digimon 3D no cenário", "3D Digimon in the scenery"), T("Digimon que o jogo desenha como figura plana viram o modelo 3D", "Digimon the game draws as flat pictures use their 3D models"));
     dw_cfg.mod_sprite_npcs = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_sprite_npcs);
-    y += 70;
-    section(y, T("GINÁSIO", "GYM"), NULL, 0, ui);
-    y += 12;
+    y += 50;
     row(y, T("Bonus Try com super ajuda", "Bonus Try super help"), T("Roletas procuram o símbolo certo na volta toda (do Vicen04)", "Reels look for the right symbol all the way round (by Vicen04)"));
     dw_cfg.mod_bonus_super = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_bonus_super);
     y += 70;
-    section(y, T("DESENVOLVIMENTO", "DEVELOPMENT"), NULL, 0, ui);
-    y += 12;
-    row(y, T("Painel de testes (F1)", "Test panel (F1)"), T("Abas a mais no F1: stats, evolução, teleporte, tempo, itens e dinheiro", "More groups in F1: stats, evolution, teleport, time, items and money"));
-    dw_cfg.mod_test_panel = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_test_panel);
-    y += 70;
-    section(y, T("CONTROLES", "CONTROLS"), NULL, 0, ui);
+    section(y, T("CONTROLES E TESTES", "CONTROLS AND TESTS"), NULL, 0, ui);
     y += 12;
     row(y, T("Correr no R1", "Run with R1"), T("Segurar R1 no mapa corre; andar devagar passa para o R2", "Hold R1 in the field to run; slow walk moves to R2"));
     dw_cfg.mod_run = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_run);
     y += 50;
     row(y, T("Velocidade da batalha no R2", "Battle speed with R2"), T("R2 na batalha alterna entre x1 e x2", "R2 in battle switches between x1 and x2"));
     dw_cfg.mod_battle_speed = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_battle_speed);
+    y += 50;
+    row(y, T("Painel de testes (F1)", "Test panel (F1)"), T("Abas a mais no F1: stats, evolução, teleporte, tempo, itens e dinheiro", "More groups in F1: stats, evolution, teleport, time, items and money"));
+    dw_cfg.mod_test_panel = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_test_panel);
 }
 
 static void page_about(Ui *ui, float y)

@@ -32,6 +32,10 @@ exceção) e endereços fixos de RAM (janela de 2 MB em `0x80000000`).
 
 ### Mods (opcionais, na aba Mods do menu)
 
+- **Evoluções expandidas:** 49 Digimon que o jogo original só usa como inimigos podem ser criados
+  (Tentomon, Myotismon, WaruMonzaemon...), com requisitos próprios, e existe um nível **Mega** depois do
+  Ultimate, com Machinedramon. Todas as evoluções originais continuam possíveis. As novas ficam em
+  `src/platform/evolution_tree.c`.
 - **Digimon 3D no cenário:** Digimon que o jogo desenha como figura plana (Punimon no sofá da
   casa do Jijimon, Tanemon no canteiro, Coelamon na barraca de itens de File City) aparecem com
   os modelos 3D do próprio jogo.

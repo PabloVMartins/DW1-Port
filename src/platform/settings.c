@@ -18,7 +18,7 @@ static int cap_row;
 enum { SG_IMAGE, SG_SOUND, SG_KEYS, SG_PAD, SG_EXTRAS, SG_N };
 enum { I_RES, I_ASPECT, I_PIXELS, I_60, I_FULL, I_WINDOW, I_N };
 enum { A_VOL, A_MVOL, A_MOVIES, A_N };
-enum { E_3D, E_BONUS, E_RUN, E_SPEED, E_TEST, E_N };
+enum { E_EXPANDED, E_3D, E_BONUS, E_RUN, E_SPEED, E_TEST, E_N };
 
 int stg_ngroups(void) { return SG_N; }
 const char *stg_group_name(int g)
@@ -38,7 +38,7 @@ static int *toggle_of(int g, int i)
     if (g == SG_IMAGE) return i == I_ASPECT ? &dw_cfg.widescreen : i == I_PIXELS ? &dw_cfg.smooth_filter : i == I_60 ? &dw_cfg.smooth_60 : NULL;
     if (g == SG_SOUND) return i == A_MOVIES ? &dw_cfg.videos : NULL;
     if (g == SG_EXTRAS) {
-        static int *const e[E_N] = { &dw_cfg.mod_sprite_npcs, &dw_cfg.mod_bonus_super, &dw_cfg.mod_run, &dw_cfg.mod_battle_speed, &dw_cfg.mod_test_panel };
+        static int *const e[E_N] = { &dw_cfg.mod_expanded, &dw_cfg.mod_sprite_npcs, &dw_cfg.mod_bonus_super, &dw_cfg.mod_run, &dw_cfg.mod_battle_speed, &dw_cfg.mod_test_panel };
         return e[i];
     }
     return NULL;
@@ -72,8 +72,8 @@ int stg_item(int g, int i, char *label, int ln, char *value, int vn)
                snprintf(value, (size_t)vn, "%d%%", i == A_VOL ? dw_cfg.volume : dw_cfg.video_volume); v = NULL; }
     } else {
         static const char *const e[2][E_N] = {
-            { "Digimon 3D no cenário", "Bonus Try com super ajuda", "Correr no R1", "Velocidade da batalha no R2", "Painel de testes" },
-            { "3D Digimon in the scenery", "Bonus Try super help", "Run with R1", "Battle speed with R2", "Test panel" } };
+            { "Evoluções expandidas", "Digimon 3D no cenário", "Bonus Try com super ajuda", "Correr no R1", "Velocidade da batalha no R2", "Painel de testes" },
+            { "Expanded evolutions", "3D Digimon in the scenery", "Bonus Try super help", "Run with R1", "Battle speed with R2", "Test panel" } };
         l = e[dw_ui_en ? 1 : 0][i];
     }
     snprintf(label, (size_t)ln, "%s", l);
@@ -97,6 +97,7 @@ const char *stg_hint(int g, int i)
     } else if (g == SG_KEYS || g == SG_PAD) {
         if (i < DW_NBUTTONS) return T("Enter / A escolhe outro. Se já estiver em uso, os dois trocam de lugar.", "Enter / A picks another one. If it is already used, the two swap.");
     } else if (g == SG_EXTRAS) {
+        if (i == E_EXPANDED) return T("Digimon que eram só inimigos viram parceiros, e existe o nível Mega.", "Digimon that were only enemies can be raised, and there is a Mega level.");
         if (i == E_3D) return T("Vale a partir do próximo mapa.", "Takes effect on the next map.");
         if (i == E_BONUS) return T("As roletas procuram o símbolo certo na volta toda (do Vicen04).", "Reels look for the right symbol all the way round (by Vicen04).");
         if (i == E_RUN) return T("Segurar R1 no mapa corre; andar devagar passa para o R2.", "Hold R1 in the field to run; slow walk moves to R2.");

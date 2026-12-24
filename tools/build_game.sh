@@ -99,17 +99,18 @@ for f in $LIST; do
   src="$DECOMP/$f"; [ -f "$PATCHED/$f" ] && src="$PATCHED/$f"
   if [ ! -f "$o" ] || [ "$src" -nt "$o" ] || [ "$PATCHED/$f" -nt "$o" ]; then
     (cd "$DECOMP" && $CC -c $CF -Dmain=dw_game_main -include "$ROOT/src/compat/dw_prelude.h" \
-      -I"$ROOT/src/compat" -I"$PSYQ" -Iinclude $GENI -I"$DECOMP/$(dirname $f)" -I"$DECOMP/../gen" "$src" -o "$o")
+      -I"$PATCHED/include" -I"$ROOT/src/compat" -I"$PSYQ" -Iinclude $GENI -I"$DECOMP/$(dirname $f)" -I"$DECOMP/../gen" "$src" -o "$o")
   fi
   n=$((n+1))
 done
 echo "game: $n files"
 # test panel (game side): compiled with the decomp, but with UTF-8 literals
-tj="$OBJ/zz_test_panel_game.o"
-if [ ! -f "$tj" ] || [ "$ROOT/src/platform/test_panel_game.c" -nt "$tj" ] || [ "$ROOT/src/platform/test_panel.h" -nt "$tj" ]; then
+# and the port's own parts that use the tables of the game
+for t in test_panel_game evolution_tree care_anims; do
+  tj="$OBJ/zz_$t.o"
   (cd "$DECOMP" && $CC -c $(echo "$CF" | sed "s/CP932/UTF-8/") -include "$ROOT/src/compat/dw_prelude.h" \
-    -I"$ROOT/src/compat" -I"$ROOT/src/platform" -I"$PSYQ" -Iinclude $GENI "$ROOT/src/platform/test_panel_game.c" -o "$tj") || exit 1
-fi
+    -I"$PATCHED/include" -I"$ROOT/src/compat" -I"$ROOT/src/platform" -I"$PSYQ" -Iinclude $GENI "$ROOT/src/platform/$t.c" -o "$tj") || exit 1
+done
 # load addresses of the overlays on the PS1 (config/us/overlay.ld of the decomp)
 for o in btl:80052AE0 std:80052AE0 vs:80052AE0 kar:80053800 eab:80060000 endi:80060000 evl:80060000 \
          doo2:80070000 fish:80070000 murd:8007C000 dooa:80080000 dget:80080800 mov:80010000 \

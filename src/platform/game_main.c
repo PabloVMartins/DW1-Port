@@ -229,6 +229,7 @@ void dw_settings_apply(void)
     extern int32_t MOD_FPS_MODE;
     extern int dw_pgxp_enabled, dw_pgxp_draw;
     static int res = -1, wide = -1;
+    { extern void dw_expanded_apply(int on); dw_expanded_apply(dw_cfg.mod_expanded); }
     dw_mod_bonus_super = dw_cfg.mod_bonus_super;
     dw_mod_run = dw_cfg.mod_run;
     dw_mod_battle_speed = dw_cfg.mod_battle_speed;
