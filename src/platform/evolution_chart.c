@@ -22,7 +22,6 @@
 #include <dw/ui.h>
 #include "evolution_tree.h"
 
-extern GsOT *ACTIVE_ORDERING_TABLE;
 extern int8_t MENU_STATE;
 extern uint32_t CHANGED_INPUT;
 extern int32_t PLAYTIME_FRAMES;
@@ -45,7 +44,7 @@ void dw_hud_begin(int side);
 void dw_hud_end(void);
 
 enum { ROWS = 8, CELL = 19, PAD = 3, GAP = 4, TOP = -82, LEVELS = 6, MAX_SPECIES = 256 };
-enum { TEXT_X = 704, TEXT_Y = 256, ICONS_V = 72, LARGE_V = 184, FRAME2_U = 224, PALETTES_V = 220 };
+enum { TEXT_X = 704, TEXT_Y = 256, ICONS_V = 72, FRAME2_V = 200, PALETTES_V = 220 };
 enum { FOOTER_V = 12, TITLE_V = 24, NAME_V = 48, LEVEL_V = 60, ZC = 5, ZD = 4 };
 enum { UP = 0x1000, RIGHT = 0x2000, DOWN = 0x4000, LEFT = 0x8000, L1 = 4, R1 = 8, CROSS = 0x40, TRIANGLE = 0x10 };
 
@@ -64,7 +63,7 @@ typedef struct { int16_t type, x, y, col; } Cell;                       /* x fro
 static Cell cells[MAX_SPECIES];
 static struct { int16_t x, w; } bands[LEVELS];
 static int n_cells, n_cols, content_w, cursor, scroll, want_y, shown = -1, frame2_of;
-static struct { uint8_t u, v, size, palette; } icons[MAX_SPECIES];
+static struct { uint8_t u, v, palette; } icons[MAX_SPECIES];
 
 int dw_chart_full;
 int32_t dwChartRaised(int32_t type) { return dw_chart_full || hasDigimonRaised(type); }        /* also for the original chart */
@@ -104,52 +103,35 @@ static int box_width(void)
 static int view_w(void) { return box_width() - 20; }
 
 /* ---- icons ---- */
-static void upload(int u, int v, int size, uint8_t (*pixels)[16])
+static void upload(int type, int frame, int u, int v)
 {
+	static uint8_t pixels[16][8];
 	RECT r;
-	static uint8_t p[32 * 16];
-	int y;
-	for (y = 0; y < size; y++) memcpy(p + y * size / 2, pixels[y], (size_t)size / 2);
-	setRECT(&r, TEXT_X + u / 4, TEXT_Y + v, size / 4, size);
-	LoadImage(&r, (u_long *)p);
+	icons[type].palette = (uint8_t)dw_species_icon(type, frame, pixels);
+	setRECT(&r, TEXT_X + u / 4, TEXT_Y + v, 4, 16);
+	LoadImage(&r, (u_long *)pixels);
 	DrawSync(0);
 }
 static void load_icons(void)
 {
 	RECT r;
-	uint8_t pixels[32][16];
-	int k, small = 0, large = 0, palette, size;
+	int k;
 	for (k = 0; k < DW_ICON_PALETTES; k++) {
 		setRECT(&r, TEXT_X, TEXT_Y + PALETTES_V + k, 16, 1);
 		LoadImage(&r, (u_long *)dw_icon_palette(k));
 	}
 	for (k = 0; k < n_cells; k++) {
 		int t = cells[k].type;
-		size = dw_species_icon(t, 0, pixels, &palette);
-		icons[t].size = 0;
-		if (size == 16 ? small >= 112 : large >= 7) continue;      /* no room: an empty cell */
-		if (size == 16) { icons[t].u = (uint8_t)(small % 16 * 16); icons[t].v = (uint8_t)(ICONS_V + small / 16 * 16); small++; }
-		else { icons[t].u = (uint8_t)(large++ * 32); icons[t].v = LARGE_V; }
-		icons[t].size = (uint8_t)size; icons[t].palette = (uint8_t)palette;
-		upload(icons[t].u, icons[t].v, size, pixels);
+		icons[t].u = (uint8_t)(k % 16 * 16); icons[t].v = (uint8_t)(ICONS_V + k / 16 * 16);
+		upload(t, 0, icons[t].u, icons[t].v);
 	}
 	frame2_of = 0;
 }
 static void icon(int type, int x, int y, int z, int frame)
 {
-	POLY_FT4 *p = (POLY_FT4 *)GsGetWorkBase();
-	int u = icons[type].u, v = icons[type].v, s = icons[type].size;
-	if (!s) return;
-	if (frame && type == frame2_of) { u = FRAME2_U; v = LARGE_V; }
-	SetPolyFT4(p);
-	setRGB0(p, 0x80, 0x80, 0x80);
-	setXYWH(p, x, y, 16, 16);
-	if (u + s > 255) setUV4(p, u, v, 255, v, u, v + s, 255, v + s);
-	else setUVWH(p, u, v, s, s);
-	p->tpage = GetTPage(0, 0, TEXT_X, TEXT_Y);
-	p->clut = GetClut(TEXT_X, TEXT_Y + PALETTES_V + icons[type].palette);
-	AddPrim(&ACTIVE_ORDERING_TABLE->org[z], p++);
-	GsSetWorkBase((PACKET *)p);
+	int second = frame && type == frame2_of;
+	renderRectPolyFT4((int16_t)x, (int16_t)y, 16, 16, second ? 0 : icons[type].u, second ? FRAME2_V : icons[type].v,
+	                  (int16_t)GetTPage(0, 0, TEXT_X, TEXT_Y), (int16_t)GetClut(TEXT_X, TEXT_Y + PALETTES_V + icons[type].palette), z, 0);
 }
 static void cell_box(int x, int y, int z) { renderBorderBox((int16_t)(x - 1 + 0xa0), (int16_t)(y - 1 + 0x78), 0x12, 0x12, 0xbebebe, 0x3c3c3c, 0x87, 0x87, 0x87, z); }
 
@@ -169,14 +151,8 @@ static void show_name(void)
 	shown = type;
 	text(name_of(type), NAME_V);
 	text(LEVEL_NAMES[DIGIMON_DATA[type].level - 1], LEVEL_V);
-	frame2_of = 0;
-	if (icons[type].size == 16) {
-		uint8_t pixels[32][16];
-		int palette;
-		dw_species_icon(type, 1, pixels, &palette);
-		upload(FRAME2_U, LARGE_V, 16, pixels);
-		frame2_of = type;
-	}
+	upload(type, 1, 0, FRAME2_V);
+	frame2_of = type;
 }
 static void centered(char *s, int y, int v, int z)
 {

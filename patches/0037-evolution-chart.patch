@@ -127,20 +127,30 @@
 +}
 --- a/src/std/std_main.c
 +++ b/src/std/std_main.c
-@@ -3058,6 +3058,8 @@
+@@ -3058,6 +3058,9 @@
  	addObject(0x1b0, i, STD_tickBracketHitFlash, 0);
  }
  
 +void dwBracketIcon(POLY_FT4 *p, int32_t type); /* port: src/platform/species_icons.c */
++int32_t dwBracketPicture(int32_t type);
 +
  void STD_renderBracketDigimon(int16_t id)
  {
  	POLY_FT4 *prim;
-@@ -3105,6 +3107,7 @@
+@@ -3074,7 +3077,7 @@
+ 	int32_t h2;
+ #endif
+ 
+-	tile = PARTICIPANT_TYPES[id];
++	tile = dwBracketPicture(PARTICIPANT_TYPES[id]); /* port */
+ 	prim = (POLY_FT4 *)GsGetWorkBase();
+ 	SetPolyFT4(prim);
+ 	if (STD_BRACKET_FADE != 0) {
+@@ -3105,6 +3108,7 @@
  		swapShort(&prim->x2, &prim->x3);
  		STD_setFlippedUV(prim, prim->u0, w, h);
  	}
-+	dwBracketIcon(prim, tile); /* port */
++	dwBracketIcon(prim, PARTICIPANT_TYPES[id]); /* port */
  	AddPrim(ACTIVE_ORDERING_TABLE->org + 5, prim++);
  	GsSetWorkBase((PACKET *)prim);
  }
@@ -150,7 +160,7 @@
  	STD_loadWinLoseModel();
  	loadTIMFile(STD_GRADES[arg[0]], GENERAL_BUFFER_PTR);
  	STD_loadTIMToVRAM(STD_PATH_STDDAT_STDTIM_BIN);
-+	{ /* port: icons that the disc lacks */
++	{ /* port: colors that the disc lacks */
 +		void dwBracketIcons(void);
 +		dwBracketIcons();
 +	}

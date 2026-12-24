@@ -259,24 +259,6 @@ static void place(const Model *m, const Pose *q, int b, World *w)
 static void origin(World *w) { memset(w, 0, sizeof *w); w->g[0][0][0] = w->g[0][1][1] = w->g[0][2][2] = 1; }
 static void whole(const Model *m, const Pose *q, World *w) { int b; origin(w); for (b = 1; b < m->bones; b++) place(m, q, b, w); }
 
-/* the model as it stands: file, skeleton and the place of each bone (species_icons.c) */
-int dw_standing_model(int type, const uint8_t **file, uint32_t *size, float rot_of[][3][3], float pos[][3], int16_t *object)
-{
-	static Take t;
-	static World w;
-	Model *m = model_of(type);
-	int b;
-	if (!m || m->bones > MAX_BONES || !record(m, 0, &t)) return 0;
-	whole(m, &t.pose[1], &w);
-	for (b = 0; b < m->bones; b++) {
-		memcpy(rot_of[b], w.g[b], sizeof(M3));
-		memcpy(pos[b], w.p[b], 3 * sizeof(float));
-		object[b] = (int16_t)(b ? m->skel[b].objIndex : -1);
-	}
-	*file = m->file; *size = m->size;
-	return m->bones;
-}
-
 /* height of the lowest vertex (Y grows downwards) */
 static float lowest(const Model *m, const World *w, uint32_t air)
 {
