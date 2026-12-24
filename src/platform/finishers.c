@@ -325,8 +325,9 @@ static void tick(int32_t id)
 }
 static void render(int32_t id)
 {
-	/* at 60 fps the characters are drawn at 1/3, 2/3 and 3/3 of the tick */
-	float back = MOD_FPS_MODE == 2 ? (2 - MOD_RENDER_PASS) / 3.0f : 0;
+	/* at 60 fps the characters are drawn at 1/3, 2/3 and 3/3 of the tick; tween.c does it by itself */
+	extern int dw_tween_on;
+	float back = MOD_FPS_MODE == 2 && !dw_tween_on ? (2 - MOD_RENDER_PASS) / 3.0f : 0;
 	(void)id;
 	if (!fx.src || !entity_index(fx.src) || !entity_index(fx.dst)) return;
 	fx.e->draw((float)fx.src->anim.animFrame - back, fx.hit ? (fx.after - back > 0 ? fx.after - back : 0) : -1);
