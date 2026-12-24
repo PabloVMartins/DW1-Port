@@ -5,6 +5,7 @@
  *     finisher = V-Headbutt          name
  *     finisher_effect = 1            one of EFFECTS below
  *     finisher_power = 180 1 1       power, range (1 touch, 2 short, 3 far), special (0..6)
+ *     finisher_reach = 500           range 1 only: starts at this distance between the centers instead of when touching
  * and the number 200 in the list `moves` stands for this move.
  *
  * The clock is the frame of the attacker's animation until the hit, then the ticks since the hit. All the
@@ -43,7 +44,7 @@ typedef struct { float x, y, z; } P3;
 typedef struct { int r, g, b; } Col;
 typedef struct { int hit_frame, bone; int leap_frame, sound_start, sound_leap, sound_hit[2]; /* of the effects' sound bank, -1 none */ void (*draw)(float t, float after); } Effect;
 
-static struct { char name[24]; uint8_t effect; } own[NUM_DIGIMON_NEW];
+static struct { char name[24]; uint8_t effect; int16_t reach; } own[NUM_DIGIMON_NEW];
 static struct {
 	Entity *src, *dst;
 	int slot, anim, hit, after;              /* hit: 0 not yet, 1 done */
@@ -297,6 +298,16 @@ static int entity_index(Entity *e)
 }
 static void finish(void) { removeObject(OBJ_FINISHER, 0); fx.src = NULL; }
 
+/* from the leap to the hit the attacker flies up to the target, whatever the distance it started from */
+static void leap(Entity *e, Entity *to, int left)
+{
+	float dx = (float)(to->posData->location.vx - e->posData->location.vx), dz = (float)(to->posData->location.vz - e->posData->location.vz);
+	float l = hypotf(dx, dz), go = l - 0.75f * (float)(DIGIMON_DATA[e->type].radius + DIGIMON_DATA[to->type].radius);
+	if (go <= 0 || left < 1) return;
+	go /= (float)left;
+	e->posData->location.vx += (int)lroundf(dx / l * go); e->posData->location.vz += (int)lroundf(dz / l * go);
+	e->anim.locX = e->posData->location.vx << 15; e->anim.locZ = e->posData->location.vz << 15;
+}
 static void tick(int32_t id)
 {
 	int s = entity_index(fx.src), v = entity_index(fx.dst);
@@ -309,6 +320,7 @@ static void tick(int32_t id)
 	if (fx.src->anim.animId != fx.anim) { finish(); return; }    /* interrupted before the hit */
 	if (fx.src->anim.animFrame == 2 && fx.e->sound_start >= 0) playSound(8, fx.e->sound_start);
 	if (fx.src->anim.animFrame == fx.e->leap_frame && fx.e->sound_leap >= 0) playSound(8, fx.e->sound_leap);
+	if (fx.src->anim.animFrame > fx.e->leap_frame) leap(fx.src, fx.dst, fx.e->hit_frame - fx.src->anim.animFrame + 1);
 	if (fx.src->anim.animFrame >= fx.e->hit_frame) {
 		DigimonEntity *d = (DigimonEntity *)fx.dst;
 		SVECTOR p;
@@ -338,6 +350,12 @@ int32_t dwOwnFinisherSlot(int32_t id)
 	id -= 0x100 + NUM_MOVES_ORIG;
 	return id >= 0 && id < NUM_DIGIMON_NEW && own[id].effect ? SLOT + id : 0;
 }
+/* `touching` = the two radii added */
+int32_t dwMeleeReach(int32_t move, int32_t touching)
+{
+	int k = move - NUM_MOVES_ORIG;
+	return k >= 0 && k < NUM_DIGIMON_NEW && own[k].reach > touching ? own[k].reach : touching;
+}
 int32_t dwStartOwnFinisher(int32_t slot)
 {
 	int k = slot - SLOT;
@@ -364,6 +382,7 @@ int dw_finisher_key(int type, const char *key, const char *text, const int *v, i
 	Move *m = &MOVE_DATA[NUM_MOVES_ORIG + k];
 	if (!strcmp(key, "finisher")) { strncpy(own[k].name, text, sizeof own[k].name - 1); return 1; }
 	if (!strcmp(key, "finisher_effect")) { own[k].effect = (uint8_t)(n > 0 && v[0] > 0 && v[0] < NUM_EFFECTS ? v[0] : 0); return 1; }
+	if (!strcmp(key, "finisher_reach")) { own[k].reach = (int16_t)(n > 0 && v[0] > 0 && v[0] <= 2000 ? v[0] : 0); return 1; }
 	if (!strcmp(key, "finisher_power") && n >= 3) {
 		m->power = (int16_t)(v[0] < 0 ? 0 : v[0] > 999 ? 999 : v[0]);
 		m->range = (uint8_t)(v[1] < 1 || v[1] > 3 ? 1 : v[1]);

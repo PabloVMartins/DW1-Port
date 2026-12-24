@@ -21,7 +21,7 @@
  *              gains, evolution and 2D icon. Required
  *   radius, height, type, level (1..6), special (up to 3), weight
  *   moves      up to 16 techniques; the first uses animation 46, the second 47...
- *   finisher, finisher_effect, finisher_power   its own finisher (finishers.c); 200 in `moves` stands for it
+ *   finisher, finisher_effect, finisher_power, finisher_reach   its own finisher (finishers.c); 200 in `moves` stands for it
  *   gains      hp, mp, offense, defense, speed, brains gained when evolving into it
  *   mouth      bone, x, y, z: origin of the techniques that `body` has no entry for
  *   hit        move, bone, x, y, z: origin of one technique; one line for each. Bone 0 = the Digimon itself, that

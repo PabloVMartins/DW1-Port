@@ -23,7 +23,7 @@
  #define NUM_PARTNER_DIGIMON	66	/* cards; partners of the original game are 1..65 */
  #define NUM_EVOLVING_DIGIMON	63	/* the original rows of EVOLUTION_REQS (by type); EVOLUTION_PATHS is by type - 1 */
  /* port: the partner tables have NUM_DIGIMON rows; the new ones are filled by src/platform/evolution_tree.c */
-@@ -49,8 +55,12 @@ DigimonId *dwEvolutionTargets(int32_t type); /* port: ends in -1 */
+@@ -49,8 +55,13 @@ DigimonId *dwEvolutionTargets(int32_t type); /* port: ends in -1 */
  #define NUM_ITEMS		128	/* ITEM_PARA, ITEM_FUNCTIONS, icons (16x8 grid) */
  
  /* Techniques */
@@ -34,6 +34,7 @@
 +#define DW_IS_FINISHER(m)	(((m) >= 0x3a && (m) < 0x71) || ((m) >= NUM_MOVES_ORIG && (m) < NUM_MOVES))
 +int32_t dwOwnFinisherSlot(int32_t moveId);	/* finishers.c: effect slot of move id + 0x100; 0 = has a file */
 +int32_t dwStartOwnFinisher(int32_t slot);
++int32_t dwMeleeReach(int32_t moveId, int32_t touching);	/* distance at which a move that touches starts */
 +#define NUM_MOVE_NAMES		NUM_MOVES	/* MOVE_NAMES; drawMoveName checks this bound */
  #define NUM_LEARNABLE_MOVES	58	/* MOVE_LEARN_CHANCES, the technique grid */
  
@@ -116,7 +117,15 @@
  					fighter->targetId = 0;
  					BTL_setupQueuedMove((DigimonEntity *)entity, fighter, i, 3);
  					fighter->finisherProgress = 0;
-@@ -1278,7 +1278,7 @@ int32_t BTL_tickMeleeAttack(DigimonEntity *digimon, DigimonEntity *target, Fight
+@@ -1264,6 +1264,7 @@ int32_t BTL_tickMeleeAttack(DigimonEntity *digimon, DigimonEntity *target, Fight
+ 	if (target != NULL) {
+ 		dist = BTL_getDistanceSquared(&digimon->entity, &target->entity);
+ 		radius = DIGIMON_DATA[digimon->entity.type].radius + DIGIMON_DATA[target->entity.type].radius;
++		radius = dwMeleeReach(entityGetTechFromAnim(&digimon->entity, fighter->queuedAnim), radius);
+ 		radius = radius * radius;
+ 		if (dist <= radius) {
+ 			handleBattleIdle(digimon, &digimon->stats, fighter->flags);
+@@ -1278,7 +1279,7 @@ int32_t BTL_tickMeleeAttack(DigimonEntity *digimon, DigimonEntity *target, Fight
  				}
  			} else {
  				tech = entityGetTechFromAnim(&digimon->entity, fighter->queuedAnim);
@@ -125,7 +134,7 @@
  					NO_AI_FLAG = 1;
  				}
  				if (NO_AI_FLAG != 0) {
-@@ -1945,7 +1945,7 @@ int16_t BTL_calculateHitChance(DigimonEntity *attacker, DigimonEntity *defender,
+@@ -1945,7 +1946,7 @@ int16_t BTL_calculateHitChance(DigimonEntity *attacker, DigimonEntity *defender,
  		return 100;
  	}
  
@@ -134,7 +143,7 @@
  		if (fighter->flags & FIGHTER_FLAG_BLOCKING) {
  			fighter->flags &= ~FIGHTER_FLAG_BLOCKING;
  			fighter->invulnerableTimer = 0;
-@@ -2007,7 +2007,7 @@ int32_t BTL_calculateDamage(DigimonEntity *attacker, DigimonEntity *defender, in
+@@ -2007,7 +2008,7 @@ int32_t BTL_calculateDamage(DigimonEntity *attacker, DigimonEntity *defender, in
  	if (move == 0x2d) {
  		def = def * 3 / 10;
  	}
@@ -143,7 +152,7 @@
  		dmg = (off + MOVE_DATA[move].power) * (mult[0] + mult[1] + mult[2]) / 30;
  	} else {
  		diff = off - def;
-@@ -2019,7 +2019,7 @@ int32_t BTL_calculateDamage(DigimonEntity *attacker, DigimonEntity *defender, in
+@@ -2019,7 +2020,7 @@ int32_t BTL_calculateDamage(DigimonEntity *attacker, DigimonEntity *defender, in
  		}
  		dmg = (mult[0] + mult[1] + mult[2]) * (MOVE_DATA[move].power + diff * MOVE_DATA[move].power / 500) / 30 * (randomLimit(0x15) + 0x5a) / 100;
  	}
@@ -152,7 +161,7 @@
  		if ((Entity *)attacker == ENTITY_TABLE[1]) {
  			if (COMBAT_DATA_PTR->player.finisherChargeup[0] >= 0x29) {
  				dmg = dmg * COMBAT_DATA_PTR->player.finisherChargeup[0] / 40;
-@@ -2332,7 +2332,7 @@ int32_t BTL_isMoveUsable(DigimonEntity *digimon, FighterData *fighter, int16_t s
+@@ -2332,7 +2333,7 @@ int32_t BTL_isMoveUsable(DigimonEntity *digimon, FighterData *fighter, int16_t s
  		return 0;
  	}
  
@@ -161,7 +170,7 @@
  		return 0;
  	}
  
-@@ -2434,7 +2434,7 @@ void BTL_startQueuedMove(DigimonEntity *digimon, DigimonEntity *target, FighterD
+@@ -2434,7 +2435,7 @@ void BTL_startQueuedMove(DigimonEntity *digimon, DigimonEntity *target, FighterD
  		}
  	} else {
  		tech = entityGetTechFromAnim(&digimon->entity, fighter->queuedAnim);
@@ -170,7 +179,7 @@
  			NO_AI_FLAG = 1;
  		}
  		if (NO_AI_FLAG != 0) {
-@@ -2524,7 +2524,7 @@ void BTL_setupMoveExecution(DigimonEntity *digimon, DigimonEntity *target, Fight
+@@ -2524,7 +2525,7 @@ void BTL_setupMoveExecution(DigimonEntity *digimon, DigimonEntity *target, Fight
  
  	BTL_removeMoveEffect(digimon, fighter);
  	if (digimon == (DigimonEntity *)ENTITY_TABLE[1]) {
@@ -179,7 +188,7 @@
  			cost = MOVE_DATA[tech].mpCost * 3;
  			if (PARTNER_PARA.condition & 0x60) {
  				cost += cost / 2;
-@@ -2544,7 +2544,7 @@ void BTL_setupMoveExecution(DigimonEntity *digimon, DigimonEntity *target, Fight
+@@ -2544,7 +2545,7 @@ void BTL_setupMoveExecution(DigimonEntity *digimon, DigimonEntity *target, Fight
  			fighter->mpDamageBuffer += cost;
  		}
  	} else {
@@ -188,7 +197,7 @@
  			if (FLEE_DISABLED[0] == 0) {
  				digimon->stats.current.currentMP -= MOVE_DATA[tech].mpCost * 3;
  			}
-@@ -2685,7 +2685,7 @@ void BTL_addFinisherProgress(FighterData *fighter, int16_t amount)
+@@ -2685,7 +2686,7 @@ void BTL_addFinisherProgress(FighterData *fighter, int16_t amount)
  	for (i = 0; ENEMY_COUNT >= i; i++) {
  		if (&COMBAT_DATA_PTR->fighter[i] == fighter) {
  			tech = entityGetTechFromAnim(ENTITY_TABLE[COMBAT_DATA_PTR->player.entityIds[i]], ((DigimonEntity *)ENTITY_TABLE[COMBAT_DATA_PTR->player.entityIds[i]])->stats.base.moves[3]);
@@ -577,7 +586,15 @@
  					fighter->targetId = 0;
  					STD_setupQueuedMove((DigimonEntity *)entity, fighter, i, 3);
  					fighter->finisherProgress = 0;
-@@ -4793,7 +4793,7 @@ int32_t STD_tickMeleeAttack(DigimonEntity *digimon, DigimonEntity *target, Fight
+@@ -4779,6 +4779,7 @@ int32_t STD_tickMeleeAttack(DigimonEntity *digimon, DigimonEntity *target, Fight
+ 	if (target != NULL) {
+ 		dist = STD_getDistanceSquared(&digimon->entity, &target->entity);
+ 		radius = DIGIMON_DATA[digimon->entity.type].radius + DIGIMON_DATA[target->entity.type].radius;
++		radius = dwMeleeReach(entityGetTechFromAnim(&digimon->entity, fighter->queuedAnim), radius);
+ 		radius = radius * radius;
+ 		if (dist <= radius) {
+ 			handleBattleIdle(digimon, &digimon->stats, fighter->flags);
+@@ -4793,7 +4794,7 @@ int32_t STD_tickMeleeAttack(DigimonEntity *digimon, DigimonEntity *target, Fight
  				}
  			} else {
  				tech = entityGetTechFromAnim(&digimon->entity, fighter->queuedAnim);
@@ -586,7 +603,7 @@
  					NO_AI_FLAG = 1;
  				}
  				if (NO_AI_FLAG != 0) {
-@@ -5679,7 +5679,7 @@ int16_t STD_applyPartnerStatsToFighter(DigimonEntity *attacker, DigimonEntity *d
+@@ -5679,7 +5680,7 @@ int16_t STD_applyPartnerStatsToFighter(DigimonEntity *attacker, DigimonEntity *d
  		return 100;
  	}
  
@@ -595,7 +612,7 @@
  		if (fighter->flags & FIGHTER_FLAG_BLOCKING) {
  			fighter->flags &= ~FIGHTER_FLAG_BLOCKING;
  			fighter->invulnerableTimer = 0;
-@@ -5729,7 +5729,7 @@ int32_t STD_calculateDamage(DigimonEntity *attacker, DigimonEntity *defender, in
+@@ -5729,7 +5730,7 @@ int32_t STD_calculateDamage(DigimonEntity *attacker, DigimonEntity *defender, in
  	if (move == 0x2d) {
  		def = def * 3 / 10;
  	}
@@ -604,7 +621,7 @@
  		dmg = (off + MOVE_DATA[move].power) * (mult[0] + mult[1] + mult[2]) / 30;
  	} else {
  		diff = off - def;
-@@ -5741,7 +5741,7 @@ int32_t STD_calculateDamage(DigimonEntity *attacker, DigimonEntity *defender, in
+@@ -5741,7 +5742,7 @@ int32_t STD_calculateDamage(DigimonEntity *attacker, DigimonEntity *defender, in
  		}
  		dmg = (mult[0] + mult[1] + mult[2]) * (MOVE_DATA[move].power + diff * MOVE_DATA[move].power / 500) / 30 * (randomLimit(0x15) + 0x5a) / 100;
  	}
@@ -613,7 +630,7 @@
  		if ((Entity *)attacker == ENTITY_TABLE[1]) {
  			if (COMBAT_DATA_PTR->player.finisherChargeup[0] >= 0x29) {
  				dmg = dmg * COMBAT_DATA_PTR->player.finisherChargeup[0] / 40;
-@@ -6105,7 +6105,7 @@ int32_t STD_isMoveUsable(DigimonEntity *digimon, FighterData *fighter, int16_t s
+@@ -6105,7 +6106,7 @@ int32_t STD_isMoveUsable(DigimonEntity *digimon, FighterData *fighter, int16_t s
  		return 0;
  	}
  
@@ -622,7 +639,7 @@
  		return 0;
  	}
  
-@@ -6490,7 +6490,7 @@ void STD_startQueuedMove(DigimonEntity *digimon, DigimonEntity *target, FighterD
+@@ -6490,7 +6491,7 @@ void STD_startQueuedMove(DigimonEntity *digimon, DigimonEntity *target, FighterD
  		}
  	} else {
  		tech = entityGetTechFromAnim(&digimon->entity, fighter->queuedAnim);
@@ -631,7 +648,7 @@
  			NO_AI_FLAG = 1;
  		}
  		if (NO_AI_FLAG != 0) {
-@@ -6605,7 +6605,7 @@ void STD_setupMoveExecution(DigimonEntity *digimon, DigimonEntity *target, Fight
+@@ -6605,7 +6606,7 @@ void STD_setupMoveExecution(DigimonEntity *digimon, DigimonEntity *target, Fight
  
  	STD_removeMoveEffect(digimon, fighter);
  	if (digimon == (DigimonEntity *)ENTITY_TABLE[1]) {
@@ -640,7 +657,7 @@
  			cost = MOVE_DATA[tech].mpCost * 3;
  			if (PARTNER_PARA.condition & 0x60) {
  				cost += cost / 2;
-@@ -6625,7 +6625,7 @@ void STD_setupMoveExecution(DigimonEntity *digimon, DigimonEntity *target, Fight
+@@ -6625,7 +6626,7 @@ void STD_setupMoveExecution(DigimonEntity *digimon, DigimonEntity *target, Fight
  			fighter->mpDamageBuffer += cost;
  		}
  	} else {
@@ -649,7 +666,7 @@
  			digimon->stats.current.currentMP -= (int16_t)(MOVE_DATA[tech].mpCost * 3);
  		}
  		if (tech < 0x3a) {
-@@ -6703,7 +6703,7 @@ void STD_addFinisherProgress(FighterData *fighter, int16_t amount)
+@@ -6703,7 +6704,7 @@ void STD_addFinisherProgress(FighterData *fighter, int16_t amount)
  	for (i = 0; ENEMY_COUNT >= i; i++) {
  		if (&COMBAT_DATA_PTR->fighter[i] == fighter) {
  			tech = entityGetTechFromAnim(ENTITY_TABLE[COMBAT_DATA_PTR->player.entityIds[i]], ((DigimonEntity *)ENTITY_TABLE[COMBAT_DATA_PTR->player.entityIds[i]])->stats.base.moves[3]);
@@ -686,7 +703,15 @@
  #include <string.h>
  
  #include <inline_n.h>
-@@ -1880,7 +1881,7 @@ int32_t VS__tickDigimonAttackClose(DigimonEntity *entity, DigimonEntity *other,
+@@ -1866,6 +1867,7 @@ int32_t VS__tickDigimonAttackClose(DigimonEntity *entity, DigimonEntity *other,
+ 	if (other != NULL) {
+ 		distance = VS_getDistanceSquared(&entity->entity, &other->entity);
+ 		radius = DIGIMON_DATA[entity->entity.type].radius + DIGIMON_DATA[other->entity.type].radius;
++		radius = dwMeleeReach(entityGetTechFromAnim(&entity->entity, data->queuedAnim), radius);
+ 		radius = radius * radius;
+ 		if (distance <= radius) {
+ 			handleBattleIdle(entity, &entity->stats, data->flags);
+@@ -1880,7 +1882,7 @@ int32_t VS__tickDigimonAttackClose(DigimonEntity *entity, DigimonEntity *other,
  				}
  			} else {
  				tech = entityGetTechFromAnim(&entity->entity, data->queuedAnim);
