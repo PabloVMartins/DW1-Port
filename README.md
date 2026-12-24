@@ -34,7 +34,7 @@ and fixed RAM addresses (2 MB window at `0x80000000`).
 
 - **Expanded evolutions:** 49 Digimon that the original game only uses as opponents can be raised
   (Tentomon, Myotismon, WaruMonzaemon...), with their own requirements, and there is a **Mega** level after
-  Ultimate, with Machinedramon. All the original evolutions are still possible. The new ones are in
+  Ultimate: Machinedramon, Phoenixmon, HerculesKabuterimon and MetalEtemon. All the original evolutions are still possible. The new ones are in
   `src/platform/evolution_tree.c`.
 - **3D Digimon in the scenery:** Digimon the game draws as flat pictures (Punimon on the sofa in
   Jijimon's house, Tanemon in the planter, Coelamon at the item stand in File City) are shown

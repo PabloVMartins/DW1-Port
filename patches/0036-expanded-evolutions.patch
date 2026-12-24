@@ -91,7 +91,69 @@
  			return 1;
 --- a/src/evl/evl.c
 +++ b/src/evl/evl.c
-@@ -1359,6 +1359,9 @@
+@@ -45,6 +45,13 @@
+ 	int16_t vy;
+ 	int16_t vz;
+ } EvlModelVertex;
++
++/* port: the vertices of the shards. The disc has room for 906, enough for its own partners but not for
++ * Guardromon (925) and Machinedramon (1419): the rest was written over the data that follows */
++static EvlModelVertex shard_space[8192];
++int32_t dwPartnerRadius(int32_t type); /* port: evolution_tree.c */
++int32_t dwPartnerHeight(int32_t type);
++int32_t dwModelScale(int32_t type, int32_t entityType);
+ 
+ extern int8_t HAS_USED_EVOITEM;
+ extern int8_t EVL_D_80068938[];
+@@ -420,18 +427,18 @@
+ 			height = DIGIMON_DATA[partner->digimonEntity.entity.type].height;
+ 		} else if (((int32_t)*(uint8_t **)&data->timer >= 0xcc) && ((int32_t)*(uint8_t **)&data->timer < 0x108)) {
+ 			scale = &partner->digimonEntity.entity.posData->scale;
+-			rRatio = (DIGIMON_DATA[data->digimonId].radius << 12) / DIGIMON_DATA[partner->digimonEntity.entity.type].radius;
+-			hRatio = (DIGIMON_DATA[data->digimonId].height << 12) / DIGIMON_DATA[partner->digimonEntity.entity.type].height;
+-			scale->vx = lerp(0x1000, rRatio, 0xcc, 0x108, data->timer);
+-			scale->vy = lerp(0x1000, hRatio, 0xcc, 0x108, data->timer);
++			rRatio = (dwPartnerRadius(data->digimonId) << 12) / DIGIMON_DATA[partner->digimonEntity.entity.type].radius;
++			hRatio = (dwPartnerHeight(data->digimonId) << 12) / DIGIMON_DATA[partner->digimonEntity.entity.type].height;
++			scale->vx = lerp(0x1000, rRatio, 0xcc, 0x108, data->timer) * dwModelScale(partner->digimonEntity.entity.type, 3) / 0x1000; /* port: some partners have their own scale */
++			scale->vy = lerp(0x1000, hRatio, 0xcc, 0x108, data->timer) * dwModelScale(partner->digimonEntity.entity.type, 3) / 0x1000;
+ 			scale->vz = scale->vx;
+-			tmp = lerp(DIGIMON_DATA[partner->digimonEntity.entity.type].radius, DIGIMON_DATA[data->digimonId].radius, 0xcc, 0x108, data->timer);
+-			size = lerp(DIGIMON_DATA[partner->digimonEntity.entity.type].height, DIGIMON_DATA[data->digimonId].height, 0xcc, 0x108, data->timer);
+-			height = lerp(DIGIMON_DATA[partner->digimonEntity.entity.type].height, DIGIMON_DATA[data->digimonId].height, 0xcc, 0x108, data->timer);
++			tmp = lerp(DIGIMON_DATA[partner->digimonEntity.entity.type].radius, dwPartnerRadius(data->digimonId), 0xcc, 0x108, data->timer);
++			size = lerp(DIGIMON_DATA[partner->digimonEntity.entity.type].height, dwPartnerHeight(data->digimonId), 0xcc, 0x108, data->timer);
++			height = lerp(DIGIMON_DATA[partner->digimonEntity.entity.type].height, dwPartnerHeight(data->digimonId), 0xcc, 0x108, data->timer);
+ 		} else if ((int32_t)*(uint8_t **)&data->timer >= 0x108) {
+-			tmp = DIGIMON_DATA[data->digimonId].radius;
+-			size = DIGIMON_DATA[data->digimonId].height;
+-			height = DIGIMON_DATA[data->digimonId].height;
++			tmp = dwPartnerRadius(data->digimonId);
++			size = dwPartnerHeight(data->digimonId);
++			height = dwPartnerHeight(data->digimonId);
+ 		}
+ 		if (data->timer >= 0xa5) {
+ 			if (data->timer >= 0xc3) {
+@@ -997,6 +1004,9 @@
+ 	}
+ 	if (slot == 30) {
+ 		return -1;
++	}
++	if (out + (obj->vern + obj->primn) * sizeof(EvlModelVertex) > (uint32_t)(shard_space + 8192)) {
++		return -1; /* port */
+ 	}
+ 
+ 	calculateBoneMatrix(entity, bone, &m1);
+@@ -1253,7 +1263,7 @@
+ 	EVL_storeClutBank0((int32_t)EVL_D_80065398);
+ 	EVL_storeClutBank1((int32_t)EVL_D_8006569C);
+ 	EVL_initShardSets((int32_t)EVL_D_80065FA0);
+-	EVL_setScratchTop((int32_t)EVL_D_80066274);
++	EVL_setScratchTop((int32_t)shard_space);
+ 	initializeFlashData((char *)EVL_D_800677B0.data);
+ 	EVL_resetParticles();
+ 	EVL_resetSparks();
+@@ -1359,6 +1369,9 @@
  				if (DIGIMON_DATA[newId].level == 5) {
  					addTamerLevel(100, 1);
  				}
@@ -101,7 +163,7 @@
  			}
  		}
  		newId = gains->targetDigimon;
-@@ -1369,6 +1372,9 @@
+@@ -1369,6 +1382,9 @@
  	level = DIGIMON_DATA[newId].level;
  	if (level == 5 && HAS_USED_EVOITEM == 0) {
  		para->remainingLifetime += 96;

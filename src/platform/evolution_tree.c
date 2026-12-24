@@ -101,6 +101,20 @@ static const NewPartner NEW[] = {
 	/* Mega */
 	{ 115,  5, 12, 6, REQ(700, 600, 650, 650,   X, 450,  10, 65,  95,  X,  60, 45), { 8000, 7000, 850, 850, 600, 650 } }, /* Machinedramon */
 };
+/* Partners of the original game that are Megas with the option on. With it off they are as on the disc: Ultimates */
+static const struct {
+	uint8_t type;
+	EvoRequirements req;
+	int16_t gains[6];
+} PROMOTED[] = {
+	{ 59, REQ(  X, 650,   X,   X, 600, 700,   3, 30,  95,  X,   X, 45), { 6500, 8000, 650, 600, 850, 850 } }, /* Phoenixmon */
+	{ 60, REQ(750,   X, 600, 700,   X,   X,   5, 55,   X,  X,  50, 45), { 8500, 6000, 750, 900, 650, 600 } }, /* HerculesKabuterimon */
+	{ 65, REQ(600,   X, 700,   X, 600,   X,  10, 40,   X,  X,  60, 45), { 7500, 7500, 900, 750, 800, 650 } }, /* MetalEtemon */
+};
+enum { N_PROMOTED = sizeof PROMOTED / sizeof PROMOTED[0] };
+static EvoRequirements disc_req[N_PROMOTED];
+static EvoStatsGains disc_gains[N_PROMOTED];
+
 enum { N_NEW = sizeof NEW / sizeof NEW[0], NEW_FIRST = 66, NEW_LAST = 115 };
 
 static const uint8_t LINKS[][2] = {
@@ -130,17 +144,20 @@ static const uint8_t LINKS[][2] = {
 	{ 31, 85 }, { 31, 100 }, { 32, 67 }, { 32, 102 }, { 45, 95 }, { 45, 106 }, { 46, 77 }, { 46, 99 },
 	{ 57, 72 }, { 57, 108 },
 	/* new Champions */
-	{ 67, 60 }, { 67, 55 }, { 69, 88 }, { 69, 104 }, { 72, 113 }, { 72, 40 }, { 73, 70 }, { 73, 42 },
-	{ 75, 59 }, { 75, 40 }, { 76, 90 }, { 76, 27 }, { 77, 55 }, { 77, 88 }, { 78, 70 }, { 78, 13 },
-	{ 79, 113 }, { 79, 27 }, { 81, 113 }, { 81, 13 }, { 85, 59 }, { 85, 40 }, { 87, 70 }, { 87, 42 },
+	{ 67, 90 }, { 67, 55 }, { 69, 88 }, { 69, 104 }, { 72, 113 }, { 72, 40 }, { 73, 70 }, { 73, 42 },
+	{ 75, 41 }, { 75, 40 }, { 76, 90 }, { 76, 27 }, { 77, 55 }, { 77, 88 }, { 78, 70 }, { 78, 13 },
+	{ 79, 113 }, { 79, 27 }, { 81, 113 }, { 81, 13 }, { 85, 56 }, { 85, 40 }, { 87, 70 }, { 87, 42 },
 	{ 89, 70 }, { 89, 40 }, { 91, 88 }, { 91, 61 }, { 92, 90 }, { 92, 40 }, { 94, 113 }, { 94, 27 },
-	{ 95, 59 }, { 95, 55 }, { 99, 55 }, { 99, 56 }, { 100, 66 }, { 100, 26 }, { 101, 104 }, { 101, 26 },
-	{ 102, 60 }, { 102, 54 }, { 105, 66 }, { 105, 26 }, { 106, 66 }, { 106, 59 }, { 107, 66 }, { 107, 56 },
+	{ 95, 56 }, { 95, 55 }, { 99, 55 }, { 99, 56 }, { 100, 66 }, { 100, 26 }, { 101, 104 }, { 101, 26 },
+	{ 102, 90 }, { 102, 54 }, { 105, 66 }, { 105, 26 }, { 106, 66 }, { 106, 55 }, { 107, 66 }, { 107, 56 },
 	{ 108, 113 }, { 108, 13 }, { 110, 112 }, { 110, 61 },
 	/* new Ultimates from the original Champions */
 	{ 6, 66 }, { 37, 66 }, { 34, 70 }, { 52, 70 }, { 8, 88 }, { 47, 88 }, { 35, 88 }, { 36, 90 }, { 58, 90 },
 	{ 9, 104 }, { 33, 104 }, { 7, 112 }, { 10, 112 }, { 38, 113 }, { 23, 113 },
+	/* original Champions that led to a Digimon that is now a Mega */
+	{ 19, 90 }, { 20, 56 }, { 21, 55 }, { 21, 56 }, { 50, 56 }, { 51, 27 },
 	/* Mega */
+	{ 55, 59 }, { 56, 59 }, { 41, 60 }, { 90, 60 }, { 27, 65 }, { 42, 65 },
 	{ 12, 115 }, { 26, 115 }, { 27, 115 }, { 40, 115 }, { 54, 115 }, { 64, 115 }, { 90, 115 },
 };
 enum { N_LINKS = sizeof LINKS / sizeof LINKS[0] };
@@ -187,6 +204,17 @@ static int16_t disc_radius, disc_height;     /* Machinedramon */
 static uint8_t disc_type;
 static int cur_partner;
 
+/* size of a partner, for the evolution scene: DIGIMON_DATA has the size of the boss until Machinedramon is the partner */
+int32_t dwPartnerRadius(int32_t type) { return type == 115 ? disc_radius * 5 / 8 : DIGIMON_DATA[type].radius; }
+int32_t dwPartnerHeight(int32_t type) { return type == 115 ? disc_height * 3 / 4 : DIGIMON_DATA[type].height; }
+
+static void set_gains(int type, const int16_t *v)
+{
+	EvoStatsGains *g = &EVOLUTION_STATS_GAINS[type];
+	g->hp = v[0]; g->mp = v[1]; g->offense = v[2]; g->defense = v[3]; g->speed = v[4]; g->brains = v[5];
+	g->targetDigimon = (int16_t)type;
+}
+
 /* levels, borrowed finishers: with the option on, or for the Digimon that is the partner now */
 static void set_rows(void)
 {
@@ -197,9 +225,16 @@ static void set_rows(void)
 		if (on) borrow_finisher(&NEW[i]);
 		else if (borrowed[t]) { DIGIMON_DATA[t].moves[borrowed[t] - 1] = 0xff; borrowed[t] = 0; }
 	}
+	for (i = 0; i < N_PROMOTED; i++) {
+		int t = PROMOTED[i].type;
+		DIGIMON_DATA[t].level = dw_expanded ? 6 : disc_level[t];
+		EVOLUTION_REQS[t] = dw_expanded ? PROMOTED[i].req : disc_req[i];
+		if (dw_expanded) set_gains(t, PROMOTED[i].gains);
+		else EVOLUTION_STATS_GAINS[t] = disc_gains[i];
+	}
 	/* the boss is too large for the paths of the maps: as the partner it is smaller */
-	DIGIMON_DATA[115].radius = (int16_t)(cur_partner == 115 ? disc_radius * 5 / 8 : disc_radius);
-	DIGIMON_DATA[115].height = (int16_t)(cur_partner == 115 ? disc_height * 3 / 4 : disc_height);
+	DIGIMON_DATA[115].radius = (int16_t)(cur_partner == 115 ? dwPartnerRadius(115) : disc_radius);
+	DIGIMON_DATA[115].height = (int16_t)(cur_partner == 115 ? dwPartnerHeight(115) : disc_height);
 	DIGIMON_DATA[115].type = cur_partner == 115 ? 3 : disc_type;   /* the boss has no type: Virus */
 }
 int32_t dwModelScale(int32_t type, int32_t entity_type)
@@ -233,14 +268,15 @@ void dw_expanded_apply(int on)
 			memcpy(STD_INTRO_DIGIMON_NAMES[i], VS__INTRO_DIGIMON_NAMES[i], 14);
 			STD_DIGIMON_SPRITE_CLUT[i] = STD_DIGIMON_SPRITE_CLUT[111];
 		}
+		for (i = 0; i < N_PROMOTED; i++) {
+			disc_req[i] = EVOLUTION_REQS[PROMOTED[i].type];
+			disc_gains[i] = EVOLUTION_STATS_GAINS[PROMOTED[i].type];
+		}
 		for (i = 0; i < N_NEW; i++) {
 			const NewPartner *n = &NEW[i];
-			EvoStatsGains *g = &EVOLUTION_STATS_GAINS[n->type];
 			int t = n->type, best = 3, h = t == 115 ? disc_height * 3 / 4 : DIGIMON_DATA[t].height;
 			EVOLUTION_REQS[t] = n->req;
-			g->hp = n->gains[0]; g->mp = n->gains[1]; g->offense = n->gains[2];
-			g->defense = n->gains[3]; g->speed = n->gains[4]; g->brains = n->gains[5];
-			g->targetDigimon = (int16_t)t;
+			set_gains(t, n->gains);
 			RAISE_DATA[t] = RAISE_DATA[n->care];
 			RAISE_DATA[t].defaultWeight = (uint8_t)(n->level == 3 ? 15 : n->req.weight);
 			/* place in the status screen: as the partner of the closest height */
@@ -268,7 +304,11 @@ DigimonId *dwEvolutionTargets(int32_t type)
 	static DigimonId list[32];
 	int i, n = 0;
 	if (type > 0 && type < NUM_EVOLVING_DIGIMON)
-		for (i = 0; i < 6; i++) if (EVOLUTION_PATHS[type - 1].to[i] > 0) list[n++] = EVOLUTION_PATHS[type - 1].to[i];
+		for (i = 0; i < 6; i++) {
+			int to = EVOLUTION_PATHS[type - 1].to[i];
+			/* with the option on, a Champion does not skip to a Digimon that became a Mega */
+			if (to > 0 && !(dw_expanded && DIGIMON_DATA[to].level == 6 && DIGIMON_DATA[type].level < 5)) list[n++] = to;
+		}
 	if (dw_expanded)
 		for (i = 0; i < N_LINKS && n < 31; i++) if (LINKS[i][0] == type) list[n++] = LINKS[i][1];
 	list[n] = -1;
