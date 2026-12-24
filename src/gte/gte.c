@@ -209,6 +209,14 @@ static uint32_t vertex_id(uint32_t src)
     return 0;
 }
 
+int dw_gte_area(double *a)
+{
+    const float *x = G->sxy_fx, *y = G->sxy_fy;
+    if (!G->sxy_ok[0] || !G->sxy_ok[1] || !G->sxy_ok[2]) return 0;
+    *a = ((double)x[1] - x[0]) * ((double)y[2] - y[0]) - ((double)y[1] - y[0]) * ((double)x[2] - x[0]);
+    return 1;
+}
+
 void dw_gte_ldv(int reg, uintptr_t addr)
 {
     dw_gte_mtc2(reg, DW_LD32(addr));

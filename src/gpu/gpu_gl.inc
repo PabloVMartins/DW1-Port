@@ -603,6 +603,7 @@ static void ggl_exec(Gpu *g)
             }
             uvc[0] = (float)imin(e.v[0].u, imin(e.v[1].u, e.v[2].u)); uvc[1] = (float)imax(e.v[0].u, imax(e.v[1].u, e.v[2].u));
             uvc[2] = (float)imin(e.v[0].v, imin(e.v[1].v, e.v[2].v)); uvc[3] = (float)imax(e.v[0].v, imax(e.v[1].v, e.v[2].v));
+            uvc[1] = (float)uv_top(uvc[0], uvc[1]); uvc[3] = (float)uv_top(uvc[2], uvc[3]);
             o = ggl_alloc(3);
             for (k = 0; k < 3; k++)
                 ggl_vtx(&o[k], X[k] + (float)ox, Y[k], (float)p[k]->u, (float)p[k]->v, p[k]->r, p[k]->g, p[k]->b,
@@ -637,17 +638,19 @@ static void ggl_exec(Gpu *g)
                         o[j].x = (float)qx + (float)ox; o[j].y = (float)qy;
                         o[j].u = (float)(l0 * p[0]->u + l1 * p[1]->u + l2 * p[2]->u);
                         o[j].v = (float)(l0 * p[0]->v + l1 * p[1]->v + l2 * p[2]->v);
-                        o[j].r = (float)(l0 * p[0]->r + l1 * p[1]->r + l2 * p[2]->r);
-                        o[j].g = (float)(l0 * p[0]->g + l1 * p[1]->g + l2 * p[2]->g);
-                        o[j].b = (float)(l0 * p[0]->b + l1 * p[1]->b + l2 * p[2]->b);
+                        /* the colour stays the vertex's: extrapolated, it could leave the valid range */
                     }
                 }
             }
             if (e.zm) {
                 HPlane pl = hz_plane(e.v, e.zrank, S);
+                double iuv[3][2];
+                uv_inset(p[0], p[1], p[2], iuv);
                 for (k = 0; k < 3; k++) {
                     double d = pl.c + pl.dx * (in[k].x - ox) + pl.dy * in[k].y;
                     o[k].z = (float)pl.e[k];
+                    o[k].u = (float)iuv[k][0]; o[k].v = (float)iuv[k][1];
+                    if (pl.thin) { in[k].u = o[k].u; in[k].v = o[k].v; }
                     in[k].z = (float)(d < pl.lo ? pl.lo : d > pl.hi ? pl.hi : d);
                 }
                 if (e.semi) memcpy(o, in, sizeof in);              /* has no border */
