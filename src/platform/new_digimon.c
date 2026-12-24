@@ -4,6 +4,7 @@
  *   digimon.txt    parameters (key = value, see below)
  *   *.MMD          model and animations, in the game's own format
  *   *.TIM          texture (0x4800 bytes, as one entry of ALLTIM.TIM)
+ *   *.VHB          optional: its own voice in battle, as one entry of VBALL.VHB (notes 53, 54 and 55)
  *   icon.tim       optional: icon of the chart and the tournament (16x16, 4 bits per pixel)
  *   *skeleton.bin  pairs {object, parent}, one per bone
  * The tables of the game have NUM_DIGIMON_NEW spare rows; dw_new_digimon_load fills them once,
@@ -59,13 +60,15 @@ extern uint8_t STD_INTRO_DIGIMON_NAMES[][14], VS__INTRO_DIGIMON_NAMES[][14];
 #define SECTOR_BASE 400000                   /* past any CD (at most ~333000), below 99:59:74 */
 #define SECTOR_STRIDE 256
 #define TIM_SECTOR 128
+#define VHB_SECTOR 160
+#define VHB_SIZE (7 * 2048)                  /* one entry of VBALL.VHB */
 #define FIRST_MOVE_ANIM 0x2E
 
 typedef struct {
 	int used, care, body, has_icon;
 	uint16_t icon_colors[16];
 	uint8_t icon[128];
-	uint8_t *mmd, *tim;
+	uint8_t *mmd, *tim, *vhb;
 	uint32_t mmd_size;
 	char file[8];                            /* name the game asks for: N180 */
 	SkeletonBone bones[64];
@@ -159,7 +162,7 @@ static void load_one(const char *root, const char *folder, int t)
 {
 	NewDigimon *d = &slots[t - NUM_DIGIMON_ORIG];
 	DigimonPara *p = &DIGIMON_DATA[t];
-	char path[1400], line[1024], msg[200], mmd[300] = "", tim[300] = "", skel[300] = "";
+	char path[1400], line[1024], msg[200], mmd[300] = "", tim[300] = "", skel[300] = "", vhb[300] = "";
 	uint8_t *sk;
 	uint32_t sz, tmd, nobj;
 	struct dirent *e;
@@ -173,6 +176,7 @@ static void load_one(const char *root, const char *folder, int t)
 		if (strlen(e->d_name) >= sizeof mmd) continue;
 		if (ends(e->d_name, ".MMD")) strcpy(mmd, e->d_name);
 		else if (ends(e->d_name, ".TIM") && strcasecmp(e->d_name, "icon.tim")) strcpy(tim, e->d_name);
+		else if (ends(e->d_name, ".VHB")) strcpy(vhb, e->d_name);
 		else if (ends(e->d_name, "skeleton.bin")) strcpy(skel, e->d_name);
 	}
 	closedir(dir);
@@ -216,6 +220,16 @@ static void load_one(const char *root, const char *folder, int t)
 	}
 	free(sk);
 
+	if (vhb[0]) {
+		uint8_t *b;
+		snprintf(path, sizeof path, "%s/%s/%s", root, folder, vhb);
+		b = read_all(path, VHB_SIZE, &sz);
+		/* header (0xC20 bytes: one program) and samples, inside the file and the sound memory of a fighter */
+		if (b && sz > 0x1000 && rd32(b) == 12 && rd32(b + 12) == 0x56414270 && rd32(b + 4) <= 12 + 0x1000 && rd32(b + 4) < sz && sz - rd32(b + 4) <= 0x2800) {
+			if ((d->vhb = calloc(1, VHB_SIZE)) != NULL) memcpy(d->vhb, b, sz);
+		} else problem(folder, "the .VHB is not a battle voice (at most 14336 bytes, 10240 of samples)");
+		free(b);
+	}
 	snprintf(path, sizeof path, "%s/%s/icon.tim", root, folder);
 	if ((sk = read_all(path, 0x1000, &sz)) != NULL) {
 		if (sz >= 192 && rd32(sk) == 0x10 && rd32(sk + 4) == 8 && rd32(sk + 8) == 44 && rd32(sk + 60) == (4 | 16 << 16)) {
@@ -348,6 +362,7 @@ const uint16_t *dw_new_species_icon(int t, const uint8_t **pixels)
 	if (pixels) *pixels = d->icon;
 	return d->icon_colors;
 }
+char *dwOwnVoice(int32_t t) { const NewDigimon *d = get(t); return d && d->vhb ? (char *)d->file : NULL; }
 int dw_new_species(int t) { return get(t) != NULL; }
 int dw_new_species_body(int t, const int8_t **map)
 {
@@ -402,6 +417,7 @@ int32_t dwLookupNewFile(char *name, uint32_t *size)
 	if (t < 0 || t >= NUM_DIGIMON_NEW || !slots[t].used) return 0;
 	if (ends(name, ".MMD")) { *size = slots[t].mmd_size; return SECTOR_BASE + t * SECTOR_STRIDE; }
 	if (ends(name, ".TIM")) { *size = TIM_SIZE; return SECTOR_BASE + t * SECTOR_STRIDE + TIM_SECTOR; }
+	if (ends(name, ".VHB") && slots[t].vhb) { *size = VHB_SIZE; return SECTOR_BASE + t * SECTOR_STRIDE + VHB_SECTOR; }
 	return 0;
 }
 
@@ -415,10 +431,10 @@ int dw_new_digimon_sector(uint32_t lba, uint8_t *out)
 	s = (lba - SECTOR_BASE) % SECTOR_STRIDE;
 	memset(out, 0, 2048);
 	if (!d->used) return 1;
-	src = s >= TIM_SECTOR ? d->tim : d->mmd;
-	size = s >= TIM_SECTOR ? TIM_SIZE : d->mmd_size;
-	off = (s >= TIM_SECTOR ? s - TIM_SECTOR : s) * 2048;
-	if (off < size) memcpy(out, src + off, size - off < 2048 ? size - off : 2048);
+	src = s >= VHB_SECTOR ? d->vhb : s >= TIM_SECTOR ? d->tim : d->mmd;
+	size = s >= VHB_SECTOR ? VHB_SIZE : s >= TIM_SECTOR ? TIM_SIZE : d->mmd_size;
+	off = (s >= VHB_SECTOR ? s - VHB_SECTOR : s >= TIM_SECTOR ? s - TIM_SECTOR : s) * 2048;
+	if (src && off < size) memcpy(out, src + off, size - off < 2048 ? size - off : 2048);
 	return 1;
 }
 

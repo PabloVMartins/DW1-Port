@@ -1,4 +1,4 @@
-# port: slots for 32 new species (180 to 211, src/platform/new_digimon.c) with an own finisher (src/platform/finishers.c), models up to 256 KB
+# port: slots for 32 new species (180 to 211, src/platform/new_digimon.c) with an own finisher (src/platform/finishers.c) and voice, models up to 256 KB
 --- a/include/dw/ids.h
 +++ b/include/dw/ids.h
 @@ -14,6 +14,10 @@
@@ -351,6 +351,27 @@
  			continue;
  
  		PARTNER_ENTITY.digimonEntity.stats.base.moves[3] = i + 0x2e;
+--- a/src/main/sound.c
++++ b/src/main/sound.c
+@@ -695,6 +695,8 @@ int32_t loadPartnerSounds(int32_t type)
+ 	return loadDigimonSounds(4, type);
+ }
+ 
++char *dwOwnVoice(int32_t type); /* new_digimon.c */
++
+ int32_t loadDigimonSounds(int32_t vabId, int32_t type)
+ {
+ 	int32_t soundId;
+@@ -703,6 +705,9 @@ int32_t loadDigimonSounds(int32_t vabId, int32_t type)
+ 		return 0;
+ 	}
+ 
++	if (dwOwnVoice(type) != NULL) { /* port: a new species with a voice of its own */
++		return readVHBFileSectors(vabId, dwOwnVoice(type), GENERAL_BUFFER, 0, 7) != -1;
++	}
+ 	soundId = DIGIMON_VBALL_SOUND_ID[type];
+ 	if (readVHBFileSectors(vabId, "VBALL", GENERAL_BUFFER, soundId * 7, 7) == -1) {
+ 		return 0;
 --- a/src/main/sound_async.c
 +++ b/src/main/sound_async.c
 @@ -1,3 +1,4 @@
@@ -358,7 +379,27 @@
  #include <libsnd.h>
  #include <string.h>
  
-@@ -278,7 +279,7 @@ int32_t loadVLALL(int32_t idx, uint8_t *buffer)
+@@ -214,6 +215,8 @@ int32_t loadSB(void)
+ 	return 8;
+ }
+ 
++char *dwOwnVoice(int32_t type); /* new_digimon.c */
++
+ int32_t readVBALLSection(int32_t vabId, int32_t idx)
+ {
+ 	SoundBuffer *sb;
+@@ -224,6 +227,10 @@ int32_t readVBALLSection(int32_t vabId, int32_t idx)
+ 		sb->vabId = -1;
+ 	}
+ 
++	if (dwOwnVoice(idx) != NULL) { /* port: a new species with a voice of its own */
++		loadVHBFile(vabId, dwOwnVoice(idx), GENERAL_BUFFER, 0, 7);
++		return vabId;
++	}
+ 	soundId = DIGIMON_VBALL_SOUND_ID[idx];
+ 	loadVHBFile(vabId, "VBALL", GENERAL_BUFFER, soundId * 7, 7);
+ 
+@@ -278,7 +285,7 @@ int32_t loadVLALL(int32_t idx, uint8_t *buffer)
  
  	readVBALLSection(4, idx);
  
