@@ -1,4 +1,4 @@
-# port: chart with all the partners of the expanded evolutions, icons for them in the tournament (src/platform/evolution_chart.c, src/platform/species_icons.c)
+# port: chart with all the partners of the expanded evolutions, icons for them in the tournament (src/platform/evolution_chart.c, src/platform/species_icons.c); finer depth in the status screen
 --- a/src/main/game_menu.c
 +++ b/src/main/game_menu.c
 @@ -1658,6 +1658,12 @@
@@ -80,6 +80,35 @@
  				renderRectPolyFT4(toSprites->posX, toSprites->posY,
  				                  0x10, 0x10,
  				                  EVO_CHART_BOXES[id - 1].u,
+@@ -3462,11 +3475,14 @@
+ 	int32_t count;
+ 	int32_t i;
+ 	uint8_t anim;
+-
+-	FRAMEBUFFER_OT[0]->length = 9;
+-	FRAMEBUFFER_OT[0]->org = FRAMEBUFFER0_ORIGIN;
+-	FRAMEBUFFER_OT[1]->length = 9;
+-	FRAMEBUFFER_OT[1]->org = FRAMEBUFFER1_ORIGIN;
++	/* port: as many depth steps as in the map (the original had 512, not 4096: parts of the
++	 * body behind the head were drawn over it) */
++	static GsOT_TAG depth[2][4096];
++
++	FRAMEBUFFER_OT[0]->length = 12;
++	FRAMEBUFFER_OT[0]->org = depth[0];
++	FRAMEBUFFER_OT[1]->length = 12;
++	FRAMEBUFFER_OT[1]->org = depth[1];
+ 
+ 	GsSetProjection(0x200);
+ 	GsSetRefView2(&DIGIVICE_ENTITY_VIEW);
+@@ -3511,7 +3527,7 @@
+ 			GsSetLightMatrix(&m);
+ 			GsGetLs(pos->obj.coord2, &m);
+ 			GsSetLsMatrix(&m);
+-			GsSortObject4(&pos->obj, FRAMEBUFFER_OT[ACTIVE_FRAMEBUFFER], 5,
++			GsSortObject4(&pos->obj, FRAMEBUFFER_OT[ACTIVE_FRAMEBUFFER], 2,
+ 			              getScratchAddr(0));
+ 		}
+ 	}
 --- a/src/main/ui.c
 +++ b/src/main/ui.c
 @@ -104,8 +104,28 @@

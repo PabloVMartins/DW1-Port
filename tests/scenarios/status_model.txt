@@ -1,0 +1,26 @@
+# Status screen: the depth of its model was too coarse and the black body of Darkrizamon was drawn over its mask.
+set videos 0
+set expanded 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+985 0
+do 850 teleport 1 0
+do 1100 become 101
+1180 10
+1186 0
+1220 2000
+1226 0
+1260 40
+1266 0
+# the forehead
+lit 1360 88 133 9 8
+end 1370
