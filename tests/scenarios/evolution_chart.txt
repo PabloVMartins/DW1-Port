@@ -30,13 +30,13 @@ do 900 teleport 1 0
 1346 0
 1400 40
 1406 0
-# Fresh and Mega: the bands at both ends reach the widescreen margins
-lit 1440 38 42 20 150
-lit 1440 370 42 18 150
+# Fresh and Mega: the bands at both ends of the chart
+lit 1440 67 42 20 150
+lit 1440 341 42 18 150
 1460 40
 1466 0
 # the box of the page
-lit 1520 34 42 40 170
+lit 1520 62 42 40 170
 1540 10
 1546 0
 1600 10

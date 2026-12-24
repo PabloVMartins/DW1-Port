@@ -32,7 +32,7 @@ and fixed RAM addresses (2 MB window at `0x80000000`).
 
 ### Mods (optional, in the launcher's Mods tab)
 
-- **Expanded evolutions:** 49 Digimon that the original game only uses as opponents can be raised
+- **Expanded evolutions:** 24 Digimon that the original game only uses as opponents can be raised
   (Tentomon, Myotismon, WaruMonzaemon...), with their own requirements, and there is a **Mega** level after
   Ultimate: Machinedramon, Phoenixmon, HerculesKabuterimon and MetalEtemon. All the original evolutions are still possible. The new ones are in
   `src/platform/evolution_tree.c`. The chart of the player menu shows all of them.

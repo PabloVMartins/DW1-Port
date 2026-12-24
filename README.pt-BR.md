@@ -32,7 +32,7 @@ exceção) e endereços fixos de RAM (janela de 2 MB em `0x80000000`).
 
 ### Mods (opcionais, na aba Mods do menu)
 
-- **Evoluções expandidas:** 49 Digimon que o jogo original só usa como inimigos podem ser criados
+- **Evoluções expandidas:** 24 Digimon que o jogo original só usa como inimigos podem ser criados
   (Tentomon, Myotismon, WaruMonzaemon...), com requisitos próprios, e existe um nível **Mega** depois do
   Ultimate: Machinedramon, Phoenixmon, HerculesKabuterimon e MetalEtemon. Todas as evoluções originais continuam possíveis. As novas ficam em
   `src/platform/evolution_tree.c`. O quadro do menu do jogador mostra todos.
