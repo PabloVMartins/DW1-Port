@@ -960,7 +960,7 @@ int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
     text(F_BOLD, 20, 20, 40, C_YELLOW, 0, T("Configurações", "Settings"));
     text(F_REG, 12, 20, 60, C_MUTED, 0, T("F1 ou Select (controle) fecha", "F1 or Select (controller) closes"));
     ng = pnl_ngroups();
-    if (ch_group >= ng) ch_group = 0;
+    if (ch_group >= ng) { ch_group = ch_row = ch_top = 0; ch_pick = ch_edit = 0; }   /* the test groups went away */
     if (in->tab) { ch_group = (ch_group + (in->shift ? ng - 1 : 1)) % ng; ch_row = ch_top = 0; }
     for (i = 0; i < ng; i++) {
         int nst = stg_ngroups();

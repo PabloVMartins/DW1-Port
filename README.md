@@ -62,7 +62,7 @@ Press **F1** on the keyboard or **Select** on the controller while playing to ch
 
 ### Test panel
 
-Turn on **Test panel** in the launcher's Mods tab or in the Extras group of F1 (`test_panel = 1` in `DigimonWorld.ini`) to get more groups in the F1 panel (keyboard, mouse and controller). **Tab** changes group, **Up/Down** picks a row, **Left/Right** changes the value (**Shift** = big step), **Enter** runs an action. Click a number to type it. Long lists (Digimon, moves, maps, items) open a searchable picker. Groups: partner stats and care, evolution and moves, teleport and time (plus story flags), items and money. Evolution and teleport only work in the field, outside menus and scenes. Changes apply directly to the current save.
+Turn on **Test panel** in the launcher's Mods tab or in the Extras group of F1 (`test_panel = 1` in `DigimonWorld.ini`) to get more groups in the F1 panel (keyboard, mouse and controller). They only show with a game in progress, not on the title screen. **Tab** changes group, **Up/Down** picks a row, **Left/Right** changes the value (**Shift** = big step), **Enter** runs an action. Click a number to type it. Long lists (Digimon, moves, maps, items) open a searchable picker. Groups: partner stats and care, evolution and moves, teleport and time (plus story flags), items and money. Evolution and teleport only work in the field, outside menus and scenes. Changes apply directly to the current save.
 
 ## Building
 

@@ -47,7 +47,8 @@ static const char *gnames[2][G_N] = {
 	{ "Digimon", "Evolução e técnicas", "Teleporte e tempo", "Itens e dinheiro" },
 	{ "Digimon", "Evolution and moves", "Teleport and time", "Items and money" } };
 
-int dwc_ngroups(void) { return G_N; }
+int dw_game_running;   /* patch 0035: a game was started or loaded (not the title, its demo or the naming scene) */
+int dwc_ngroups(void) { return dw_game_running ? G_N : 0; }
 const char *dwc_group_name(int g) { return gnames[dwc_en ? 1 : 0][g]; }
 
 /* the game's own strings are padded/centered with spaces */

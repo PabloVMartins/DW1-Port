@@ -101,7 +101,7 @@ const char *stg_hint(int g, int i)
         if (i == E_BONUS) return T("As roletas procuram o símbolo certo na volta toda (do Vicen04).", "Reels look for the right symbol all the way round (by Vicen04).");
         if (i == E_RUN) return T("Segurar R1 no mapa corre; andar devagar passa para o R2.", "Hold R1 in the field to run; slow walk moves to R2.");
         if (i == E_SPEED) return T("R2 na batalha alterna entre x1 e x2.", "R2 in battle switches between x1 and x2.");
-        return T("Mostra as abas de teste: stats, evolução, teleporte e itens.", "Shows the test groups: stats, evolution, teleport and items.");
+        return T("Abas de teste (stats, evolução, teleporte, itens). Só aparecem com uma partida aberta.", "Test groups (stats, evolution, teleport, items). They only show with a game in progress.");
     }
     return T("As mudanças valem na hora e ficam gravadas.", "Changes take effect at once and are saved.");
 }
