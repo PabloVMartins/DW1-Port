@@ -4,14 +4,16 @@ import { convert } from "../lib/own.js";
 import * as A from "../lib/anim.js";
 import { feet } from "../lib/fix.js";
 import { cut, steps, fitter } from "../lib/borrow.js";
+import { eyes } from "../lib/eyes.js";
 import { FIGURES, PALETTE, ICON, TEXT } from "./aeroveedramon_assets.js";
 
 // bones: 1 hips, 2 chest, 3 neck, 4 head, 5 jaw, 6-8 and 9-11 arms, 12-14 and 15-17 legs, 18-20 tail, 21-22 and 23-24 wings
 const MAP = [14, 2, 3, 4, 5, 11, 12, 13, 7, 8, 9, 23, 24, 25, 19, 20, 21, 15, 16, 17, 0, 0, 0, 0];
-const SCALE = 1.1, SIZE = 1;
+const SCALE = 0.92, SIZE = 0.84;       // as big as MetalGreymon
+const EYE = [4, 3, 20, 16];           // place of the eye in its piece of texture; x and width in multiples of 4
 const TAIL_BONES = [18, 19, 20], HEAD_BONES = [4, 5], ARM_BONES = [[6, 7, 8], [9, 10, 11]], LEG_BONES = [[12, 13, 14], [15, 16, 17]], WING_BONES = [21, 22, 23, 24];
 const { stride, ground, clear, hands, hips, join } = fitter({ map: MAP, size: SIZE, tail: TAIL_BONES, head: HEAD_BONES, arms: ARM_BONES, legs: LEG_BONES, hisLoose: [4, 5, 15, 16, 17] });
-const IDLE = [0, 1, 33], WALK = [2, 3, 4, 27, 35, 36], STAND = [14, 15, 16, 17, 18, 19, 34], SICK = [14, 18, 34];
+const IDLE = [0, 33], WALK = [2, 3, 4, 27, 35, 36], STAND = [1, 14, 15, 16, 17, 18, 19, 34], SICK = [1, 14, 18, 34];
 // attacks that come from Greymon: [number here, number in Greymon]
 const FROM_GREYMON = [[49, 50], [50, 52], [51, 57], [52, 56], [53, 47], [54, 48], [55, 55]];
 const BEAT = 33;        // frames of the standing animation, one beat of the wings
@@ -55,7 +57,7 @@ async function shape({ dcb, dw1 }) {
     47: { frames: cut(m, 3, 32, [[1, 0], [8, 18], [18, 55], [23, 75], [27, 90], [32, 96]]), sounds: [[4, 0x436], [24, 0x437]] },
     48: { frames: dive, sounds: [[3, 0x436], [25, 0x437]], move: steps(47, [[1, 0], [18, 0], [32, -500], [47, -500]]) },
     56: { frames: blade, sounds: [[4, 0x436], [37, 0x437]] }
-  }, { scale: SCALE, moves: 11 });
+  }, { scale: SCALE, moves: 11, spare: { tri: 166, copies: 3, size: EYE.slice(2) } });
   const [gm, gs] = await dw1.list.find((x) => x.num === 5).raw(), G = A.load(gm, gs), M = A.load(r.mmd, r.sk), out = {};
   M.legs = LEG_BONES;
   const bring = (c, skip = []) => clear(M, clear(M, ground(M, wings(M, A.transfer(M, G, MAP, c, SIZE)), G, c, skip), 18, TAIL_BONES, 1.4), 4, HEAD_BONES, 1.2);
@@ -72,6 +74,7 @@ async function shape({ dcb, dw1 }) {
   out[47] = join(M, M.clips[47], guard, 5, 6, true);
   out[48] = join(M, M.clips[48], guard, 4, 6, false);
   out[56] = join(M, M.clips[56], guard, 5, 11, false);
+  eyes(r, out, G, { from: FROM_GREYMON, box: EYE, inside: [6, 7, 8, 9, 10, 11], line: 5, skin: 3, shade: 4, half: (t) => 6 + 1.5 * Math.sin(Math.PI * t), shut: (t) => 7.5 + 4 * Math.sin(Math.PI * t) });
   return { M, G, r, out };
 }
 

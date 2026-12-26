@@ -5,6 +5,7 @@ import { reorder } from "../lib/order.js";
 import * as A from "../lib/anim.js";
 import { feet } from "../lib/fix.js";
 import { cut, steps, fitter } from "../lib/borrow.js";
+import { eyes } from "../lib/eyes.js";
 import { FIGURES, PALETTE, ICON, TEXT } from "./veedramon_assets.js";
 
 const ORDER = [10, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19];
@@ -41,7 +42,7 @@ async function shape({ dcb, dw1 }) {
   out[46] = join(M, waist(M, M.clips[46]), guard, 3, 5, true);
   out[47] = join(M, waist(M, M.clips[47]), guard, 4, 8, false);
   out[56] = join(M, waist(M, M.clips[56]), guard, 6, 9, true);
-  eyes(r, out, G);
+  eyes(r, out, G, { from: FROM_GREYMON, box: EYE, inside: [5, 6, 7, 8, 9, 10, 12], line: 5, skin: 2, shade: 3, half: (t) => 7 + 1.5 * Math.sin(Math.PI * t), shut: (t) => 9 + 4 * Math.sin(Math.PI * t) });
   return { M, G, r, out };
 }
 
@@ -53,39 +54,4 @@ export async function build({ dcb, dw1 }, step) {
   for (let y = 0; y < 32; y++) T.set(px.subarray(y * 16, y * 16 + 16), 544 + (96 + y) * 128 + 112);
   T.set(hex(PALETTE), 500);
   return { "VEEDRAMON.MMD": A.save(M, out), "VEEDRAMON.TIM": T, "VEEDRAMON_skeleton.bin": r.sk, "icon.tim": hex(ICON), "digimon.txt": Uint8Array.from(TEXT, (c) => c.charCodeAt(0)) };
-}
-
-// Three versions of the eye (open, drooping, closed), made with the colors it already has, in the room left by the atlas.
-// They change at the same moments as in the animation of Greymon that is being used.
-function eyes({ tim: T, eye }, out, G) {
-  const [X, Y] = [eye[0][0] + EYE[0], eye[0][1] + EYE[1]], [, , W, H] = EYE, at = (x, y) => 544 + (y * 256 + x >> 1), LINE = 5, SKIN = 2, SHADE = 3;
-  const get = (x, y) => T[at(x, y)] >> (x & 1) * 4 & 15, put = (x, y, c) => { const o = at(x, y), k = (x & 1) * 4; T[o] = T[o] & ~(15 << k) | c << k; };
-  const img = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_2, x) => get(X + x, Y + y))), inside = [5, 6, 7, 8, 9, 10, 12], col = [];
-  for (let x = 0; x < W; x++) {
-    const ys = [];
-    for (let y = 1; y < H; y++) if (inside.includes(img[y][x])) ys.push(y);
-    if (ys.length > 2) col.push([x, ys[0], ys.at(-1)]);
-  }
-  const x0 = col[0][0], x1 = col.at(-1)[0], lid = (line, shut) => {
-    const o = img.map((r) => r.slice());
-    for (const [x, a, b] of col) {
-      const L = Math.round(Math.max(a, Math.min(b - 1, line((x - x0) / (x1 - x0)))));
-      for (let y = a; y <= b; y++) if (y < L) o[y][x] = y === L - 1 ? SHADE : SKIN; else if (y < L + 2) o[y][x] = LINE; else if (shut) o[y][x] = SKIN;
-    }
-    return o;
-  };
-  [img, lid((t) => 7 + 1.5 * Math.sin(Math.PI * t)), lid((t) => 9 + 4 * Math.sin(Math.PI * t), true)].forEach((I, k) => {
-    I.forEach((r, y) => r.forEach((c, x) => put(eye[k + 1][0] + x, eye[k + 1][1] + y, c)));
-  });
-  const KIND = { 20: 1, 30: 2 }, from = Object.fromEntries(FROM_GREYMON), swap = (f, k) => ({ f, b: [eye[k + 1][1], eye[k + 1][0] / 4, H, W / 4, Y, X / 4] });
-  for (const k in out) {
-    const d = G.clips[from[k] || (k < 46 ? k : -1)], L = [];
-    let was = -1;
-    for (const t of d ? d.tex : []) {
-      const q = KIND[t.b[1]] || 0;
-      if (q !== was) L.push(swap(t.f, q));
-      was = q;
-    }
-    out[k].tex = L.length ? L : [swap(1, 0)];
-  }
 }

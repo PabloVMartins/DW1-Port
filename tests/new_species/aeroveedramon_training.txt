@@ -23,5 +23,5 @@ do 1050 become 182
 1324 1000
 1330 0
 do 1340 mash 1
-expect 1520 digimon=182 tamer=8 animation=46
-end 1530
+expect 1590 digimon=182 tamer=8 animation=46
+end 1600

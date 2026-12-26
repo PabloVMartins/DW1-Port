@@ -39,8 +39,8 @@ void playSound(int32_t bank, uint32_t id);
 #define OBJ_FINISHER 0x51F                   /* also in world_objects.c: it may use the widescreen margins */
 #define SLOT 0x40                            /* effect slots 0..15 are the disc's */
 #define AFTER 18                             /* ticks drawn after the hit */
-#define WING_X 411.0f                        /* tip of the wing of AeroVeedramon, from its second bone */
-#define WING_Y -89.0f
+#define WING_X 357.0f                        /* tip of the wing of AeroVeedramon, from its second bone */
+#define WING_Y -77.0f
 #define WING_Z 0.0f
 
 typedef struct { float x, y, z; } P3;
