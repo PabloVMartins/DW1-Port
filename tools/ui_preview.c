@@ -58,6 +58,18 @@ int main(int argc, char **argv)
         if (st[0] == '2') { snprintf(ui.rom[0].path, sizeof ui.rom[0].path, "Z:\\Jogos\\Outro Jogo.bin"); ui.rom[0].state = 3; }
         if (st[0] == '3') { snprintf(ui.rom[0].path, sizeof ui.rom[0].path, "Z:\\Jogos\\Emuladores\\PS1\\Rom\\Digimon World 1.bin"); ui.rom[0].state = 1; ui.installing = 1; ui.inst_pct = 43; }
     }
+    if (getenv("UI_EXPANDED")) {   /* expanded mode: 0 = ready, 1 = discs still missing, 2 = one of them wrong, 3 = installing, 4 = failed */
+        int st = atoi(getenv("UI_EXPANDED"));
+        dw_cfg.new_species = 1;
+        if (st) {
+            ui.need_species = 1; ui.nrom = 2; ui.rom_focus = 0;
+            ui.rom[0].title = "Digimon Rumble Arena"; ui.rom[0].serial = "SLUS-01404";
+            ui.rom[1].title = "Digimon Digital Card Battle"; ui.rom[1].serial = "SLUS-01328";
+            if (st > 1) for (p = 0; p < 2; p++) { snprintf(ui.rom[p].path, sizeof ui.rom[p].path, "D:\\Jogos\\PS1\\%s (USA).bin", ui.rom[p].title); ui.rom[p].state = st == 2 && p ? 3 : 1; }
+            if (st == 3) { ui.installing = 1; ui.inst_pct = 43; }
+            if (st == 4) ui.inst_err = 5;
+        }
+    }
     for (p = 0; p < UI_NPAGES; p++) {
         memset(&in, 0, sizeof in);
         in.mx = -1; in.my = -1;

@@ -48,7 +48,7 @@ static struct { const char *name; int *v; } sets[] = {
     { "smooth_60", &dw_cfg.smooth_60 }, { "widescreen", &dw_cfg.widescreen },
     { "bonus_super", &dw_cfg.mod_bonus_super }, { "run", &dw_cfg.mod_run },
     { "battle_speed", &dw_cfg.mod_battle_speed }, { "digimon_3d", &dw_cfg.mod_sprite_npcs },
-    { "expanded", &dw_cfg.mod_expanded },
+    { "expanded", &dw_cfg.mod_expanded }, { "new_species", &dw_cfg.new_species },
     { "original_text", &dw_tx_off }, { "no_sound", &dw_audio_off }, { "videos", &dw_cd_enable_movies },
     { "resolution", &dw_cfg.resolution },   /* drawing only: accepted, not recorded */
 };
@@ -81,7 +81,7 @@ int rec_load(const char *path)
     char line[256];
     int ln = 0;
     if (!f) return 0;
-    dw_cfg.mod_expanded = 0;   /* recordings from before this option do not mention it */
+    dw_cfg.mod_expanded = dw_cfg.new_species = 0;   /* recordings from before this option do not mention it */
     while (fgets(line, sizeof line, f)) {
         char w[24]; int k, ok = 0;
         ln++;

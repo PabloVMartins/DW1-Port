@@ -1,0 +1,7 @@
+The formats of the games were studied in these projects, all under the MIT license:
+  Operation-Decoded/DW1ModelConverter
+  ReGame-Labs/dtbe_decomp
+  ReGame-Labs/dcb_decomp
+  SDCaFlo/dcb_model_viewer
+lib/inflate.js comes from fflate, MIT, (c) 2023 Arjun Barrett.
+The JavaScript engine is quickjs-ng (src/third_party/quickjs), MIT, (c) Fabrice Bellard, Charlie Gordon and others.

@@ -62,7 +62,11 @@ replays the session, including the settings and the test panel actions, on a cop
 
 ### New Digimon
 
-Species that are not on the disc are read from `New Digimon/<number>_<name>/` next to the executable, numbers 180 to 211. Each folder has the model (`.MMD`), the texture (`.TIM`), the skeleton (`*_skeleton.bin`) and a `digimon.txt` with name, size, level, techniques and which original species lends the skeleton (`body`) and the raising data (`care`). They replace nobody, show up in the test panel's Digimon list and are kept in the save. The `.MMD` can have up to 256 KB (about 100 KB on the PS1), so models do not need to be simplified. A folder with a problem is skipped and the reason is written to `New Digimon/problems.txt`; a save whose species is missing opens as Agumon. With the expanded evolutions on, they are in the evolution tree and in the chart (`from`, `to`, `req`), and each one can have a finisher of its own whose effect is drawn by the port (`src/platform/finishers.c`). The keys of `digimon.txt` are listed at the top of `src/platform/new_digimon.c`. Models come from the player's own discs and must not be committed.
+The launcher has two modes, chosen on the **Play** page. **Original** has only the Digimon of the Digimon World disc. **Expanded** adds new Digimon built from your other discs: the first time, it asks for *Digimon Rumble Arena* (USA, SLUS-01404) and *Digimon Digital Card Battle* (USA, SLUS-01328), checks them and builds the files in `New Digimon` (a few seconds). The discs are not needed afterwards, unless a new version brings more Digimon. The expanded mode has its own memory card, `Saves/card1_expanded.mcd`, which starts as a copy of `card1.mcd`; the expanded evolutions are always on in it.
+
+Nothing from those games comes with the port. The recipes in `converter/` hold only our own work (adjustments, animations of our own, pixel art) and read everything else from the discs; they run in an embedded JavaScript engine (`src/platform/converter.c`) and each file is compared with the approved one before it is saved. Without the launcher: `DigimonWorld.exe --install-species <Digimon World> <Rumble Arena> <Digital Card Battle> <folder>`.
+
+In the expanded mode, species that are not on the disc are read from `New Digimon/<number>_<name>/` next to the executable, numbers 180 to 211. Each folder has the model (`.MMD`), the texture (`.TIM`), the skeleton (`*_skeleton.bin`) and a `digimon.txt` with name, size, level, techniques and which original species lends the skeleton (`body`) and the raising data (`care`). They replace nobody, show up in the test panel's Digimon list and are kept in the save. The `.MMD` can have up to 256 KB (about 100 KB on the PS1), so models do not need to be simplified. A folder with a problem is skipped and the reason is written to `New Digimon/problems.txt`; a save whose species is missing opens as Agumon. With the expanded evolutions on, they are in the evolution tree and in the chart (`from`, `to`, `req`), and each one can have a finisher of its own whose effect is drawn by the port (`src/platform/finishers.c`). The keys of `digimon.txt` are listed at the top of `src/platform/new_digimon.c`. Models come from the player's own discs and must not be committed.
 
 ### Settings in the game (F1 or Select)
 
@@ -119,6 +123,7 @@ applied by `tools/prepare_base.sh`.
 | `src/ui` | launcher menu |
 | `src/compat` | adaptations of the decomp/Sony headers |
 | `base/` | patches on top of the decomp base (applied by `tools/prepare_base.sh`) |
+| `converter/` | recipes that build the new Digimon from the player's discs |
 | `patches/` | port changes to the game code, applied during the build |
 | `installer/` | NSIS script and installer files |
 | `tools/` | build scripts, disc extractor, checker against the original code |
@@ -131,6 +136,8 @@ Documentation and code are written in English; the Portuguese README is kept alo
 Some older code comments and the in-game launcher are still in Portuguese.
 
 ## License and credits
+
+The readers of the other games in `converter/` were written from the MIT projects listed in `converter/CREDITS.txt`; they run in **quickjs-ng** (MIT) and use the zlib reader of **fflate** (MIT).
 
 The "Bonus Try super help" mod (launcher Mods tab) comes from **Vicen04/Dw1DataAndPatches**.
 The icon is a crop of artwork made by the project author (installer/art/).

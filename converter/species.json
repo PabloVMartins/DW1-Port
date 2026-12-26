@@ -1,0 +1,20 @@
+[
+  {
+    "number": 180,
+    "name": "Veemon",
+    "recipe": "veemon",
+    "discs": [
+      "ra",
+      "dcb"
+    ],
+    "files": {
+      "VEEMON.MMD": "50c59435a8049a6f86e038f040bc202cdeb7175d",
+      "VEEMON.TIM": "ebd4c029397f171b1b1b8371deb7d4f8565ef8b8",
+      "VEEMON_skeleton.bin": "5bc00049fcb7e907763bf39012367951b3b54d87",
+      "VEEMON.VHB": "d61f19e9ff7e4c24feaa06c772619678397bae4a",
+      "VEEMON_daily.VHB": "d868f8baea8db64fb698776ced33ef17263f57c7",
+      "icon.tim": "153d451bbf48a0cf9111e3a577801fd61fd0ef48",
+      "digimon.txt": "c8800f71c427cfa6e47d45c2e0de5bd209304be5"
+    }
+  }
+]

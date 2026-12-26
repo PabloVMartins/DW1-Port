@@ -62,7 +62,11 @@ do memory card (formato e cenários de teste: [docs/RECORDINGS.md](docs/RECORDIN
 
 ### Digimon novos
 
-Espécies que não existem no disco são lidas de `New Digimon/<número>_<nome>/`, ao lado do executável, com números de 180 a 211. Cada pasta tem o modelo (`.MMD`), a textura (`.TIM`), o esqueleto (`*_skeleton.bin`) e um `digimon.txt` com nome, tamanho, nível, técnicas e qual espécie original empresta o esqueleto (`body`) e os dados de criação (`care`). Eles não substituem ninguém, aparecem na lista de Digimon do painel de testes e ficam guardados no save. O `.MMD` pode ter até 256 KB (cerca de 100 KB no PS1), então os modelos não precisam ser simplificados. Uma pasta com problema é ignorada e o motivo vai para `New Digimon/problems.txt`; um save cuja espécie sumiu abre como Agumon. Com as evoluções ampliadas ligadas, entram na árvore e no quadro de evolução (`from`, `to`, `req`), e cada um pode ter um golpe final próprio, com efeito desenhado pelo port (`src/platform/finishers.c`). As chaves do `digimon.txt` estão listadas no início de `src/platform/new_digimon.c`. Os modelos saem dos discos do próprio jogador e não devem ir para o repositório.
+O launcher tem dois modos, escolhidos na página **Jogar**. O **Original** tem só os Digimon do disco de Digimon World. O **Expandido** acrescenta Digimon novos, feitos dos seus outros discos: na primeira vez ele pede *Digimon Rumble Arena* (EUA, SLUS-01404) e *Digimon Digital Card Battle* (EUA, SLUS-01328), confere os dois e monta os arquivos em `New Digimon` (alguns segundos). Depois os discos não são mais necessários, a não ser que uma versão nova traga mais Digimon. O modo Expandido tem o próprio memory card, `Saves/card1_expanded.mcd`, que começa como uma cópia do `card1.mcd`; nele as evoluções expandidas ficam sempre ligadas.
+
+Nada desses jogos acompanha o port. As receitas em `converter/` têm só o que é nosso (ajustes, animações próprias, pixel art) e leem todo o resto dos discos; elas rodam em um motor JavaScript embutido (`src/platform/converter.c`), e cada arquivo é comparado com o aprovado antes de ser salvo. Sem o launcher: `DigimonWorld.exe --install-species <Digimon World> <Rumble Arena> <Digital Card Battle> <pasta>`.
+
+No modo Expandido, espécies que não existem no disco são lidas de `New Digimon/<número>_<nome>/`, ao lado do executável, com números de 180 a 211. Cada pasta tem o modelo (`.MMD`), a textura (`.TIM`), o esqueleto (`*_skeleton.bin`) e um `digimon.txt` com nome, tamanho, nível, técnicas e qual espécie original empresta o esqueleto (`body`) e os dados de criação (`care`). Eles não substituem ninguém, aparecem na lista de Digimon do painel de testes e ficam guardados no save. O `.MMD` pode ter até 256 KB (cerca de 100 KB no PS1), então os modelos não precisam ser simplificados. Uma pasta com problema é ignorada e o motivo vai para `New Digimon/problems.txt`; um save cuja espécie sumiu abre como Agumon. Com as evoluções ampliadas ligadas, entram na árvore e no quadro de evolução (`from`, `to`, `req`), e cada um pode ter um golpe final próprio, com efeito desenhado pelo port (`src/platform/finishers.c`). As chaves do `digimon.txt` estão listadas no início de `src/platform/new_digimon.c`. Os modelos saem dos discos do próprio jogador e não devem ir para o repositório.
 
 ### Configurações no jogo (F1 ou Select)
 
@@ -118,6 +122,7 @@ aplicadas por `tools/prepare_base.sh`.
 | `src/ui` | menu inicial |
 | `src/compat` | adaptações dos headers do decomp/Sony |
 | `base/` | patches sobre a base do decomp (aplicados por `tools/prepare_base.sh`) |
+| `converter/` | receitas que montam os Digimon novos a partir dos discos do jogador |
 | `patches/` | mudanças do port no código do jogo, aplicadas na compilação |
 | `installer/` | script NSIS e arquivos do instalador |
 | `tools/` | scripts de compilação, extrator de disco, verificador contra o código original |
@@ -130,6 +135,8 @@ A documentação e o código são escritos em inglês; este README em português
 principal. Alguns comentários antigos do código e o menu do jogo ainda estão em português.
 
 ## Licença e créditos
+
+Os leitores dos outros jogos em `converter/` foram escritos a partir dos projetos MIT listados em `converter/CREDITS.txt`; eles rodam no **quickjs-ng** (MIT) e usam o leitor de zlib do **fflate** (MIT).
 
 O mod "Bonus Try com super ajuda" (aba Mods do menu) vem do **Vicen04/Dw1DataAndPatches**.
 O ícone é um recorte de uma arte gerada pelo autor do projeto (installer/art/).

@@ -121,8 +121,15 @@ done
 python3 "$ROOT/tools/embed_fonts.py" "$OBJ/fonts_data.c"
 # 2) bibliotecas do port
 python3 "$ROOT/tools/gen_menu_strings.py" "$OBJ/gen/text" "$OBJ/menu_strings.c"
+# converter of the new species: embedded scripts and the JavaScript engine
+python3 "$ROOT/tools/embed_converter.py" "$OBJ/converter_data.c"
+QJ="$ROOT/src/third_party/quickjs"
+for t in quickjs libregexp libunicode dtoa; do   # double precision with SSE2: the same result on every system
+  o="$OBJ/qjs_$t.o"
+  [ -f "$o" ] && [ "$o" -nt "$QJ/$t.c" ] || $CC -c $CFX -O2 -w -std=gnu11 -msse2 -mfpmath=sse -fno-pic -D_GNU_SOURCE -idirafter "/usr/include/$(gcc -print-multiarch)" "$QJ/$t.c" -o "$o"
+done
 PSRC="src/gs/*.c src/gte/gte.c src/gte/libgte_math.c src/gpu/libgpu_api.c src/gpu/gpu.c \
-      src/platform/psx_cd.c src/platform/psx_sys.c src/platform/psx_pad.c src/platform/psx_stubs.c src/platform/psx_card.c src/platform/psx_snd.c src/platform/psx_movie.c src/platform/install.c src/platform/texts.c src/platform/menu_texts.c src/platform/label_patch.c $OBJ/menu_strings.c src/platform/fatal_msg.c src/platform/config.c src/platform/png_write.c src/platform/tween.c src/ui/launcher_sdl.c src/spu/spu.c \
+      src/platform/psx_cd.c src/platform/psx_sys.c src/platform/psx_pad.c src/platform/psx_stubs.c src/platform/psx_card.c src/platform/psx_snd.c src/platform/psx_movie.c src/platform/install.c src/platform/converter.c $OBJ/converter_data.c src/platform/texts.c src/platform/menu_texts.c src/platform/label_patch.c $OBJ/menu_strings.c src/platform/fatal_msg.c src/platform/config.c src/platform/png_write.c src/platform/tween.c src/ui/launcher_sdl.c src/spu/spu.c \
       src/platform/game_main.c src/platform/recording.c src/platform/world_objects.c src/platform/psx_ram.c src/platform/nullpage.c src/platform/watchdog.c src/psx/psx_mem.c src/psx/mips.c src/disc/disc.c"
 [ -n "$SDL" ] && PSRC="$PSRC src/platform/present.c src/platform/settings.c src/ui/ui.c $OBJ/fonts_data.c"
 cd "$ROOT"
@@ -171,7 +178,7 @@ RC
   i686-w64-mingw32-windres "$OBJ/res/recursos.rc" -O coff -o "$OBJ/res/recursos.res" && RES="$OBJ/res/recursos.res"
 fi
 # decomp with Horizon's 60 fps (logic at 20 Hz, drawing interpolated by the game itself)
-$CC $CF -O2 -fexec-charset=UTF-8 $SDLF -Isrc/compat -I"$PSYQ" -Isrc/gte -Isrc/gpu $PSRC "$OBJ"/*.o $RES $LDX $SDLL -lm -lpthread -o "$OUT"
+$CC $CF -O2 -fexec-charset=UTF-8 $SDLF -Isrc/platform -Isrc/compat -I"$PSYQ" -Isrc/gte -Isrc/gpu $PSRC "$OBJ"/*.o $RES $LDX $SDLL -lm -lpthread -o "$OUT"
 # the drawing lists reach 64 MB (src/gpu/gfx_platform.h)
 NM=nm; [ "$TARGET" = win ] && NM=i686-w64-mingw32-nm
 MAXA=$($NM "$OUT" | awk '$2 ~ /^[bBdD]$/ {print $1}' | sort | tail -1)

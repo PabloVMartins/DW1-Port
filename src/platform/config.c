@@ -35,6 +35,8 @@ DwConfig dw_cfg = {
     1,   /* mod_battle_speed */
     1,   /* mod_sprite_npcs */
     0,   /* mod_test_panel */
+    0,   /* new_species */
+    { "", "" }, /* disc_path */
     -1   /* language: auto */
 };
 
@@ -64,7 +66,9 @@ void dw_config_save(const char *path)
         "; 0 = open the game directly, without the settings window\n"
         "show_launcher = %d\n"
         "; menu language: auto (from the system), pt, en\n"
-        "language = %s\n\n"
+        "language = %s\n"
+        "; original, or expanded: new Digimon built from your other discs, with a memory card of its own\n"
+        "mode = %s\n\n"
         "[window]\n"
         "; initial window size (1 = 320x240, 2 = 640x480, 3 = 960x720...)\n"
         "scale = %d\n"
@@ -106,13 +110,14 @@ void dw_config_save(const char *path)
         "[keyboard]\n"
         "; key names as in SDL (e.g. Up, Return, Space, Left Shift, Keypad 8);\n"
         "; more than one key per button, separated by commas\n",
-        dw_cfg.show_launcher, dw_cfg.language == 0 ? "pt" : dw_cfg.language == 1 ? "en" : "auto", dw_cfg.window_scale, dw_cfg.fullscreen, dw_cfg.smooth_filter,
+        dw_cfg.show_launcher, dw_cfg.language == 0 ? "pt" : dw_cfg.language == 1 ? "en" : "auto", dw_cfg.new_species ? "expanded" : "original", dw_cfg.window_scale, dw_cfg.fullscreen, dw_cfg.smooth_filter,
         dw_cfg.resolution, dw_cfg.smooth_60, dw_cfg.widescreen, dw_cfg.software_render, dw_cfg.mod_expanded, dw_cfg.mod_bonus_super, dw_cfg.mod_run, dw_cfg.mod_battle_speed, dw_cfg.mod_sprite_npcs, dw_cfg.mod_test_panel, dw_cfg.sound, dw_cfg.volume, dw_cfg.video_volume, dw_cfg.videos);
     for (i = 0; i < DW_NBUTTONS; i++) fprintf(f, "%s = %s\n", dw_cfg_button_names[i], dw_cfg.keys[i]);
     fprintf(f, "\n[controller]\n"
                "; controller buttons: south, east, west, north (position, as on the PlayStation),\n"
                "; lb, rb, lt, rt, l3, r3, start, select, dpup, dpdown, dpleft, dpright\n");
     for (i = 0; i < DW_NBUTTONS; i++) fprintf(f, "%s = %s\n", dw_cfg_button_names[i], dw_cfg.pad[i]);
+    fprintf(f, "\n[discs]\n; last place of the images used by the expanded mode\nrumble_arena = %s\ndigital_card_battle = %s\n", dw_cfg.disc_path[0], dw_cfg.disc_path[1]);
     fclose(f);
 }
 
@@ -121,7 +126,7 @@ DwConfig dw_cfg_defaults;
 void dw_config_load(const char *path)
 {
     FILE *f = fopen(path, "r");
-    char line[512], sec[32] = "";
+    char line[1200], sec[32] = "";
     static int once;
     if (!once) { dw_cfg_defaults = dw_cfg; once = 1; }
     if (!f) { dw_config_save(path); return; }
@@ -138,6 +143,7 @@ void dw_config_load(const char *path)
         n = atoi(v);
         if (!strcmp(sec, "general")) {
             if (!strcmp(k, "show_launcher")) dw_cfg.show_launcher = n != 0;
+            else if (!strcmp(k, "mode")) dw_cfg.new_species = !strcmp(v, "expanded");
             else if (!strcmp(k, "language")) dw_cfg.language = !strcmp(v, "pt") ? 0 : !strcmp(v, "en") ? 1 : -1;
         } else if (!strcmp(sec, "mods")) {
             if (!strcmp(k, "expanded_evolutions")) dw_cfg.mod_expanded = n != 0;
@@ -158,6 +164,9 @@ void dw_config_load(const char *path)
             if (!strcmp(k, "sound")) dw_cfg.sound = n != 0;
             else if (!strcmp(k, "volume")) dw_cfg.volume = n < 0 ? 0 : (n > 100 ? 100 : n);
             else if (!strcmp(k, "video_volume")) dw_cfg.video_volume = n < 0 ? 0 : (n > 100 ? 100 : n);
+        } else if (!strcmp(sec, "discs")) {
+            if (!strcmp(k, "rumble_arena")) snprintf(dw_cfg.disc_path[0], sizeof dw_cfg.disc_path[0], "%s", v);
+            else if (!strcmp(k, "digital_card_battle")) snprintf(dw_cfg.disc_path[1], sizeof dw_cfg.disc_path[1], "%s", v);
         } else if (!strcmp(sec, "videos")) {
             if (!strcmp(k, "show")) dw_cfg.videos = n != 0;
         } else if (!strcmp(sec, "keyboard") || !strcmp(sec, "controller")) {

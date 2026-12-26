@@ -8,8 +8,14 @@
 #include <ctype.h>
 #include "../disc/disc.h"
 #include "../psx/psx_mem.h"
+#include "converter.h"
 
-#define SLUS_SHA1 "31ec666b987d5b007dec40eecc4092d27ed9085b"
+/* the discs, recognized by their executable */
+const DwDiscInfo dw_discs[DW_N_DISCS] = {
+    { "Digimon World", "SLUS-01032", "SLUS_010.32", "31ec666b987d5b007dec40eecc4092d27ed9085b" },
+    { "Digimon Rumble Arena", "SLUS-01404", "SLUS_014.04", "179a3f7ae84762f9f60dc1ba97994eb7e673582e" },
+    { "Digimon Digital Card Battle", "SLUS-01328", "SLUS_013.28", "fa4e03b5e0671dce399a35f2747080ced492d2c3" },
+};
 
 /* ---------- SHA-1 ---------- */
 typedef struct { uint32_t h[5]; uint64_t len; uint8_t buf[64]; size_t n; } Sha1;
@@ -53,8 +59,10 @@ static void sha1_hex(Sha1 *c, char out[41])
     for (i = 0; i < 5; i++) sprintf(out + 8 * i, "%08x", c->h[i]);
 }
 
+void dw_sha1_hex(const void *data, size_t n, char out[41]) { Sha1 c; sha1_init(&c); sha1_add(&c, data, n); sha1_hex(&c, out); }
+
 /* .cue -> path of the .bin (same folder as the .cue) */
-static void resolve(const char *in, char *out, size_t sz)
+void dw_disc_resolve(const char *in, char *out, size_t sz)
 {
     size_t l = strlen(in);
     FILE *f;
@@ -79,30 +87,30 @@ static void resolve(const char *in, char *out, size_t sz)
     fclose(f);
 }
 
-/* 0 = it is the US Digimon World */
-static int check(const char *img, char *why, size_t wsz)
+/* 0 = it is the disc `which` */
+static int check(int which, const char *img, char *why, size_t wsz)
 {
     Disc d;
     size_t n = 0;
     uint8_t *exe;
-    Sha1 c;
     char hex[41];
+    const DwDiscInfo *w = &dw_discs[which];
     if (disc_open(&d, img)) { snprintf(why, wsz, "Could not open the image:\n%s", img); return 2; }
-    exe = psx_read_disc_file(&d, "SLUS_010.32", &n);
+    exe = psx_read_disc_file(&d, w->exe, &n);
     disc_close(&d);
-    if (!exe) { snprintf(why, wsz, "This image is not the US Digimon World (SLUS-01032)."); return 3; }
-    sha1_init(&c); sha1_add(&c, exe, n); sha1_hex(&c, hex);
+    if (!exe) { snprintf(why, wsz, "This image is not the US %s (%s).", w->title, w->serial); return 3; }
+    dw_sha1_hex(exe, n, hex);
     free(exe);
-    if (strcmp(hex, SLUS_SHA1)) { snprintf(why, wsz, "The disc executable differs from the expected US Digimon World\n(SHA-1 %s).", hex); return 3; }
+    if (strcmp(hex, w->sha1)) { snprintf(why, wsz, "The disc executable differs from the expected US %s\n(SHA-1 %s).", w->title, hex); return 3; }
     return 0;
 }
 
-/* used by the launcher: 0 = a valid Digimon World (USA) image; 2 = cannot open; 3 = other game */
-int dw_image_check(const char *in)
+/* used by the launcher: 0 = the right disc; 2 = cannot open; 3 = another disc */
+int dw_disc_check(int which, const char *in)
 {
     char img[1024], why[256];
-    resolve(in, img, sizeof img);
-    return check(img, why, sizeof why);
+    dw_disc_resolve(in, img, sizeof img);
+    return check(which, img, why, sizeof why);
 }
 
 /* progress of dw_install_image, read by the launcher thread (0..100, -1 = failed) */
@@ -112,8 +120,8 @@ int dw_verify_image(const char *in)
 {
     char img[1024], why[256];
     int r;
-    resolve(in, img, sizeof img);
-    r = check(img, why, sizeof why);
+    dw_disc_resolve(in, img, sizeof img);
+    r = check(DW_DISC_DW1, img, why, sizeof why);
     if (r) printf("ERROR: %s\n", why);
     else printf("OK: Digimon World (US) found.\n");
     return r;
@@ -127,10 +135,10 @@ int dw_install_image(const char *in, const char *dst)
     long long total, done = 0;
     int r, last = -1;
     size_t k;
-    resolve(in, img, sizeof img);
+    dw_disc_resolve(in, img, sizeof img);
     dw_inst_pct = 0;
     if (!buf) return 4;
-    if ((r = check(img, why, sizeof why))) { printf("ERROR: %s\n", why); return r; }
+    if ((r = check(DW_DISC_DW1, img, why, sizeof why))) { printf("ERROR: %s\n", why); return r; }
     s = fopen(img, "rb");
     if (!s) { printf("ERROR: could not read %s\n", img); return 2; }
     fseek(s, 0, SEEK_END);

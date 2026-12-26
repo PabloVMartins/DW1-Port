@@ -14,6 +14,7 @@ i686-w64-mingw32-strip "$WORK/stage/DigimonWorld.exe"
 mkdir -p "$WORK/stage/translations"
 cp "$ROOT"/translations/pt-BR/*.txt "$WORK/stage/translations/"
 cp "$ROOT/installer/README.pt-BR.txt" "$ROOT/installer/README.txt" "$ROOT/installer/LICENSE-dw1horizon.txt" "$WORK/stage/"
+{ cat "$ROOT/converter/CREDITS.txt"; printf '\n---- quickjs-ng ----\n'; cat "$ROOT/src/third_party/quickjs/LICENSE"; printf '\n---- fflate ----\n'; cat "$ROOT/converter/lib/LICENSE-fflate.txt"; } > "$WORK/stage/LICENSE-converter.txt"
 if [ -n "$ICON" ]; then
   makensis -V2 -DVERSION_NUM="$VNUM" -DSOURCE="$WORK/stage" -DICON="$ICON" -DOUT="$OUT" "$ROOT/installer/DigimonWorld.nsi"
 else

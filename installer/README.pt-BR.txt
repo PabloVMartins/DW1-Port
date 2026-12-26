@@ -7,6 +7,12 @@ JOGAR
   cole o caminho ou use Procurar, e aperte Instalar. Os dados sao copiados para
   DigimonWorld.dat nesta pasta; depois o botao vira Jogar e o disco nao e mais necessario.
 
+MODOS DE JOGO
+  Original: so os Digimon do disco de Digimon World.
+  Expandido: tambem Digimon novos, feitos dos seus proprios discos de Digimon Rumble Arena
+  (EUA) e Digimon Digital Card Battle (EUA). O menu pede os dois uma vez so. Este modo tem o
+  proprio memory card, Saves\card1_expanded.mcd, que comeca como uma copia do card1.mcd.
+
 CONTROLES
   Controle (gamepad): botoes pela posicao do controle de PlayStation; pode conectar com o
   jogo aberto.

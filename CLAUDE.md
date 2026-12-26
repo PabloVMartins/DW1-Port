@@ -14,6 +14,8 @@ Native PC port of Digimon World (PS1, USA). The game code comes from the jype0/d
 - `src/`: the port itself (`gpu`, `gte`, `gs`, `spu`, `disc`, `platform`, `ui`).
 - `patches/NNNN-*.patch`: changes to the decomp sources, applied in order to a copy at build time.
   First line `# port: why`; no timestamps in the `---`/`+++` lines. Keep new logic in `src/` and the hook small.
+- `converter/`: recipes that build the new species from the player's discs. `species.json` has the SHA-1 of the
+  approved files: when a recipe changes the result, update it, and players rebuild. Only our own work goes there.
 - `base/`: patches that prepare the decomp clone (`tools/prepare_base.sh`).
 - `translations/`: bundled translation. `assets/`, `installer/`: icon, fonts, installer.
 
@@ -25,6 +27,7 @@ Static data must stay below 64 MB, the reach of the drawing lists (the build che
 
 ## Test
     tests/run_scenarios.sh <linux build> <disc image> <private folder>
+The converter: `<linux build> --install-species <dw1> <rumble arena> <card battle> <folder>` (checks its own result).
 See `docs/RECORDINGS.md` for recordings, replays and scenarios. A bug fix should come with a scenario
 that fails without it. Useful variables: `DW_SNAP=N`, `DW_SNAP_FROM=F` (a picture every N frames),
 `DW_TRANSLATION=<folder>`. Sound, controllers, the graphics card and the installer need a test on Windows.
