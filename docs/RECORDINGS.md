@@ -14,7 +14,7 @@ One item per line; `#` starts a comment. Frames are emulated vblanks (60 per sec
 | `change FRAME NAME VALUE` | a setting changed in the middle of the game (same names as `set`, plus `resolution`) |
 | `panel FRAME KIND GROUP ROW A B` | change made in the test panel (`a` adjust, `n` typed number, `c` list choice) |
 | `do FRAME ACTION [A] [B]` | scenario action; runs from this frame on, in file order, as soon as the game can take it |
-| `expect FRAME NAME=VALUE ...` | the game state must have these values at this frame |
+| `expect FRAME NAME=VALUE ...` | the game state must have these values at this frame (the names of a `state` line, and `discipline`, `happiness`, `animation` of the partner) |
 | `black FRAME X Y W H` | this area of the picture must be black (320x240 pixels, or 426x240 in widescreen) |
 | `lit FRAME X Y W H` | this area must not have black parts (at least 98% of it is lit) |
 | `end FRAME` | where the scenario ends (`--frames 0` runs up to here, or to the last checkpoint) |

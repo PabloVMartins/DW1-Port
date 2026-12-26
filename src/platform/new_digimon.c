@@ -32,7 +32,8 @@
  *              the ones of `body` when it is loaded (care_anims.c)
  *   from, to   species that evolve into it and that it evolves into (expanded evolutions)
  *   req        requirements: from, hp, mp, offense, defense, speed, brains, care mistakes, weight,
- *              discipline, happiness, battles, techniques, flags (16 = at most that many mistakes)
+ *              discipline, happiness, battles, techniques, flags (16 = at most that many mistakes);
+ *              hp and mp are written divided by 10 (150 = 1500)
  *   banner     letters of its name in the tournament, in the game's own codes
  *              (the US version keeps the table but draws no names there)
  * What is left out comes from `care`.

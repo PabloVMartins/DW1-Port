@@ -8,8 +8,9 @@ import * as dw1 from "./lib/dw1.js";
 import * as ra from "./lib/ra.js";
 import * as dcb from "./lib/dcb.js";
 import * as veemon from "./species/veemon.js";
+import * as veedramon from "./species/veedramon.js";
 
-const RECIPES = { veemon }, READERS = { dw1, ra, dcb }, ORDER = ["dw1", "ra", "dcb"];
+const RECIPES = { veemon, veedramon }, READERS = { dw1, ra, dcb }, ORDER = ["dw1", "ra", "dcb"];
 
 class Image {
   constructor(disc, from, to) { this.disc = disc; this.from = from; this.to = to; this.size = to - from; }

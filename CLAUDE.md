@@ -27,6 +27,8 @@ Static data must stay below 64 MB, the reach of the drawing lists (the build che
 
 ## Test
     tests/run_scenarios.sh <linux build> <disc image> <private folder>
+Build once with `DW_BASE=0x1400000` before `tools/build_game.sh` too: the data then lies above 16 MB, as on Windows, and
+code that keeps only 24 bits of an address fails there (scenario `mega_evolutions`: the voice after an evolution).
 The converter: `<linux build> --install-species <dw1> <rumble arena> <card battle> <folder>` (checks its own result).
 See `docs/RECORDINGS.md` for recordings, replays and scenarios. A bug fix should come with a scenario
 that fails without it. Useful variables: `DW_SNAP=N`, `DW_SNAP_FROM=F` (a picture every N frames),

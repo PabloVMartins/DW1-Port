@@ -1,0 +1,33 @@
+# port: the partner moves again when its animation ends before the one of the tamer (praise and scold)
+--- a/src/main/partner.c
++++ b/src/main/partner.c
+@@ -388,13 +388,27 @@ void partnerTickPraiseScold(int32_t partnerState)
+ 		if (TAMER_ENTITY.entity.anim.animId == 0) {
+ 			handlePraiseScold(partnerState);
+ 			PARTNER_SUB_STATE = 3;
++		} else if (PARTNER_ENTITY.digimonEntity.entity.anim.animId != 0 &&
++			   PARTNER_ENTITY.digimonEntity.entity.anim.animFrame >=
++			   PARTNER_ENTITY.digimonEntity.entity.anim.frameCount) {
++			startAnimation(&PARTNER_ENTITY.digimonEntity.entity, 0);
++			PARTNER_SUB_STATE = 4;
+ 		}
+ 		break;
++	case 4: /* port: it stood still in its last pose while the tamer went on */
++		if (TAMER_ENTITY.entity.anim.animId == 0) {
++			handlePraiseScold(partnerState);
++			PARTNER_SUB_STATE = 5;
++		}
++		break;
++	case 5:
+ 	case 3:
+-		if (PARTNER_ENTITY.digimonEntity.entity.anim.loopCount == 255) {
++		if (PARTNER_SUB_STATE == 3 &&
++		    PARTNER_ENTITY.digimonEntity.entity.anim.loopCount == 255) {
+ 			PARTNER_ENTITY.digimonEntity.entity.anim.loopCount = 1;
+ 		}
+-		if (PARTNER_ENTITY.digimonEntity.entity.anim.animFrame >=
++		if (PARTNER_SUB_STATE == 5 ||
++		    PARTNER_ENTITY.digimonEntity.entity.anim.animFrame >=
+ 		    PARTNER_ENTITY.digimonEntity.entity.anim.frameCount) {
+ 			partnerSetState(1);
+ 			tamerSetState(0);

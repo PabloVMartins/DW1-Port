@@ -66,8 +66,9 @@ static uint32_t io_rd(uint32_t a, int n)
 static void dma4(void)
 {
     uint32_t words = (dma_bcr & 0xFFFF) * ((dma_bcr >> 16) ? (dma_bcr >> 16) : 1);
-    uint32_t madr = dma_madr & 0xFFFFFCu;
-    uint8_t *p = madr < 0x200000u ? dw_psx_ram + madr : (uint8_t *)(uintptr_t)madr;
+    /* an address of the PS1 memory, or of the program itself, which can be above the 16 MB of the PS1 */
+    uint32_t madr = dma_madr & ~3u, low = madr & 0x1FFFFFFFu;
+    uint8_t *p = low < 0x200000u ? dw_psx_ram + low : (uint8_t *)(uintptr_t)madr;
     if ((dma_bcr & 0xFFFF) == 0) words = 0x10000;
     if (dma_chcr & 1) spu_dma_write((const uint16_t *)p, words * 2);
     else spu_dma_read((uint16_t *)p, words * 2);

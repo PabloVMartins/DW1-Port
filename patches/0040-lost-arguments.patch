@@ -1,0 +1,51 @@
+# port: arguments that the US version left in the register of the caller (a scolding counted as a praise; the
+# commands of the versus mode went to a random player)
+--- a/src/main/partner.c
++++ b/src/main/partner.c
+@@ -386,11 +386,7 @@ void partnerTickPraiseScold(int32_t partnerState)
+ 		break;
+ 	case 2:
+ 		if (TAMER_ENTITY.entity.anim.animId == 0) {
+-#if !VERSION_IS(US)
+ 			handlePraiseScold(partnerState);
+-#else
+-			handlePraiseScold();
+-#endif
+ 			PARTNER_SUB_STATE = 3;
+ 		}
+ 		break;
+--- a/src/main/partner_impl.c
++++ b/src/main/partner_impl.c
+@@ -1087,7 +1087,7 @@ void handlePraiseScold(state)
+ 	int16_t oldDiscipline;
+ 	int16_t oldHappiness;
+ 	int16_t disciplineDelta;
+-	int16_t happinessDelta;
++	int16_t happinessDelta = 0;
+ 
+ 	oldDiscipline = PARTNER_PARA.discipline;
+ 	oldHappiness = PARTNER_PARA.happiness;
+--- a/src/vs/vs_combat.c
++++ b/src/vs/vs_combat.c
+@@ -127,7 +127,7 @@ void VS__renderTimeoutText(void);
+ void VS__renderTimeoutWindow(int32_t id);
+ void VS__renderPlayerMarker(int32_t id);
+ void VS___tickVSInput();
+-void VS__tickVSInput(void);
++void VS__tickVSInput(int32_t player);
+ void VS__tickDigimonP1(int32_t instanceId);
+ void VS__tickDigimonP2(int32_t instanceId);
+ 
+@@ -2578,10 +2578,10 @@ void VS__renderPlayerMarker(id)
+ }
+ 
+ #if VERSION_IS(US)
+-void VS__tickVSInput(void)
++void VS__tickVSInput(int32_t player)
+ {
+ 	if (GAME_STATE == 4) {
+-		VS___tickVSInput();
++		VS___tickVSInput(player);
+ 	}
+ }
+ 

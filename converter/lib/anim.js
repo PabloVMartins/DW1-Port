@@ -11,8 +11,9 @@ const even = (x) => {
   const r = Math.round(x);
   return Math.abs(x % 1) === 0.5 && r % 2 ? r - 1 : r;
 };
-function angles(m, prev) {
-  const near = (a, p) => p + ((even(a / U) - p + 2048) % 4096 + 4096) % 4096 - 2048, s = Math.max(-1, Math.min(1, m[2])), y = Math.asin(s);
+// nudge: a tiny value that decides the exact halves in the same way on every system
+function angles(m, prev, nudge = 0) {
+  const near = (a, p) => p + ((even(a / U + nudge) - p + 2048) % 4096 + 4096) % 4096 - 2048, s = Math.max(-1, Math.min(1, m[2])), y = Math.asin(s);
   let A;
   if (Math.abs(m[2]) > 0.9999) {
     const z = prev[2] * U;
@@ -197,9 +198,10 @@ function low(M, W) {
   }
   return y;
 }
-function transfer(M, D, map, c) {
+function transfer(M, D, map, c, size) {
   const own = M.clips[0], st = D.clips[0], rr = own.r[1], rl = own.l[1], t0 = world(M, rr, rl), d0 = world(D, st.r[1], st.l[1]), lt = low(M, t0), ld = low(D, d0), len = own.N > 1 ? own.N - 1 : 1, first = {};
   let k = (lt - t0[1].t[1]) / (ld - d0[1].t[1]);
+  if (size) k = size;                   // size of M compared to D, when the first bone is not in the same place in both
   if (!(k > 0.2 && k < 4)) k = 1;
   for (let b = 1; b < M.n; b++) if (map[b - 1] > 0 && !first[map[b - 1]]) first[map[b - 1]] = b;
   const o = { N: c.N, r: [], l: [], loops: c.loops.map((x) => ({ ...x })), sounds: c.sounds.map((x) => ({ ...x })), tex: [] };
@@ -326,6 +328,7 @@ const hash = (b) => {
   return (h >>> 0).toString(16).padStart(8, "0") + b.length.toString(16);
 };
 export {
+  qm,
   angles,
   apply,
   empty,

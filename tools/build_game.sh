@@ -28,7 +28,8 @@ if [ "$TARGET" = win ]; then
   CFX="-mno-ms-bitfields"
 else
   CC="gcc -m32"
-  LDX="-static -Wl,-Ttext-segment=0x400000"
+  # DW_BASE: a higher address (0x1400000) shows what only works in the first 16 MB, as the PS1 did
+  LDX="-static -Wl,-Ttext-segment=${DW_BASE:-0x400000}"
   # DW_DIN=1: dynamic linking (tests of drawing on the card with the system Mesa)
   [ -n "$DW_DIN" ] && LDX="-no-pie -Wl,-Ttext-segment=0x400000 -ldl"
   U=

@@ -32,5 +32,6 @@ int dwc_select_free(void);  /* 1 = the game does not use Select now: it opens th
 int dwc_mash(long frame);   /* the action "mash" is holding Cross in this frame */
 /* one line with the main values of the game (checkpoints of the recordings) */
 void dwc_state(char *out, int n);
+void dwc_care_state(char *out, int n);
 
 #endif
