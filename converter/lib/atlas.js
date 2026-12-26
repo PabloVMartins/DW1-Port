@@ -45,11 +45,11 @@ function reduce(map, n = 16) {
   return { pal: L.map((x) => x.c), err };
 }
 function pack(rs, s) {
-  const o = rs.map((r, i) => ({ i, w: Math.max(1, Math.ceil(r.w * s)), h: Math.max(1, Math.ceil(r.h * s)) })).sort((a, b) => b.h - a.h || b.w - a.w), sky = new Int16Array(W), out = [];
+  const o = rs.map((r, i) => ({ i, a: r.align || 1, w: r.fixed?.[0] ?? Math.ceil(Math.max(1, Math.ceil(r.w * s)) / (r.align || 1)) * (r.align || 1), h: r.fixed?.[1] ?? Math.max(1, Math.ceil(r.h * s)) })).sort((a, b) => b.h - a.h || b.w - a.w), sky = new Int16Array(W), out = [];
   for (const r of o) {
     if (r.w > W || r.h > H) return null;
     let by = 1e9, bx = -1;
-    for (let x = 0; x + r.w <= W; x++) {
+    for (let x = 0; x + r.w <= W; x += r.a) {
       let y = 0;
       for (let k = 0; k < r.w && y < by; k++) if (sky[x + k] > y) y = sky[x + k];
       if (x + r.w > 224 && y + r.h > 96) y = 1e9;
@@ -64,7 +64,10 @@ function pack(rs, s) {
   }
   return out;
 }
-function atlas(m, tris) {
+// spare: { tri, copies, size: [width, height] }: empty room for versions of a part of the piece of texture of that triangle
+// (an eye that opens and closes), in columns that the game can copy (multiples of 4 pixels). The places come in `eye`:
+// [x, y, width, height], the piece first.
+function atlas(m, tris, spare) {
   const tint = (t) => {
     if (!t.c) return null;
     const a = [0, 1, 2].map((k) => Math.min(255, Math.round(t.c.reduce((s2, c) => s2 + c[k], 0) / t.c.length / 16) * 16));
@@ -99,6 +102,13 @@ function atlas(m, tris) {
     const a = [0, 1, 2].map((k) => (t.c ? t.c.reduce((s2, c2) => s2 + c2[k], 0) / t.c.length : 128) >> 3), c = a[0] | a[1] << 5 | a[2] << 10 | (m.mats[t.m].abr >= 0 ? 32768 : 0) || 1057;
     (flat.get(c) || flat.set(c, []).get(c)).push(i);
   });
+  const eyes = [];
+  if (spare) {
+    const o = rects.find((r) => r.t.includes(spare.tri));
+    o.align = 4;
+    eyes.push(o);
+    for (let i = 0; i < spare.copies; i++) { const c = { ...o, t: [], fixed: spare.size }; rects.push(c); eyes.push(c); }
+  }
   for (const [c, t] of flat) rects.push({ x0: 0, y0: 0, x1: 1, y1: 1, t, color: c });
   for (const r of rects) {
     r.w = r.x1 - r.x0 + 1;
@@ -196,7 +206,8 @@ function atlas(m, tris) {
   [[0, 16], [4, 8], [8, 524], [12, 488 << 16], [16, 16 | 16 << 16], [532, 16396], [536, 320], [540, 64 | 128 << 16]].forEach(([a, x]) => tv.setUint32(a, x >>> 0, true));
   pals.forEach((p, r) => p.forEach((c, i) => tv.setUint16(20 + (r * 16 + i) * 2, c, true)));
   for (let i = 0; i < idx.length; i += 2) T[544 + i / 2] = idx[i] | idx[i + 1] << 4;
-  return { tim: T, uv, scale: s, pals: pals.length };
+  const eye = eyes.map((r) => { const q = pos[rects.indexOf(r)]; return [q.x, q.y, q.w, q.h]; });
+  return { tim: T, uv, scale: s, pals: pals.length, eye };
 }
 export {
   atlas,

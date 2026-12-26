@@ -11,8 +11,9 @@ const even = (x) => {
   const r = Math.round(x);
   return Math.abs(x % 1) === 0.5 && r % 2 ? r - 1 : r;
 };
-function angles(m, prev) {
-  const near = (a, p) => p + ((even(a / U) - p + 2048) % 4096 + 4096) % 4096 - 2048, s = Math.max(-1, Math.min(1, m[2])), y = Math.asin(s);
+// nudge: a tiny value that decides the exact halves in the same way on every system
+function angles(m, prev, nudge = 0) {
+  const near = (a, p) => p + ((even(a / U + nudge) - p + 2048) % 4096 + 4096) % 4096 - 2048, s = Math.max(-1, Math.min(1, m[2])), y = Math.asin(s);
   let A;
   if (Math.abs(m[2]) > 0.9999) {
     const z = prev[2] * U;
@@ -326,6 +327,7 @@ const hash = (b) => {
   return (h >>> 0).toString(16).padStart(8, "0") + b.length.toString(16);
 };
 export {
+  qm,
   angles,
   apply,
   empty,

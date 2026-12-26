@@ -20,8 +20,8 @@ function angles(m, prev = [0, 0, 0]) {
   return C.reduce((a, b) => cost(b) < cost(a) ? b : a);
 }
 const rot = (x, y, z, w) => [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)];
-function convert(m, takes, { scale = 1, moves = 0 } = {}) {
-  const n = m.bones.length, tex = atlas(m, m.tris), objs = Array.from({ length: n }, () => ({ V: /* @__PURE__ */ new Map(), N: /* @__PURE__ */ new Map(), P: [] })), key = (M, a) => {
+function convert(m, takes, { scale = 1, moves = 0, spare = null } = {}) {
+  const n = m.bones.length, tex = atlas(m, m.tris, spare), objs = Array.from({ length: n }, () => ({ V: /* @__PURE__ */ new Map(), N: /* @__PURE__ */ new Map(), P: [] })), key = (M, a) => {
     const s = a.join();
     if (!M.has(s)) M.set(s, M.size);
     return M.get(s);
@@ -128,7 +128,7 @@ function convert(m, takes, { scale = 1, moves = 0 } = {}) {
     while (w.length & 3) w16(0);
   }
   while (w.length & 3) w.push(0);
-  return { mmd: Uint8Array.from(w), tim: tex.tim, sk, tex: tex.scale };
+  return { mmd: Uint8Array.from(w), tim: tex.tim, sk, tex: tex.scale, eye: tex.eye };
 }
 function sample(m, c, f) {
   const n = m.bones.length, a = Math.max(0, Math.min(c.n - 1, Math.floor(f))), b = Math.min(c.n - 1, a + 1), k = f - a;

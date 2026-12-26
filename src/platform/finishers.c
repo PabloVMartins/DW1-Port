@@ -42,7 +42,8 @@ void playSound(int32_t bank, uint32_t id);
 
 typedef struct { float x, y, z; } P3;
 typedef struct { int r, g, b; } Col;
-typedef struct { int hit_frame, bone; int leap_frame, sound_start, sound_leap, sound_hit[2]; /* of the effects' sound bank, -1 none */ void (*draw)(float t, float after); } Effect;
+/* leap_frame: when it leaves the ground (melee) or when it leaves the mouth */
+typedef struct { int hit_frame, bone, melee; int leap_frame, sound_start, sound_leap, sound_hit[2]; /* of the effects' sound bank, -1 none */ void (*draw)(float t, float after); } Effect;
 
 static struct { char name[24]; uint8_t effect; int16_t reach; } own[NUM_DIGIMON_NEW];
 static struct {
@@ -217,6 +218,16 @@ static P3 bone_pos(Entity *e, int bone)
 	return v3((float)m.t[0], (float)m.t[1], (float)m.t[2]);
 }
 
+/* a point that turns with the bone */
+static P3 bone_point(Entity *e, int bone, float x, float y, float z)
+{
+	MATRIX m;
+	calculateBoneMatrix(e, bone, &m);
+#define ROW(i) (float)m.t[i] + ((float)m.m[i][0] * x + (float)m.m[i][1] * y + (float)m.m[i][2] * z) / 4096.0f
+	return v3(ROW(0), ROW(1), ROW(2));
+#undef ROW
+}
+
 /* ---- 1: headbutt. Light gathers on the forehead, the body becomes a comet, a V of light at the hit ---- */
 static void draw_headbutt(float t, float after)
 {
@@ -283,9 +294,66 @@ static void draw_headbutt(float t, float after)
 	}
 }
 
+/* ---- 2: a V of blue fire. Light gathers in the mouth, the V flies to the target and bursts ---- */
+static void draw_v_blast(float t, float after)
+{
+	P3 d = fx.dir, side = v3(-d.z, 0, d.x), up = v3(0, -1, 0), mouth = bone_point(fx.src, fx.e->bone, 0, 5, -125);
+	float fire = (float)fx.e->leap_frame, flight = (float)(fx.e->hit_frame - fx.e->leap_frame);
+	int i;
+
+	if (after < 0 && t >= 8 && t < fire + 2) {                /* gathering */
+		float k = clamp01((t - 8) / (fire - 10)), out = clamp01((fire + 2 - t) / 3);
+		for (i = 0; i < 24; i++) {
+			float ph = t / 8.0f + noise(i, 1), f = ph - floorf(ph), r = 380 * (1 - f) + 20, a = noise(i, 2) * 6.2832f, b = noise(i, 3) * 2.6f - 1.0f;
+			P3 dir = v3(cosf(a) * cosf(b), -sinf(b), sinf(a) * cosf(b));
+			streak(add(mouth, dir, r), add(mouth, dir, r + 120 * (1 - f) + 25), 11, dim(i % 3 ? BLUE : SKY, (0.35f + 0.65f * f) * out), BLACK);
+		}
+		glow(mouth, 60 + 130 * k + 10 * sinf(t * 2.2f), dim(BLUE, (0.35f + 0.6f * k) * out));
+		glow(mouth, 30 + 60 * k, dim(WHITE, (0.2f + 0.6f * k) * out));
+		star(mouth, 80 + 200 * k, 0.11f, 6, t * 0.08f, dim(SKY, k * out));
+		ring(v3(fx.src->posData->location.vx, fx.src->posData->location.vy - 6, fx.src->posData->location.vz), d, side, 300 - 140 * k, 80, dim(BLUE, 0.6f * k * out));
+	}
+	if (t >= fire && after < 0) {                             /* flight */
+		P3 to = v3((float)fx.dst->posData->location.vx, (float)(fx.dst->posData->location.vy - DIGIMON_DATA[fx.dst->type].height / 2), (float)fx.dst->posData->location.vz);
+		P3 way = v3(to.x - mouth.x, to.y - mouth.y, to.z - mouth.z);
+		float k = clamp01((t - fire) / flight), len = sqrtf(way.x * way.x + way.y * way.y + way.z * way.z);
+		P3 w = v3(way.x / (len + 1), way.y / (len + 1), way.z / (len + 1));
+		if (t < fire + 2) flash(dim(SKY, 0.25f * (1 - (t - fire) / 2)));
+		glow(mouth, 170 - 60 * k, dim(BLUE, 0.9f)); glow(mouth, 80, dim(WHITE, 0.8f));
+		for (i = 6; i >= 0; i--) {                            /* the V and the ones that it leaves behind */
+			float at = k - (float)i * 0.075f, f = 1 - (float)i / 7;
+			if (at < 0) continue;
+			letter_v(add(mouth, way, at), 130 + 230 * at, dim(BLUE, i ? 0.45f * f : 1), dim(i ? BLUE : WHITE, i ? 0.35f * f : 1));
+		}
+		for (i = 0; i < 26; i++) {
+			float a = noise(i, 4) * 6.2832f, r = 20 + 110 * noise(i, 5), at = len * k * noise(i, 6);
+			P3 p = add(add(add(mouth, w, at), side, cosf(a) * r), up, sinf(a) * r);
+			streak(p, add(p, w, -(90 + 160 * noise(i, 7))), 9, dim(i % 4 ? BLUE : SKY, 0.9f), BLACK);
+		}
+		glow(add(mouth, way, k), 150 + 90 * k, dim(BLUE, 0.8f));
+	}
+	if (after >= 0) {                                         /* hit */
+		P3 p = fx.target, ground = v3(p.x, (float)fx.dst->posData->location.vy - 6, p.z);
+		float a = after, f = 1 - (1 - clamp01(a / 13)) * (1 - clamp01(a / 13));
+		if (a < 4) flash(dim(SKY, 0.4f * (1 - a / 4)));
+		if (a < 8) { star(p, 260 + 60 * a, 0.12f, 10, 0.3f, dim(WHITE, 1 - a / 8)); glow(p, 220 + 40 * a, dim(BLUE, 1 - a / 8)); }
+		if (a < 13) { ring(ground, v3(1, 0, 0), v3(0, 0, 1), 80 + 560 * f, 150, dim(BLUE, 1 - a / 13)); ring(ground, v3(1, 0, 0), v3(0, 0, 1), 40 + 330 * f, 90, dim(SKY, 0.8f * (1 - a / 13))); }
+		for (i = 0; i < 30; i++) {                            /* flames that rise around the target */
+			float an = noise(i, 8) * 6.2832f, r = 40 + 190 * noise(i, 9) * f, b = a - 4 * noise(i, 10), h = 60 + 260 * noise(i, 11), life = clamp01(1 - b / 13);
+			P3 q = add(add(ground, v3(cosf(an), 0, sinf(an)), r), up, 26 * b);
+			if (b > 0) streak(q, add(q, up, h * life), 26, dim(i % 3 ? BLUE : SKY, life), BLACK);
+		}
+		if (a > 0.3f) {
+			float g = clamp01(a / 3), o = 1 - clamp01((a - 9) / (AFTER - 9));
+			letter_v(add(p, up, 60), 200 + 220 * g + 5 * a, dim(BLUE, o), dim(WHITE, 0.9f * o));
+		}
+	}
+}
+
 static const Effect EFFECTS[] = {
-	{ 0, 0, 0, -1, -1, { -1, -1 }, NULL },
-	{ 21, 3, 14, 1, 2, { 29, 7 }, draw_headbutt },
+	{ 0, 0, 0, 0, -1, -1, { -1, -1 }, NULL },
+	{ 21, 3, 1, 14, 1, 2, { 29, 7 }, draw_headbutt },
+	{ 44, 5, 0, 37, 1, 2, { 29, 7 }, draw_v_blast },
 };
 #define NUM_EFFECTS ((int)(sizeof EFFECTS / sizeof EFFECTS[0]))
 
@@ -320,7 +388,7 @@ static void tick(int32_t id)
 	if (fx.src->anim.animId != fx.anim) { finish(); return; }    /* interrupted before the hit */
 	if (fx.src->anim.animFrame == 2 && fx.e->sound_start >= 0) playSound(8, fx.e->sound_start);
 	if (fx.src->anim.animFrame == fx.e->leap_frame && fx.e->sound_leap >= 0) playSound(8, fx.e->sound_leap);
-	if (fx.src->anim.animFrame > fx.e->leap_frame) leap(fx.src, fx.dst, fx.e->hit_frame - fx.src->anim.animFrame + 1);
+	if (fx.e->melee && fx.src->anim.animFrame > fx.e->leap_frame) leap(fx.src, fx.dst, fx.e->hit_frame - fx.src->anim.animFrame + 1);
 	if (fx.src->anim.animFrame >= fx.e->hit_frame) {
 		DigimonEntity *d = (DigimonEntity *)fx.dst;
 		SVECTOR p;
