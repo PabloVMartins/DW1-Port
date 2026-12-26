@@ -1,0 +1,21 @@
+# port: texts of the shops erased a piece of the scenery (black bar in File City, a bug of the original game)
+--- a/src/main/font.c
++++ b/src/main/font.c
+@@ -1318,6 +1318,17 @@ void clearTextSubArea(RECT *rect)
+ 	if (MOD_RENDER_PASS != 0) {
+ 		return;
+ 	}
++	/* port: never past the text area. What follows it are the pictures of the scenery: some lines of the shops cleared
++	 * a piece of them, and a black bar stayed on the ground of File City */
++	if (rect->x + rect->w > TEXT_AREA_SIZE) {
++		rect->w = TEXT_AREA_SIZE - rect->x;
++	}
++	if (rect->y + rect->h > TEXT_AREA_SIZE) {
++		rect->h = TEXT_AREA_SIZE - rect->y;
++	}
++	if (rect->x < 0 || rect->y < 0 || rect->w <= 0 || rect->h <= 0) {
++		return;
++	}
+ 	rect->x = (rect->x / 4) + TEXT_VRAM_X;
+ 	rect->y = rect->y + TEXT_VRAM_Y;
+ 	rect->w >>= 2;

@@ -24,6 +24,8 @@
  *   finisher, finisher_effect, finisher_power, finisher_reach   its own finisher (finishers.c); 200 in `moves` stands for it
  *   gains      hp, mp, offense, defense, speed, brains gained when evolving into it
  *   mouth      bone, x, y, z: origin of the techniques that `body` has no entry for
+ *   bubble     bone, x, y, z: where its balloons and signs (hungry, poisoned...) appear, in the axes of the bone
+ *   training   animation, frame: attack of the offense training and when it hits; without them, the ones of `body`
  *   hit        move, bone, x, y, z: origin of one technique; one line for each. Bone 0 = the Digimon itself, that
  *              faces -z. Without it, the ones that touch hit 2.5 times the radius ahead
  *   drop       item, chance
@@ -86,6 +88,8 @@ typedef struct {
 	int8_t map[64];
 	uint8_t from[16], to[16];                /* end in 0 */
 	EfeTechBoneOffset mouth;
+	int has_bubble;
+	SVECTOR bubble;                          /* pad = bone */
 	struct { int move; EfeTechBoneOffset at; } hits[16];
 	int n_hits;
 } NewDigimon;
@@ -319,6 +323,12 @@ static void load_one(const char *root, const char *folder, int t)
 			d->has_mouth = 1;
 			d->mouth.type = (int16_t)t;
 			memcpy(&d->mouth.offset, (int16_t[4]){ (int16_t)v[0], (int16_t)v[1], (int16_t)v[2], (int16_t)v[3] }, 8);
+		} else if (!strcmp(k, "bubble") && n == 4 && v[0] >= 0 && v[0] < bones) {
+			d->has_bubble = 1;
+			d->bubble.pad = (int16_t)v[0]; d->bubble.vx = (int16_t)v[1]; d->bubble.vy = (int16_t)v[2]; d->bubble.vz = (int16_t)v[3];
+		} else if (!strcmp(k, "training") && n == 2 && v[0] < 0x71 && anim_exists(d, v[0])) {
+			TRN_TRAINING_ANIM_IDS[t][0] = TRN2_TRAINING_ANIM_IDS[t][0] = (int8_t)v[0];
+			TRN_TRAINING_ANIM_IDS[t][1] = TRN2_TRAINING_ANIM_IDS[t][1] = (int8_t)v[1];
 		} else if (!strcmp(k, "hit") && n == 5 && d->n_hits < 16 && v[1] >= 0 && v[1] < bones) {
 			d->hits[d->n_hits].move = v[0];
 			d->hits[d->n_hits].at.type = (int16_t)t;
@@ -415,6 +425,9 @@ static uint8_t *big_buffer(uint8_t **b)
 }
 uint8_t *dwPartnerModelBuffer(void) { static uint8_t *b; return big_buffer(&b); }
 uint8_t *dwStageModelBuffer(void) { static uint8_t *b; return big_buffer(&b); }
+
+/* where the balloons and the signs of poison, confusion... appear; the table of the disc follows the bones of each species */
+SVECTOR *dwBubblePlace(int32_t type, SVECTOR *disc) { const NewDigimon *d = get(type); return d && d->has_bubble ? (SVECTOR *)&d->bubble : disc; }
 
 int32_t dwDigimonFigure(int32_t type)
 {

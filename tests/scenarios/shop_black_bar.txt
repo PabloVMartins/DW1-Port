@@ -1,0 +1,70 @@
+# File City: buying from Betamon and Coelamon cleared text past the text area and erased a piece of the scenery, a black bar
+# on the ground (bug of the original game, patch 0043). Where the bar shows depends on the way walked.
+set videos 0
+set expanded 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+985 0
+do 840 flag 204 1
+do 841 flag 249 1
+do 850 teleport 180 1
+1100 8000
+1160 4000
+1200 8000
+1238 1000
+1264 0
+1280 40
+1286 0
+1310 40
+1316 0
+1340 40
+1346 0
+1370 40
+1376 0
+1400 40
+1406 0
+1430 40
+1436 0
+1460 40
+1466 0
+1490 40
+1496 0
+1520 40
+1526 0
+1550 40
+1556 0
+1580 40
+1586 0
+1610 40
+1616 0
+1640 40
+1646 0
+1670 10
+1676 0
+1700 10
+1706 0
+1730 10
+1736 0
+1760 10
+1766 0
+1790 10
+1796 0
+1820 10
+1826 0
+1850 40
+1856 0
+1880 4000
+1940 8000
+2030 4000
+2042 0
+lit 2058 2 221 20 9
+end 2061

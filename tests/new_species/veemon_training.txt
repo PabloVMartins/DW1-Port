@@ -1,0 +1,27 @@
+# Offense training with Veemon: its attack is the one of its own file (`training`); the one of the species that lent the
+# tables does not exist here, or is another.
+set videos 0
+set expanded 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+985 0
+do 850 teleport 112 0
+do 1050 become 180
+1250 9008
+1292 1008
+1306 8000
+1318 9000
+1324 1000
+1330 0
+do 1340 mash 1
+expect 1520 digimon=180 tamer=8 animation=46
+end 1530

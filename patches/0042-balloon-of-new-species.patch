@@ -1,0 +1,16 @@
+# port: the balloons of a new species appear over its own head
+--- a/src/main/map.c
++++ b/src/main/map.c
+@@ -6047,10 +6047,11 @@ int32_t lerp(int32_t start, int32_t end, int32_t t0, int32_t t1, int32_t t)
+ 
+ void translateConditionFXToEntity(Entity *entity, SVECTOR *out)
+ {
++	extern SVECTOR *dwBubblePlace(int32_t type, SVECTOR *disc); /* new_digimon.c */
+ 	SVECTOR *offset;
+ 	MATRIX *matrix;
+ 
+-	offset = &CONDITION_FX_OFFSETS[getOriginalType(entity->type)];
++	offset = dwBubblePlace(entity->type, &CONDITION_FX_OFFSETS[getOriginalType(entity->type)]); /* port: a new species has its own */
+ 	matrix = &entity->posData[offset->pad].posMatrix.workm;
+ 	ApplyMatrixSV(matrix, offset, out);
+ 	out->vx += (int16_t)matrix->t[0];

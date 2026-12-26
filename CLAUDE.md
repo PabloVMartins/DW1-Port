@@ -26,7 +26,9 @@ Objects stay in `<output>.obj`; use a new output name when switching branches wi
 Static data must stay below 64 MB, the reach of the drawing lists (the build checks the highest address).
 
 ## Test
-    tests/run_scenarios.sh <linux build> <disc image> <private folder>
+    tests/run_scenarios.sh <linux build> <disc image> <private folder> [name...]
+While working on a fix or a feature, run only the scenarios of the area it touches (and the new one). Run all of them, in a
+`DW_BASE=0x1400000` build, before a release, and when a change reaches shared code (`src/gpu`, `src/gte`, timing, memory, saves).
 Build once with `DW_BASE=0x1400000` before `tools/build_game.sh` too: the data then lies above 16 MB, as on Windows, and
 code that keeps only 24 bits of an address fails there (scenario `mega_evolutions`: the voice after an evolution).
 The converter: `<linux build> --install-species <dw1> <rumble arena> <card battle> <folder>` (checks its own result).
