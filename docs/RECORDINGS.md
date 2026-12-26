@@ -68,6 +68,6 @@ screen (copy them from a recording) and a memory card.
   cannot keep up, the game runs slower instead.
 - The translation files are not part of the recording. Use the same ones: text length can change
   how long a dialogue takes.
-- `tests/run_scenarios.sh GAME DISC PRIVATE_FOLDER` runs every file of `tests/scenarios` and your own
+- `tests/run_scenarios.sh GAME DISC PRIVATE_FOLDER [NAME...]` (names: only those) runs every file of `tests/scenarios` and your own
   recordings, without a window. The memory cards stay in the private folder.
 - Never commit memory cards or anything extracted from the game.
