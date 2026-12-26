@@ -14,7 +14,7 @@ unsigned long dw_scratchpad[256];
 /* ---------- heap ---------- */
 /* static arena (stays below 16 MB in the 32-bit executable; the game keeps
    GPU primitives in memory allocated from here) */
-#define DW_HEAP_SIZE (2u << 20)   /* o PS1 inteiro tinha 2 MB */
+#define DW_HEAP_SIZE (4u << 20)   /* the whole PS1 had 2 MB; the scenery Digimon need more models at once */
 static uint8_t heap_arena[DW_HEAP_SIZE] __attribute__((aligned(16)));
 unsigned long _end, _stack_addr, _stack_size;
 

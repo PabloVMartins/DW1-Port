@@ -37,7 +37,8 @@ exceção) e endereços fixos de RAM (janela de 2 MB em `0x80000000`).
   Ultimate: Machinedramon, Phoenixmon, HerculesKabuterimon e MetalEtemon. Todas as evoluções originais continuam possíveis. As novas ficam em
   `src/platform/evolution_tree.c`. O quadro do menu do jogador mostra todos.
 - **Digimon 3D no cenário:** Digimon que o jogo desenha como figura plana (Punimon no sofá da
-  casa do Jijimon, Tanemon no canteiro, Coelamon na barraca de itens de File City) aparecem com
+  casa do Jijimon, Tanemon e Palmon nos canteiros e Coelamon na
+  barraca de itens de File City, o grupo do começo e do final do jogo) aparecem com
   os modelos 3D do próprio jogo.
 - **Correr no R1** no mapa e **velocidade da batalha x1/x2 no R2**.
 - **Bonus Try com super ajuda** (do Vicen04).

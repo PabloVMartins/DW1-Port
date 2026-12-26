@@ -572,7 +572,8 @@ void dwc_state(char *out, int n)
 /* what only the expectations of the scenarios can ask for: the recordings keep the text above */
 void dwc_care_state(char *out, int n)
 {
-	snprintf(out, (size_t)n, " discipline=%d happiness=%d animation=%d figure=%d", (int)PARTNER_PARA.discipline, (int)PARTNER_PARA.happiness,
+	extern int32_t dwSpriteNpcCount(void);
+	snprintf(out, (size_t)n, " scenery=%d discipline=%d happiness=%d animation=%d figure=%d", (int)dwSpriteNpcCount(), (int)PARTNER_PARA.discipline, (int)PARTNER_PARA.happiness,
 	         (int)PARTNER_ENTITY.digimonEntity.entity.anim.animId, (int)PARTNER_ENTITY.digimonEntity.entity.flatSprite);
 }
 

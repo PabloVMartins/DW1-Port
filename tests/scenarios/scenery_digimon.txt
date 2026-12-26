@@ -1,0 +1,45 @@
+# Every Digimon drawn as a 2D picture in the scenery becomes a 3D model (patch 0044):
+# the flowerbeds of the lower File City, the stall of the upper one (each version of the map has
+# the picture at another index), and the group of the ending and of the beginning.
+set videos 0
+set no_sound 1
+set digimon_3d 1
+110 800
+120 0
+182 4000
+187 0
+201 40
+205 0
+292 40
+300 0
+305 40
+310 0
+316 40
+321 0
+do 450 teleport 168 0
+expect 630 map=168 scenery=2
+do 650 teleport 181 0
+expect 830 map=181 scenery=1
+do 850 teleport 182 0
+expect 1030 map=182 scenery=1
+do 1050 teleport 183 0
+expect 1230 map=183 scenery=1
+do 1250 teleport 184 0
+expect 1430 map=184 scenery=1
+do 1450 teleport 185 0
+expect 1630 map=185 scenery=1
+do 1650 teleport 186 0
+expect 1830 map=186 scenery=1
+do 1850 teleport 187 0
+expect 2030 map=187 scenery=1
+do 2050 teleport 188 0
+expect 2230 map=188 scenery=1
+do 2250 teleport 218 0
+expect 2430 map=218 scenery=1
+do 2450 teleport 236 0
+expect 2630 map=236 scenery=9
+do 2650 teleport 237 0
+expect 2830 map=237 scenery=9
+do 2850 teleport 238 0
+expect 3030 map=238 scenery=6
+end 3060
