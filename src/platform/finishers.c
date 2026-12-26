@@ -39,6 +39,9 @@ void playSound(int32_t bank, uint32_t id);
 #define OBJ_FINISHER 0x51F                   /* also in world_objects.c: it may use the widescreen margins */
 #define SLOT 0x40                            /* effect slots 0..15 are the disc's */
 #define AFTER 18                             /* ticks drawn after the hit */
+#define WING_X 411.0f                        /* tip of the wing of AeroVeedramon, from its second bone */
+#define WING_Y -89.0f
+#define WING_Z 0.0f
 
 typedef struct { float x, y, z; } P3;
 typedef struct { int r, g, b; } Col;
@@ -371,10 +374,110 @@ static void draw_v_blast(float t, float after)
 	}
 }
 
+/* ---- 3: blades of wind from the wings. In the air, light runs along the wings; each one throws a blade, the two join in
+ * a wide V and cut the target, one stroke for each arm of the V ---- */
+static void wing_edge(int right, P3 *root, P3 *mid, P3 *tip)
+{
+	*root = bone_point(fx.src, right ? 23 : 21, 0, 0, 0);
+	*mid = bone_point(fx.src, right ? 24 : 22, 0, 0, 0);
+	*tip = bone_point(fx.src, right ? 24 : 22, right ? WING_X : -WING_X, WING_Y, WING_Z);
+}
+/* curved blade in the plane of w and side: thick in the middle, sharp at the ends, swept back */
+static void blade(P3 p, P3 w, P3 side, float half, float thick, float sweep, Col edge, Col core)
+{
+	int i, n = 14;
+	for (i = 0; i < n; i++) {
+		float a = (float)i / n * 2 - 1, b = (float)(i + 1) / n * 2 - 1, ta = thick * (1 - a * a), tb = thick * (1 - b * b);
+		P3 pa = add(add(p, side, a * half), w, -sweep * fabsf(a)), pb = add(add(p, side, b * half), w, -sweep * fabsf(b));
+		quad3(pa, pb, add(pa, w, -ta * 1.9f), add(pb, w, -tb * 1.9f), edge, edge, BLACK, BLACK);
+		quad3(add(pa, w, ta * 0.35f), add(pb, w, tb * 0.35f), add(pa, w, -ta * 0.5f), add(pb, w, -tb * 0.5f), core, core, dim(edge, 0.6f), dim(edge, 0.6f));
+	}
+}
+static void draw_wing_blade(float t, float after)
+{
+	static const Col AIR = { 60, 220, 190 }, PALE = { 210, 255, 245 };
+	P3 d = fx.dir, side = v3(-d.z, 0, d.x), up = v3(0, -1, 0), chest = bone_pos(fx.src, fx.e->bone);
+	P3 feet = v3(fx.src->posData->location.vx, fx.src->posData->location.vy - 6, fx.src->posData->location.vz);
+	float fire = (float)fx.e->leap_frame, flight = (float)(fx.e->hit_frame - fx.e->leap_frame);
+	int i, k;
+
+	if (after < 0 && t >= 5 && t < 20) {                      /* the wind of the take-off, on the ground */
+		float f = (t - 5) / 15;
+		ring(feet, d, side, 90 + 420 * f, 120, dim(AIR, 0.7f * (1 - f)));
+		ring(feet, d, side, 40 + 260 * f, 70, dim(PALE, 0.5f * (1 - f)));
+	}
+	if (after < 0 && t >= 12 && t < fire + 3) {               /* light on the wings */
+		float g = clamp01((t - 12) / (fire - 14)), out = clamp01((fire + 3 - t) / 3);
+		for (k = 0; k < 2; k++) {
+			P3 r, m, e;
+			float w = 14 + 34 * g + 5 * sinf(t * 2.1f + (float)k);
+			wing_edge(k, &r, &m, &e);
+			streak(m, r, w, dim(AIR, g * out), dim(AIR, 0.3f * g * out)); streak(m, e, w, dim(AIR, g * out), dim(PALE, g * out));
+			streak(m, e, w * 0.4f, dim(PALE, g * out), dim(PALE, g * out));
+			glow(e, 30 + 90 * g, dim(AIR, 0.8f * g * out)); star(e, 60 + 150 * g, 0.12f, 6, t * 0.12f, dim(PALE, g * out));
+			for (i = 0; i < 9; i++) {                         /* air drawn to the wing */
+				float ph = t / 7 + noise(i, 1 + k), f = ph - floorf(ph), a = noise(i, 3 + k) * 6.2832f, b = noise(i, 5 + k) * 2.6f - 1.3f, l = 260 * (1 - f) + 12;
+				P3 q = add(m, v3(e.x - m.x, e.y - m.y, e.z - m.z), noise(i, 7)), v = v3(cosf(a) * cosf(b), -sinf(b), sinf(a) * cosf(b));
+				streak(add(q, v, l), add(q, v, l + 100 * (1 - f) + 20), 8, dim(i & 1 ? AIR : PALE, (0.3f + 0.7f * f) * out), BLACK);
+			}
+		}
+		for (i = 0; i < 3; i++) {                             /* whirl under the body */
+			float ph = t / 9 + (float)i / 3, f = ph - floorf(ph);
+			ring(add(feet, up, 20 + 210 * f), d, side, 210 - 80 * f, 40, dim(AIR, 0.45f * g * out * (1 - f)));
+		}
+	}
+	if (t >= fire && after < 0) {                             /* flight */
+		P3 to = v3((float)fx.dst->posData->location.vx, (float)(fx.dst->posData->location.vy - DIGIMON_DATA[fx.dst->type].height / 2), (float)fx.dst->posData->location.vz);
+		P3 way = v3(to.x - chest.x, to.y - chest.y, to.z - chest.z);
+		float q = clamp01((t - fire) / flight), len = sqrtf(way.x * way.x + way.y * way.y + way.z * way.z);
+		P3 w = v3(way.x / (len + 1), way.y / (len + 1), way.z / (len + 1));
+		if (t < fire + 2) flash(dim(PALE, 0.25f * (1 - (t - fire) / 2)));
+		for (i = 5; i >= 0; i--) {                            /* the blades and the ones that they leave behind */
+			float at = q - (float)i * 0.08f, f = 1 - (float)i / 6, apart = 1 - clamp01(at * 2.2f);
+			if (at < 0) continue;
+			if (apart > 0) for (k = -1; k <= 1; k += 2)      /* one from each wing until they join */
+				blade(add(add(chest, way, at), side, 230 * apart * k), w, side, 190 + 120 * at, 60, 90, dim(AIR, i ? 0.4f * f : 1), dim(PALE, i ? 0.25f * f : 1));
+			else blade(add(chest, way, at), w, side, 330 + 190 * at, 110, 330, dim(AIR, i ? 0.4f * f : 1), dim(PALE, i ? 0.25f * f : 1));
+		}
+		for (i = 0; i < 26; i++) {
+			float r = 460 * (noise(i, 5) - 0.5f), h = 150 * (noise(i, 4) - 0.5f), at = len * q * (0.3f + 0.7f * noise(i, 6));
+			P3 p = add(add(add(chest, w, at), side, r), up, h);
+			streak(p, add(p, w, -(110 + 190 * noise(i, 7))), 7, dim(i % 3 ? AIR : PALE, 0.8f), BLACK);
+		}
+	}
+	if (after >= 0) {                                         /* hit */
+		P3 p = fx.target, ground = v3(p.x, (float)fx.dst->posData->location.vy - 6, p.z), low = add(p, up, -150);
+		float a = after, f = 1 - (1 - clamp01(a / 13)) * (1 - clamp01(a / 13));
+		if (a < 3) flash(dim(PALE, 0.4f * (1 - a / 3)));
+		for (k = 0; k < 2; k++) {                             /* the two strokes of the V: one goes down, the other up */
+			float b = a - 2.5f * (float)k, on = clamp01(b / 2.5f), o = 1 - clamp01((b - 7) / 7);
+			P3 top = add(add(p, side, k ? 330.0f : -330.0f), up, 330), from = k ? low : top, end = k ? top : low, m;
+			if (b <= 0) continue;
+			end = add(from, v3(end.x - from.x, end.y - from.y, end.z - from.z), on);
+			m = v3((from.x + end.x) / 2, (from.y + end.y) / 2, (from.z + end.z) / 2);
+			streak(m, from, 70, dim(AIR, o), dim(AIR, 0.2f * o)); streak(m, end, 70, dim(AIR, o), dim(AIR, 0.2f * o));
+			streak(m, from, 26, dim(PALE, o), dim(PALE, 0.5f * o)); streak(m, end, 26, dim(PALE, o), dim(PALE, 0.5f * o));
+			if (b < 4) star(end, 220, 0.12f, 8, b * 0.2f, dim(PALE, 1 - b / 4));
+		}
+		if (a < 8) glow(p, 200 + 40 * a, dim(AIR, 0.8f * (1 - a / 8)));
+		if (a < 13) ring(ground, v3(1, 0, 0), v3(0, 0, 1), 80 + 560 * f, 150, dim(AIR, 1 - a / 13));
+		for (i = 0; i < 5; i++) {                             /* whirlwind around the target */
+			float h = (float)i * 85 + 14 * a, o = clamp01(a / 3) * (1 - clamp01((a - 8) / 9));
+			ring(add(ground, up, h), v3(1, 0, 0), v3(0, 0, 1), 90 + 34 * (float)i + 14 * sinf(a * 1.4f + (float)i), 34, dim(i & 1 ? PALE : AIR, 0.5f * o));
+		}
+		for (i = 0; i < 30; i++) {                            /* what the wind carries, turning as it goes up */
+			float an = noise(i, 8) * 6.2832f + a * 0.55f, r = 60 + 230 * noise(i, 9) * f, b = a - 4 * noise(i, 10), o = clamp01(1 - b / 14);
+			P3 q = add(add(ground, v3(cosf(an), 0, sinf(an)), r), up, 34 * b * (0.5f + noise(i, 11)));
+			if (b > 0) streak(q, add(add(q, v3(-sinf(an), 0, cosf(an)), -95), up, -25), 11, dim(i % 3 ? AIR : PALE, o), BLACK);
+		}
+	}
+}
+
 static const Effect EFFECTS[] = {
 	{ 0, 0, 0, 0, -1, -1, { -1, -1 }, NULL },
 	{ 21, 3, 1, 14, 1, 2, { 29, 7 }, draw_headbutt },
 	{ 44, 5, 0, 37, 1, 2, { 29, 7 }, draw_v_blast },
+	{ 48, 2, 0, 39, 1, 2, { 29, 7 }, draw_wing_blade },
 };
 #define NUM_EFFECTS ((int)(sizeof EFFECTS / sizeof EFFECTS[0]))
 
