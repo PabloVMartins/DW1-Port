@@ -455,6 +455,14 @@ int dwc_command(const char *name, int a, int b)
 		for (k = a ? 0 : 1; k < (a ? 1 : 4); k++) COMBAT_DATA_PTR->fighter[k].finisherProgress = COMBAT_DATA_PTR->fighter[k].finisherGoal;
 		return 1;
 	}
+	if (!strcmp(name, "flatten")) {   /* in a battle: fighter a (0 = the partner) becomes a 2D picture for a while */
+		FighterData *f;
+		if ((GAME_STATE != 1 && GAME_STATE != 4) || !COMBAT_DATA_PTR || a < 0 || a > 3) return 0;
+		f = &COMBAT_DATA_PTR->fighter[a];
+		if (f->flatTimer != 0 || (f->flags & (FIGHTER_FLAG_KNOCKED_BACK | FIGHTER_FLAG_DEAD))) return 0;
+		f->flatTimer = 0x41;
+		return 1;
+	}
 	if (!strcmp(name, "use_finisher")) {   /* in a battle: the partner uses its finisher on enemy 1 */
 		extern void BTL_setupQueuedMove(DigimonEntity *digimon, FighterData *fighter, int16_t id, int16_t slot);
 		extern void STD_setupQueuedMove(DigimonEntity *digimon, FighterData *fighter, int16_t id, uint8_t slot);
@@ -564,8 +572,8 @@ void dwc_state(char *out, int n)
 /* what only the expectations of the scenarios can ask for: the recordings keep the text above */
 void dwc_care_state(char *out, int n)
 {
-	snprintf(out, (size_t)n, " discipline=%d happiness=%d animation=%d", (int)PARTNER_PARA.discipline, (int)PARTNER_PARA.happiness,
-	         (int)PARTNER_ENTITY.digimonEntity.entity.anim.animId);
+	snprintf(out, (size_t)n, " discipline=%d happiness=%d animation=%d figure=%d", (int)PARTNER_PARA.discipline, (int)PARTNER_PARA.happiness,
+	         (int)PARTNER_ENTITY.digimonEntity.entity.anim.animId, (int)PARTNER_ENTITY.digimonEntity.entity.flatSprite);
 }
 
 /* test hook: DW_TEST_PANEL_TEST="frame:group:item:dir[:big];..." runs actions at given frames */
