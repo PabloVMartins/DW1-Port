@@ -42,7 +42,7 @@ function feet(M, c, { rest, plant = true, slow = 9, lift = 0, floor = 1, hop = n
   if (hop) c = { ...c, l: c.l.map((q, f) => q.map((x, b) => b === 1 ? [x[0] - hop.sway * Math.cos(2 * Math.PI * (f - 1) / (c.N - 1)), x[1], x[2]] : x)) }, o.l = c.l.map((f) => f.map((x) => x.map(Math.round)));
   for (let f = 1; f <= c.N; f++) W[f] = A.world(M, c.r[f], c.l[f]);
   const W0 = A.world(M, rest.r[1], rest.l[1]), lp = c.loops.find((p) => p.c === 255 || !p.c), goal = [];
-  LEGS.forEach((L, g) => {
+  (M.legs || LEGS).forEach((L, g) => {
     const a = L[2], V = uniq(M.V[a]), n0 = ap(A.tr(W0[a].M), [0, 1, 0]), at = (f) => {
       const b = c.l[f][0];
       return add(W[f][a].t, b);
@@ -105,7 +105,7 @@ function feet(M, c, { rest, plant = true, slow = 9, lift = 0, floor = 1, hop = n
       goal[g][f] = { T: [info[f].p[0] + d[0] - b[0], y, info[f].p[2] + d[1] - b[2]], R, w };
     }
   });
-  for (const p of c.loops) if (p !== lp) LEGS.forEach((L, g) => {
+  for (const p of c.loops) if (p !== lp) (M.legs || LEGS).forEach((L, g) => {
     const S = goal[g][p.s], E = goal[g][p.e], d = sub(S.T, E.T);
     goal[g][p.e] = { ...S };
     for (const q of [-3, -2, -1, 1, 2, 3]) {
@@ -120,14 +120,14 @@ function feet(M, c, { rest, plant = true, slow = 9, lift = 0, floor = 1, hop = n
   const miss = [];
   for (let f = 1; f <= c.N; f++) {
     let m = 0;
-    LEGS.forEach((L, g) => {
+    (M.legs || LEGS).forEach((L, g) => {
       const q = goal[g][f], H = W[f][L[0]].t, r = len(c.l[f][L[1]]) + len(c.l[f][L[2]]) - 2, dx = Math.hypot(q.T[0] - H[0], q.T[2] - H[2]), dy = q.T[1] - H[1];
       if (q.w && Math.hypot(dx, dy) > r && dx < r) m = Math.max(m, dy - Math.sqrt(r * r - dx * dx));
     });
     miss[f] = Math.min(m, 40);
   }
   if (jump) for (let f = 1; f <= c.N; f++) {
-    LEGS.forEach((L, g) => {
+    (M.legs || LEGS).forEach((L, g) => {
       goal[g][f].T[1] -= miss[f];
     });
     miss[f] = 0;
@@ -140,7 +140,7 @@ function feet(M, c, { rest, plant = true, slow = 9, lift = 0, floor = 1, hop = n
       w += k;
     }
     o.l[f][1][1] += Math.round(f === 1 || f === c.N ? miss[f] : m / w);
-    LEGS.forEach((L, g) => ik(M, o, f, L, goal[g][f].T, goal[g][f].R));
+    (M.legs || LEGS).forEach((L, g) => ik(M, o, f, L, goal[g][f].T, goal[g][f].R));
   }
   if (lp) for (let b = 1; b < M.n; b++) {
     o.r[lp.e][b] = o.r[lp.s][b].slice();
@@ -322,7 +322,7 @@ function still(M, c, touch = 6) {
   const o = { ...c, bytes: void 0, r: c.r.map((f) => f.map((x) => x.slice())), l: c.l }, T = c.N - 1, W = [];
   for (let f = 1; f <= c.N; f++) W[f] = A.world(M, c.r[f], c.l[f]);
   const at = (f) => (f % T + T) % T + 1;
-  for (const L of LEGS) {
+  for (const L of M.legs || LEGS) {
     const a = L[2], V = uniq(M.V[a]), y = (f) => Math.max(...V.map((p) => ap(W[f][a].M, p)[1])) + W[f][a].t[1], Y = Array.from({ length: T }, (_, i) => y(i + 1)), top = Math.max(...Y), on = Y.map((v) => v > top - touch);
     let s = 0;
     while (s < T && !(on[s] && !on[(s + T - 1) % T])) s++;

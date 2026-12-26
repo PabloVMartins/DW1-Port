@@ -200,11 +200,26 @@ static void letter_v(P3 p, float h, Col edge, Col core)
 		}
 	}
 }
+/* V lying down like the head of an arrow, with the point towards d; s = half of its length */
+static void arrow_v(P3 p, P3 d, P3 side, float s, Col edge, Col core)
+{
+	/* one arm, along d and to the side: the point, the inside corner, the outside end, the inside end */
+	static const float V[2][4][2] = {
+		{ { 1.0f, 0.0f }, { 0.12f, 0.0f }, { -0.78f, 0.92f }, { -0.98f, 0.46f } },
+		{ { 0.80f, 0.0f }, { 0.30f, 0.0f }, { -0.72f, 0.80f }, { -0.84f, 0.56f } },
+	};
+	int pass, k, j;
+	for (pass = 0; pass < 2; pass++) for (k = -1; k <= 1; k += 2) {
+		Col c = pass ? core : edge;
+		P3 q[4];
+		for (j = 0; j < 4; j++) q[j] = add(add(p, d, V[pass][j][0] * s), side, V[pass][j][1] * s * k);
+		quad3(q[0], q[1], q[2], q[3], c, dim(c, 0.8f), dim(c, 0.6f), dim(c, 0.35f));
+	}
+}
 /* the whole screen, margins of the widescreen included */
 static void flash(Col c)
 {
-	extern int32_t DRAWING_OFFSET_X, DRAWING_OFFSET_Y;
-	int x0 = -DRAWING_OFFSET_X - 60, y0 = -DRAWING_OFFSET_Y;
+	int x0 = -160 - 60, y0 = -120;       /* the drawing is relative to the center, also in the maps that scroll */
 	DVECTOR q[4] = { { (short)x0, (short)y0 }, { (short)(x0 + 440), (short)y0 }, { (short)x0, (short)(y0 + 240) }, { (short)(x0 + 440), (short)(y0 + 240) } };
 	Col k[4] = { c, c, c, c };
 	quad2(q, k, 12);
@@ -323,7 +338,13 @@ static void draw_v_blast(float t, float after)
 		for (i = 6; i >= 0; i--) {                            /* the V and the ones that it leaves behind */
 			float at = k - (float)i * 0.075f, f = 1 - (float)i / 7;
 			if (at < 0) continue;
-			letter_v(add(mouth, way, at), 130 + 230 * at, dim(BLUE, i ? 0.45f * f : 1), dim(i ? BLUE : WHITE, i ? 0.35f * f : 1));
+			{
+				float s = 90 + 190 * at;
+				P3 q = add(mouth, way, at);
+				Col e = dim(BLUE, i ? 0.40f * f : 1), c = dim(i ? BLUE : WHITE, i ? 0.30f * f : 1);
+				arrow_v(q, w, side, s, e, c);
+				if (!i) arrow_v(add(q, up, 0.14f * s), w, side, s, dim(e, 0.6f), dim(c, 0.6f));   /* thickness */
+			}
 		}
 		for (i = 0; i < 26; i++) {
 			float a = noise(i, 4) * 6.2832f, r = 20 + 110 * noise(i, 5), at = len * k * noise(i, 6);

@@ -3,42 +3,18 @@
 import { convert, sample } from "../lib/own.js";
 import { reorder } from "../lib/order.js";
 import * as A from "../lib/anim.js";
+import { feet } from "../lib/fix.js";
+import { FIGURES, PALETTE, ICON, TEXT } from "./veedramon_assets.js";
 
 const ORDER = [10, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19];
 // bones: 1 hips, 2 chest, 3 neck, 4 head, 5 jaw, 6-8 and 9-11 arms, 12-14 tail, 15-17 and 18-20 legs
-export const MAP = [14, 2, 3, 4, 5, 7, 8, 9, 11, 12, 13, 15, 16, 17, 19, 20, 21, 23, 24, 25];
+const MAP = [14, 2, 3, 4, 5, 7, 8, 9, 11, 12, 13, 15, 16, 17, 19, 20, 21, 23, 24, 25];
 const SCALE = 0.97;
 const TAIL = [Math.sin(Math.PI / 14), 0, 0, Math.cos(Math.PI / 14)];      // raised 26 degrees, as in Greymon
 const EYE = [4, 6, 28, 18];       // place of the eye in its piece of texture; x and width in multiples of 4
+const WALK = [2, 3, 4, 27, 35, 36], STAND = [1, 14, 15, 16, 17, 18, 19, 34];
 // attacks that come from Greymon: [number here, number in Greymon]
 const FROM_GREYMON = [[48, 53], [49, 46], [50, 48], [51, 49], [52, 50], [53, 51], [54, 54], [55, 55]];
-
-const TEXT = `# Veedramon, from Digital Card Battle, with a skeleton of his own; everyday animations of Greymon
-name = Veedramon
-body = 5
-care = 5
-radius = 200
-height = 400
-type = 2
-level = 4
-special = 1 0 -
-weight = 30
-moves = 43 46 44 2 4 1 5 3 45 41 200
-finisher = V-Nova Blast
-finisher_effect = 2
-finisher_power = 300 3 0
-gains = 2000 1500 210 160 170 120
-# bone of Greymon that moves each bone, from bone 1
-map = ${MAP.join(" ")}
-from = 180
-to = 12 64
-req = - - - 110 - 110 - 3 30 - - 10 28 16
-mouth = 5 0 20 -90
-hit = 43 0 0 -200 -430
-hit = 46 0 0 -230 -450
-hit = 44 0 0 -200 -400
-hit = 45 0 0 -200 -400
-`;
 
 const copy = (c) => ({ ...c, bytes: undefined, r: c.r.map((f) => f.map((x) => x.slice())), l: c.l.map((f) => f.map((x) => x.slice())) });
 const smooth = (k) => k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k);
@@ -49,6 +25,50 @@ const slerp = (a, b, k, prev) => {
   const r = p.map((x, i) => x + (q[i] - x) * k), l = Math.hypot(...r);
   return A.angles(A.qm(r.map((x) => x / l)), prev, 1e-6);
 };
+const ap = (m, v) => [0, 3, 6].map((i) => m[i] * v[0] + m[i + 1] * v[1] + m[i + 2] * v[2]);
+const TAIL_BONES = [12, 13, 14], HEAD_BONES = [4, 5], LEG_BONES = [[15, 16, 17], [18, 19, 20]], SIZE = 0.97;
+const lowest = (M, W, bones) => { let y = -1e9; for (const b of bones) for (const p of M.V[b]) y = Math.max(y, ap(W[b].M, p)[1] + W[b].t[1]); return y; };
+const others = (M, skip) => M.V.map((_, b) => b).filter((b) => b && !skip.includes(b));
+const spread = (a, n) => a.map((_, f) => { let t = 0, w = 0; for (let q = -n; q <= n; q++) { const k = n + 1 - Math.abs(q); t += k * a[Math.max(0, Math.min(a.length - 1, f + q))]; w += k; } return t / w; });
+
+// What touches the ground is the body, as in Greymon: the horns and the tail of this one are longer or lower, and the
+// body would stand or lie in the air on top of them.
+function ground(M, c, G, g) {
+  const o = copy(c), mine = others(M, [...TAIL_BONES, ...HEAD_BONES]), his = others(G, [4, 5, 15, 16, 17]), d = [];
+  for (let f = 1; f <= c.N; f++) d.push(Math.min(8, SIZE * lowest(G, A.world(G, g.r[f], g.l[f]), his)) - lowest(M, A.world(M, c.r[f], c.l[f]), mine));
+  spread(d, 1).forEach((x, i) => { o.l[i + 1][1][1] += Math.round(x + 1e-6); });
+  return o;
+}
+// turns `joint` around the axis that goes from side to side of the body until the bones that follow it leave the ground
+function clear(M, c, joint, bones, most) {
+  const o = copy(c), turned = (f, a) => {
+    const W = A.world(M, c.r[f], c.l[f]), x = [W[1].M[0], W[1].M[3], W[1].M[6]], s = Math.sin(a / 2), q = [x[0] * s, x[1] * s, x[2] * s, Math.cos(a / 2)];
+    return A.mul(A.tr(W[M.par[joint]].M), A.mul(A.qm(q), W[joint].M));
+  }, deep = (f, a) => { const r = c.r[f].slice(); r[joint] = A.angles(turned(f, a), c.r[f][joint], 1e-6); return lowest(M, A.world(M, r, c.l[f]), bones); };
+  // the smallest turn that is enough; in frames that follow each other, always to the same side
+  const need = Array(c.N).fill(0), turn = (f, w) => { let a = 0, best = deep(f, 0); for (let t = 0.05; t <= most && best > 8; t += 0.05) { const y = deep(f, w * t); if (y < best) { best = y; a = w * t; } } return [a, best]; };
+  for (let f = 1; f <= c.N; f++) {
+    const run = [];
+    while (f <= c.N && deep(f, 0) > 8) run.push(f++);
+    if (!run.length) continue;
+    const [p, n] = [1, -1].map((w) => run.map((g) => turn(g, w))), bad = (t) => Math.max(...t.map((x) => x[1])) * 10 + Math.max(...t.map((x) => Math.abs(x[0])));
+    (bad(p) <= bad(n) ? p : n).forEach((x, k) => { need[run[k] - 1] = x[0]; });
+  }
+  const wide = need.map((_, i) => { let m = 0; for (let q = -2; q <= 2; q++) { const v = need[i + q] || 0; if (Math.abs(v) > Math.abs(m)) m = v; } return m; });
+  spread(wide, 2).forEach((a, i) => { if (a) o.r[i + 1][joint] = A.angles(turned(i + 1, a), i ? o.r[i][joint] : c.r[1][joint], 1e-6); });
+  for (const p of c.loops) if (p.e <= c.N) o.r[p.e][joint] = o.r[p.s][joint].slice();
+  return o;
+}
+// When the chest bends, the waist opens on the opposite side. The chest turns around the edge of that side instead of its
+// center, so that it stays inside the hips, and sinks a little into them.
+function waist(M, c) {
+  const o = copy(c);
+  for (let f = 1; f <= c.N; f++) {
+    const R = A.rot(c.r[f][2]), t = ap(R, [0, -1, 0]), n = Math.hypot(t[0], t[2]), p = [-52 * t[0] / (n + 0.06), 14, -52 * t[2] / (n + 0.06)], q = ap(R, p);
+    o.l[f][2] = c.l[f][2].map((x, i) => Math.round(x + p[i] - q[i] + (i === 1 ? 9 * Math.min(1, n / 0.2) : 0) + 1e-6));
+  }
+  return o;
+}
 // starts and ends in the pose `ref`, mixing over `inn` and `out` frames; the feet stay on the ground when `ground`
 function join(M, c, ref, inn, out, ground) {
   const o = copy(c), floor = A.low(M, A.world(M, ref.r, ref.l));
@@ -58,7 +78,8 @@ function join(M, c, ref, inn, out, ground) {
       o.r[f][b] = slerp(c.r[f][b], ref.r[b], k, f > 1 ? o.r[f - 1][b] : ref.r[b]);
       o.l[f][b] = c.l[f][b].map((x, i) => Math.round(x + (ref.l[b][i] - x) * k));
     }
-    if (ground) o.l[f][1][1] += Math.round(floor - A.low(M, A.world(M, o.r[f], o.l[f])) + 1e-6);
+    const y = floor - A.low(M, A.world(M, o.r[f], o.l[f]));
+    if (ground || y < 0) o.l[f][1][1] += Math.round(y + 1e-6);      // a leap can be above the ground, never below
   }
   return o;
 }
@@ -89,12 +110,17 @@ async function shape({ dcb, dw1 }) {
     56: { frames: cut(m, 1, 60, [[1, 40], [9, 52], [15, 62], [27, 76], [34, 96], [38, 106], [44, 116], [60, 116]]), sounds: [[11, 0x436], [36, 0x437]] }
   }, { scale: SCALE, moves: 11, spare: { tri: 66, copies: 3, size: EYE.slice(2) } });
   const [gm, gs] = await dw1.list.find((x) => x.num === 5).raw(), G = A.load(gm, gs), M = A.load(r.mmd, r.sk), out = {};
-  for (const k in G.clips) if (k < 46) out[k] = A.transfer(M, G, MAP, G.clips[k]);
-  for (const [to, from] of FROM_GREYMON) out[to] = A.transfer(M, G, MAP, G.clips[from]);
+  M.legs = LEG_BONES;
+  const bring = (c) => clear(M, clear(M, ground(M, waist(M, A.transfer(M, G, MAP, c, SIZE)), G, c), 12, TAIL_BONES, 1.4), 4, HEAD_BONES, 1.2);
+  for (const k in G.clips) if (k < 46) out[k] = bring(G.clips[k]);
+  for (const [to, from] of FROM_GREYMON) out[to] = bring(G.clips[from]);
+  for (const k of WALK) out[k] = feet(M, out[k], { rest: out[0], plant: false });
+  for (const k of STAND) out[k] = feet(M, out[k], { rest: out[0] });
+  for (const c of Object.values(out)) for (const p of c.loops) if (p.e <= c.N) for (let b = 1; b < M.n; b++) { c.r[p.e][b] = c.r[p.s][b].slice(); c.l[p.e][b] = c.l[p.s][b].slice(); }
   const guard = { r: out[33].r[1], l: out[33].l[1] };
-  out[46] = join(M, M.clips[46], guard, 3, 5, true);
-  out[47] = join(M, M.clips[47], guard, 4, 8, false);
-  out[56] = join(M, M.clips[56], guard, 6, 9, true);
+  out[46] = join(M, waist(M, M.clips[46]), guard, 3, 5, true);
+  out[47] = join(M, waist(M, M.clips[47]), guard, 4, 8, false);
+  out[56] = join(M, waist(M, M.clips[56]), guard, 6, 9, true);
   eyes(r, out, G);
   return { M, G, r, out };
 }
@@ -103,11 +129,10 @@ async function shape({ dcb, dw1 }) {
 export async function build({ dcb, dw1 }, step) {
   const { M, r, out } = await shape({ dcb, dw1 }), T = r.tim;
   step(0.7);
-  // the four small figures of Greymon, until this one has its own
-  const [, , grey] = await dw1.list.find((x) => x.num === 5).raw();
-  for (let y = 96; y < 128; y++) T.set(grey.subarray(544 + y * 128 + 112, 544 + y * 128 + 128), 544 + y * 128 + 112);
-  T.set(grey.subarray(500, 532), 500);
-  return { "VEEDRAMON.MMD": A.save(M, out), "VEEDRAMON.TIM": T, "VEEDRAMON_skeleton.bin": r.sk, "digimon.txt": Uint8Array.from(TEXT, (c) => c.charCodeAt(0)) };
+  const hex = (h) => Uint8Array.from(h.match(/../g), (x) => parseInt(x, 16)), px = hex(FIGURES);
+  for (let y = 0; y < 32; y++) T.set(px.subarray(y * 16, y * 16 + 16), 544 + (96 + y) * 128 + 112);
+  T.set(hex(PALETTE), 500);
+  return { "VEEDRAMON.MMD": A.save(M, out), "VEEDRAMON.TIM": T, "VEEDRAMON_skeleton.bin": r.sk, "icon.tim": hex(ICON), "digimon.txt": Uint8Array.from(TEXT, (c) => c.charCodeAt(0)) };
 }
 
 // Three versions of the eye (open, drooping, closed), made with the colors it already has, in the room left by the atlas.

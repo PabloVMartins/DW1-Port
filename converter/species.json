@@ -13,7 +13,7 @@
       "VEEMON_skeleton.bin": "5bc00049fcb7e907763bf39012367951b3b54d87",
       "VEEMON.VHB": "d61f19e9ff7e4c24feaa06c772619678397bae4a",
       "VEEMON_daily.VHB": "d868f8baea8db64fb698776ced33ef17263f57c7",
-      "icon.tim": "153d451bbf48a0cf9111e3a577801fd61fd0ef48",
+      "icon.tim": "667f77495e76be5c45c5037d0946c58530a81116",
       "digimon.txt": "c8800f71c427cfa6e47d45c2e0de5bd209304be5"
     }
   },
@@ -25,10 +25,11 @@
       "dcb"
     ],
     "files": {
-      "VEEDRAMON.MMD": "761dc88c4d1094cebdc34bab1f52cfc8030c2b45",
-      "VEEDRAMON.TIM": "98cce069bbc7c793b4a525e08668d4a214b52c44",
+      "VEEDRAMON.MMD": "fbb10a6c60fe95df91d69d1302ae71ccc98c7d5c",
+      "VEEDRAMON.TIM": "6775b2a0414a3bffca59a82b8189d8963414b0bd",
       "VEEDRAMON_skeleton.bin": "dda368c9595ace381b47e683061e09bea670ae0b",
-      "digimon.txt": "b4807660042625671ae27f469b865893aa42df6a"
+      "digimon.txt": "b4807660042625671ae27f469b865893aa42df6a",
+      "icon.tim": "1c7ba685abb7baf0b0efe96c6cdecbce6413b61a"
     }
   }
 ]
