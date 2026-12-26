@@ -117,7 +117,7 @@ static void load_icons(void)
 	RECT r;
 	int k;
 	for (k = 0; k < DW_ICON_PALETTES; k++) {
-		setRECT(&r, TEXT_X, TEXT_Y + PALETTES_V + k, 16, 1);
+		setRECT(&r, TEXT_X + k / 32 * 16, TEXT_Y + PALETTES_V + k % 32, 16, 1);
 		LoadImage(&r, (u_long *)dw_icon_palette(k));
 	}
 	for (k = 0; k < n_cells; k++) {
@@ -131,7 +131,7 @@ static void icon(int type, int x, int y, int z, int frame)
 {
 	int second = frame && type == frame2_of;
 	renderRectPolyFT4((int16_t)x, (int16_t)y, 16, 16, second ? 0 : icons[type].u, second ? FRAME2_V : icons[type].v,
-	                  (int16_t)GetTPage(0, 0, TEXT_X, TEXT_Y), (int16_t)GetClut(TEXT_X, TEXT_Y + PALETTES_V + icons[type].palette), z, 0);
+	                  (int16_t)GetTPage(0, 0, TEXT_X, TEXT_Y), (int16_t)GetClut(TEXT_X + icons[type].palette / 32 * 16, TEXT_Y + PALETTES_V + icons[type].palette % 32), z, 0);
 }
 static void cell_box(int x, int y, int z) { renderBorderBox((int16_t)(x - 1 + 0xa0), (int16_t)(y - 1 + 0x78), 0x12, 0x12, 0xbebebe, 0x3c3c3c, 0x87, 0x87, 0x87, z); }
 

@@ -18,6 +18,7 @@
 #include <dw/partner.h>
 #include <dw/evl.h>
 #include "evolution_tree.h"
+#include "new_digimon.h"
 
 extern int8_t ITEM_TAKE_DISTANCE[];          /* by type - 1 */
 extern uint8_t DIGIMON_VLALL_SOUND_ID[];
@@ -138,9 +139,14 @@ static const NewPartner *find(int type)
 	for (i = 0; i < N_NEW; i++) if (NEW[i].type == type) return &NEW[i];
 	return NULL;
 }
-int dw_new_partner_donor(int type) { const NewPartner *p = find(type); return p ? p->donor : 0; }
+int dw_new_partner_donor(int type)
+{
+	const NewPartner *p = find(type);
+	const int8_t *map;
+	return p ? p->donor : dw_new_species_body(type, &map);
+}
 /* WereGarurumon has a name, but no model */
-int dw_is_partner_species(int type) { return type > 0 && type < NUM_DIGIMON && (type < NEW_FIRST || find(type)) && DIGIMON_DATA[type].boneCount > 0; }
+int dw_is_partner_species(int type) { return type > 0 && type < NUM_DIGIMON && (type < NEW_FIRST || find(type) || (dw_expanded && dw_new_species(type))) && DIGIMON_DATA[type].boneCount > 0; }
 
 /* The finisher: the disc gives it only to a few of them, the others learn their donor's.
  * It takes the place after the last move, so its animation (46 + place) comes from care_anims.c. */
@@ -217,7 +223,7 @@ void dw_partner_changed(int type)
 {
 	if (type == cur_partner) return;
 	cur_partner = type;
-	if (find(type)) dw_portrait_place(type, &RAISE_DATA[type].viewX, &RAISE_DATA[type].viewY, &RAISE_DATA[type].viewZ);
+	if (find(type) || dw_new_species(type)) dw_portrait_place(type, &RAISE_DATA[type].viewX, &RAISE_DATA[type].viewY, &RAISE_DATA[type].viewZ);
 	set_rows();
 }
 
@@ -279,6 +285,8 @@ DigimonId *dwEvolutionTargets(int32_t type)
 		}
 	if (dw_expanded)
 		for (i = 0; i < N_LINKS && n < 31; i++) if (LINKS[i][0] == type) list[n++] = LINKS[i][1];
+	if (dw_expanded)
+		for (i = 1; i < NUM_DIGIMON && n < 31; i++) if (dw_new_species_link(type, i)) list[n++] = (DigimonId)i;
 	list[n] = -1;
 	return list;
 }
@@ -291,6 +299,7 @@ int32_t dwRaisedTrigger(int32_t type)
 	static const int16_t no_flag[3] = { 765, 797, 798 };
 	if (type >= NUM_EVOLVING_DIGIMON && type < NEW_FIRST) return no_flag[type - NUM_EVOLVING_DIGIMON];
 	if (type >= 0 && type < NUM_EVOLVING_DIGIMON) return TRIGGER_RAISED_BASE + type;
+	if (type >= NUM_DIGIMON_ORIG && type < NUM_DIGIMON) return type - NUM_DIGIMON_ORIG < 30 ? 767 + type - NUM_DIGIMON_ORIG : -1;
 	return find(type) ? 717 + type - NEW_FIRST : -1;
 }
 

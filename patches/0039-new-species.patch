@@ -1,0 +1,915 @@
+# port: slots for 32 new species (180 to 211, src/platform/new_digimon.c) with an own finisher (src/platform/finishers.c) and voice, models up to 256 KB
+--- a/include/dw/ids.h
++++ b/include/dw/ids.h
+@@ -14,6 +14,10 @@
+ #include <dw/types.h>
+ 
+ typedef int16_t DigimonId; /* -1 = none; 0 = the player (HIRO) */
++int32_t dwDigimonTexture(int32_t type, char *file); /* port: first sector of its texture; a new species changes the file */
++uint8_t *dwPartnerModelBuffer(void); /* port: 256 KB outside the game memory (0x18800 on the PS1) */
++uint8_t *dwStageModelBuffer(void); /* port: same size; where a scene keeps the model of a new species */
++int32_t dwDigimonFigure(int32_t type); /* port: 2D icon of a species (new ones borrow it) */
+ typedef int16_t ScreenId;  /* -1 = none */
+ typedef int16_t ItemId;    /* -1 = none (0xFF in the old u8 layouts) */
+ typedef uint16_t MoveId;
+@@ -26,7 +30,9 @@ typedef uint16_t CardId;
+ #define ITEM_NONE (-1)
+ 
+ /* Digimon types */
+-#define NUM_DIGIMON		180	/* DIGIMON_DATA, models, skeletons, voices */
++#define NUM_DIGIMON_ORIG	180	/* species of the original disc */
++#define NUM_DIGIMON_NEW		32	/* port: slots for new species (180..211), filled at start by new_digimon.c */
++#define NUM_DIGIMON		(NUM_DIGIMON_ORIG + NUM_DIGIMON_NEW) /* DIGIMON_DATA, models, skeletons, voices */
+ #define NUM_PARTNER_DIGIMON	66	/* cards; partners of the original game are 1..65 */
+ #define NUM_EVOLVING_DIGIMON	63	/* the original rows of EVOLUTION_REQS (by type); EVOLUTION_PATHS is by type - 1 */
+ /* port: the partner tables have NUM_DIGIMON rows; the new ones are filled by src/platform/evolution_tree.c */
+@@ -49,8 +55,13 @@ DigimonId *dwEvolutionTargets(int32_t type); /* port: ends in -1 */
+ #define NUM_ITEMS		128	/* ITEM_PARA, ITEM_FUNCTIONS, icons (16x8 grid) */
+ 
+ /* Techniques */
+-#define NUM_MOVES		122	/* MOVE_DATA rows; row 121 is the flattened Digimon's projectile */
+-#define NUM_MOVE_NAMES		121	/* MOVE_NAMES; drawMoveName checks this bound */
++#define NUM_MOVES_ORIG		122	/* moves of the disc; row 121 is the flattened Digimon's projectile */
++#define NUM_MOVES		(NUM_MOVES_ORIG + NUM_DIGIMON_NEW) /* MOVE_DATA rows; port: one own finisher per new species */
++#define DW_IS_FINISHER(m)	(((m) >= 0x3a && (m) < 0x71) || ((m) >= NUM_MOVES_ORIG && (m) < NUM_MOVES))
++int32_t dwOwnFinisherSlot(int32_t moveId);	/* finishers.c: effect slot of move id + 0x100; 0 = has a file */
++int32_t dwStartOwnFinisher(int32_t slot);
++int32_t dwMeleeReach(int32_t moveId, int32_t touching);	/* distance at which a move that touches starts */
++#define NUM_MOVE_NAMES		NUM_MOVES	/* MOVE_NAMES; drawMoveName checks this bound */
+ #define NUM_LEARNABLE_MOVES	58	/* MOVE_LEARN_CHANCES, the technique grid */
+ 
+ /* Cards */
+--- a/include/dw/types.h
++++ b/include/dw/types.h
+@@ -25,4 +25,7 @@ typedef unsigned int uintptr_t;
+ 
+ #endif
+ 
++/* port: drawing packets per frame (0x14000 on the PS1); room for detailed new species */
++#define DW_WORK_BASE_SIZE 0x30000
++
+ #endif
+--- a/src/btl/battle_effect.c
++++ b/src/btl/battle_effect.c
+@@ -1,3 +1,4 @@
++#include <dw/ids.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -1434,6 +1435,12 @@ void BTL_loadNextEFEFile(EfeLoad *arg)
+ 		return;
+ 	}
+ 
++	if (dwOwnFinisherSlot(id) != 0) { /* port: drawn by src/platform/finishers.c, no file */
++		*p->effectIds++ = dwOwnFinisherSlot(id);
++		BTL_loadNextEFEFile(p);
++		return;
++	}
++
+ 	id -= 0x100;
+ 	if ((id < 0) || (id >= 0x17a)) {
+ 		*p->isLoaded = -4;
+@@ -2029,6 +2036,10 @@ void BTL_unloadAllEFESlots(void)
+ 
+ int32_t BTL_startEFE(int32_t i)
+ {
++	if (dwStartOwnFinisher(i) != 0) { /* port */
++		return -1;
++	}
++
+ 	if ((i < 0) || (i >= 0x10)) {
+ 		return -1;
+ 	}
+@@ -4541,6 +4552,7 @@ void BTL_initializeUVAnim(void)
+ 
+ void BTL_checkTechCompatibility(void)
+ {
++	int32_t dwTechSpecies(int32_t type); /* port: a model with its own skeleton is in no list */
+ 	EfeTechBoneOffset *entry;
+ 	int16_t type;
+ 
+@@ -4548,7 +4560,7 @@ void BTL_checkTechCompatibility(void)
+ 	EfeTechBoneOffset *first;
+ 
+ 	first = entry = EFE_POP1(EfeTechBoneOffset *);
+-	type = (int16_t)getOriginalType(EFE_SCRIPT_CONTEXT->sourceEntity->type);
++	type = (int16_t)dwTechSpecies(EFE_SCRIPT_CONTEXT->sourceEntity->type);
+ 	while (entry->type != type) {
+ 		if (entry->type < 0) {
+ 			EfeTechBoneOffset *own = (EfeTechBoneOffset *)dwTechOrigin((int16_t *)first, EFE_SCRIPT_CONTEXT->sourceEntity->type);
+--- a/src/btl/battle_main.c
++++ b/src/btl/battle_main.c
+@@ -33,7 +33,7 @@ extern int32_t COMBAT_AREA_X;
+ extern int32_t COMBAT_AREA_Y;
+ extern int32_t ACTIVE_FRAMEBUFFER;
+ extern GsOT GS_ORDERING_TABLE[];
+-extern PACKET GS_WORK_BASES[2][0x14000];
++extern PACKET GS_WORK_BASES[2][DW_WORK_BASE_SIZE];
+ extern DR_OFFSET DR_OFFSETS[2];
+ extern DigimonEntity *BATTLE_TARGETED_DIGIMON;
+ extern DigimonEntity *BATTLE_ATTACKING_DIGIMON;
+@@ -618,7 +618,7 @@ void BTL_tickEnemyAI(void)
+ 			anim = ((DigimonEntity *)entity)->stats.base.moves[3];
+ 			if (anim != 0xff) {
+ 				anim = entityGetTechFromAnim(entity, anim);
+-				if ((anim >= 0x3a) && (anim < 0x71) && (fighter->finisherProgress == fighter->finisherGoal)) {
++				if (DW_IS_FINISHER(anim) && (fighter->finisherProgress == fighter->finisherGoal)) {
+ 					fighter->targetId = 0;
+ 					BTL_setupQueuedMove((DigimonEntity *)entity, fighter, i, 3);
+ 					fighter->finisherProgress = 0;
+@@ -1264,6 +1264,7 @@ int32_t BTL_tickMeleeAttack(DigimonEntity *digimon, DigimonEntity *target, Fight
+ 	if (target != NULL) {
+ 		dist = BTL_getDistanceSquared(&digimon->entity, &target->entity);
+ 		radius = DIGIMON_DATA[digimon->entity.type].radius + DIGIMON_DATA[target->entity.type].radius;
++		radius = dwMeleeReach(entityGetTechFromAnim(&digimon->entity, fighter->queuedAnim), radius);
+ 		radius = radius * radius;
+ 		if (dist <= radius) {
+ 			handleBattleIdle(digimon, &digimon->stats, fighter->flags);
+@@ -1278,7 +1279,7 @@ int32_t BTL_tickMeleeAttack(DigimonEntity *digimon, DigimonEntity *target, Fight
+ 				}
+ 			} else {
+ 				tech = entityGetTechFromAnim(&digimon->entity, fighter->queuedAnim);
+-				if ((tech >= 0x3a) && (tech < 0x71)) {
++				if (DW_IS_FINISHER(tech)) {
+ 					NO_AI_FLAG = 1;
+ 				}
+ 				if (NO_AI_FLAG != 0) {
+@@ -1945,7 +1946,7 @@ int16_t BTL_calculateHitChance(DigimonEntity *attacker, DigimonEntity *defender,
+ 		return 100;
+ 	}
+ 
+-	if ((move >= 0x3a) && (move < 0x71)) {
++	if (DW_IS_FINISHER(move)) {
+ 		if (fighter->flags & FIGHTER_FLAG_BLOCKING) {
+ 			fighter->flags &= ~FIGHTER_FLAG_BLOCKING;
+ 			fighter->invulnerableTimer = 0;
+@@ -2007,7 +2008,7 @@ int32_t BTL_calculateDamage(DigimonEntity *attacker, DigimonEntity *defender, in
+ 	if (move == 0x2d) {
+ 		def = def * 3 / 10;
+ 	}
+-	if ((move >= 0x3a) && (move < 0x71)) {
++	if (DW_IS_FINISHER(move)) {
+ 		dmg = (off + MOVE_DATA[move].power) * (mult[0] + mult[1] + mult[2]) / 30;
+ 	} else {
+ 		diff = off - def;
+@@ -2019,7 +2020,7 @@ int32_t BTL_calculateDamage(DigimonEntity *attacker, DigimonEntity *defender, in
+ 		}
+ 		dmg = (mult[0] + mult[1] + mult[2]) * (MOVE_DATA[move].power + diff * MOVE_DATA[move].power / 500) / 30 * (randomLimit(0x15) + 0x5a) / 100;
+ 	}
+-	if ((move >= 0x3a) && (move < 0x71)) {
++	if (DW_IS_FINISHER(move)) {
+ 		if ((Entity *)attacker == ENTITY_TABLE[1]) {
+ 			if (COMBAT_DATA_PTR->player.finisherChargeup[0] >= 0x29) {
+ 				dmg = dmg * COMBAT_DATA_PTR->player.finisherChargeup[0] / 40;
+@@ -2332,7 +2333,7 @@ int32_t BTL_isMoveUsable(DigimonEntity *digimon, FighterData *fighter, int16_t s
+ 		return 0;
+ 	}
+ 
+-	if ((tech >= 0x3a) && (tech < 0x71)) {
++	if (DW_IS_FINISHER(tech)) {
+ 		return 0;
+ 	}
+ 
+@@ -2434,7 +2435,7 @@ void BTL_startQueuedMove(DigimonEntity *digimon, DigimonEntity *target, FighterD
+ 		}
+ 	} else {
+ 		tech = entityGetTechFromAnim(&digimon->entity, fighter->queuedAnim);
+-		if ((tech >= 0x3a) && (tech < 0x71)) {
++		if (DW_IS_FINISHER(tech)) {
+ 			NO_AI_FLAG = 1;
+ 		}
+ 		if (NO_AI_FLAG != 0) {
+@@ -2524,7 +2525,7 @@ void BTL_setupMoveExecution(DigimonEntity *digimon, DigimonEntity *target, Fight
+ 
+ 	BTL_removeMoveEffect(digimon, fighter);
+ 	if (digimon == (DigimonEntity *)ENTITY_TABLE[1]) {
+-		if (!((tech >= 0x3a) && (tech < 0x71))) {
++		if (!(DW_IS_FINISHER(tech))) {
+ 			cost = MOVE_DATA[tech].mpCost * 3;
+ 			if (PARTNER_PARA.condition & 0x60) {
+ 				cost += cost / 2;
+@@ -2544,7 +2545,7 @@ void BTL_setupMoveExecution(DigimonEntity *digimon, DigimonEntity *target, Fight
+ 			fighter->mpDamageBuffer += cost;
+ 		}
+ 	} else {
+-		if (!((tech >= 0x3a) && (tech < 0x71))) {
++		if (!(DW_IS_FINISHER(tech))) {
+ 			if (FLEE_DISABLED[0] == 0) {
+ 				digimon->stats.current.currentMP -= MOVE_DATA[tech].mpCost * 3;
+ 			}
+@@ -2685,7 +2686,7 @@ void BTL_addFinisherProgress(FighterData *fighter, int16_t amount)
+ 	for (i = 0; ENEMY_COUNT >= i; i++) {
+ 		if (&COMBAT_DATA_PTR->fighter[i] == fighter) {
+ 			tech = entityGetTechFromAnim(ENTITY_TABLE[COMBAT_DATA_PTR->player.entityIds[i]], ((DigimonEntity *)ENTITY_TABLE[COMBAT_DATA_PTR->player.entityIds[i]])->stats.base.moves[3]);
+-			if ((tech < 0x3a) || (tech >= 0x71)) {
++			if (!DW_IS_FINISHER(tech)) {
+ 				return;
+ 			}
+ 		}
+--- a/src/evl/evl.c
++++ b/src/evl/evl.c
+@@ -304,6 +304,8 @@ void EVL_resetSparks(void)
+ 	}
+ }
+ 
++void dwEvolutionVoice(int32_t type, int32_t frame, int32_t busy);
++
+ void EVL_tickEvoSequence(int32_t instanceId)
+ {
+ 	int32_t i;
+@@ -341,6 +343,10 @@ void EVL_tickEvoSequence(int32_t instanceId)
+ 		startAnimation(&PARTNER_ENTITY.digimonEntity.entity, 1);
+ 	}
+ 
++	if (data->state == 2) {
++		dwEvolutionVoice(data->digimonId, frame, data->hasFinishedLoading != 0); /* port: src/platform/new_digimon.c */
++	}
++
+ 	switch (data->state) {
+ 	case 0:
+ 		if (frame < 0x20) {
+@@ -1436,7 +1442,7 @@ void EVL_applyEvolution(Entity *entity, Stats *stats, PartnerPara *para, int16_t
+ 		if (DIGIMON_DATA[newId].moves[i] < 0x3a) {
+ 			continue;
+ 		}
+-		if (DIGIMON_DATA[newId].moves[i] >= 0x71) {
++		if (DIGIMON_DATA[newId].moves[i] >= 0x71 && !DW_IS_FINISHER(DIGIMON_DATA[newId].moves[i])) {
+ 			continue;
+ 		}
+ 		PARTNER_ENTITY.digimonEntity.stats.base.moves[3] = i + 0x2e;
+--- a/src/main/btl.c
++++ b/src/main/btl.c
+@@ -39,7 +39,7 @@ typedef struct {
+ extern int32_t VIEWPORT_DISTANCE;
+ extern int32_t ACTIVE_FRAMEBUFFER;
+ extern GsOT GS_ORDERING_TABLE[];
+-extern PACKET GS_WORK_BASES[2][0x14000];
++extern PACKET GS_WORK_BASES[2][DW_WORK_BASE_SIZE];
+ extern DR_OFFSET DR_OFFSETS[2];
+ 
+ int32_t isInvisible(Entity *entity);
+--- a/src/main/evl.c
++++ b/src/main/evl.c
+@@ -98,7 +98,7 @@ int16_t isInitialized;
+ 	stopSound();
+ 	loadMapSounds2(18);
+ 	isSoundLoaded(0, 8);
+-	loadVLALL(data->digimonId, GENERAL_BUFFER_PTR);
++	/* port: the voice of the new species is loaded after the old one cries (EVL_tickEvoSequence) */
+ 	loadDynamicLibrary(EVL_REL, (uint8_t *)&IS_LOAD_EVL_COMPLETE, 0, 0, 0);
+ 	IS_LOAD_EVL_COMPLETE = 0;
+ 	addObject(0x809, instanceId, tickEvoSequenceLoading, renderEvoSequenceLoading);
+--- a/src/main/file.c
++++ b/src/main/file.c
+@@ -25,6 +25,17 @@ int32_t lookupFileTable(FileLookup *lookup, char *path)
+ 		++filename;
+ 	}
+ 
++	{	/* port: files of the new species (outside the disc) */
++		int32_t dwLookupNewFile(char *name, uint32_t *size);
++		uint32_t size;
++		int32_t sector = dwLookupNewFile(filename, &size);
++		if (sector != 0) {
++			lookup->size = size;
++			CdIntToPos(sector, &lookup->pos);
++			return 1;
++		}
++	}
++
+ 	for (; entry->size != 0; ++entry) {
+ 		if (!strcmp(filename, entry->filename)) {
+ 			lookup->size = entry->size;
+--- a/src/main/item.c
++++ b/src/main/item.c
+@@ -1,3 +1,4 @@
++#include <dw/ids.h>
+ #include <stdio.h>
+ #include <string.h>
+ 
+@@ -118,7 +119,10 @@ uint8_t MOVE_LEARN_CHANCES[NUM_LEARNABLE_MOVES][3] = {
+ 	{ 0x09, 0x07, 0x00 }, { 0x19, 0x10, 0x0a },
+ };
+ 
++#define MOVE_NAMES DW_DISC_MOVE_NAMES /* port: MOVE_NAMES has room for the new finishers (finishers.c copies these) */
+ MOVE_NAMES_TEXT
++#undef MOVE_NAMES
++char *MOVE_NAMES[NUM_MOVES];
+ 
+ Move MOVE_DATA[NUM_MOVES] = {
+ 	{
+--- a/src/main/main.c
++++ b/src/main/main.c
+@@ -243,7 +243,7 @@ char MAIN_D_8012CEA0[] = "\\ETCNA\\TITLE2.TIM";
+ 
+ TRIAL_END_TEXT
+ 
+-DigimonPara DIGIMON_DATA[180] = {
++DigimonPara DIGIMON_DATA[NUM_DIGIMON] = {
+ 	{
+ 		DIGIMON_PARA_NAME(TAMER)
+ 		0x00000011,
+@@ -3275,7 +3275,7 @@ GsOT_TAG GS_OT_TAGS_0[4096];
+ GsOT_TAG GS_OT_TAGS_1[4096];
+ GsOT GS_ORDERING_TABLE[2];
+ DR_OFFSET DR_OFFSETS[2];
+-PACKET GS_WORK_BASES[2][0x14000];
++PACKET GS_WORK_BASES[2][DW_WORK_BASE_SIZE];
+ GsRVIEW2 GS_VIEWPOINT;
+ GsRVIEW2 GS_VIEWPOINT_COPY;
+ MomentumData PARTNER_MOMENTUM_DATA[34];
+--- a/src/main/map.c
++++ b/src/main/map.c
+@@ -6062,7 +6062,7 @@ int32_t getOriginalType(int32_t type)
+ {
+ 	int32_t originalType;
+ 
+-	if ((type < 0) || (type > 0xb0)) {
++	if ((type < 0) || (type > 0xb0 && type < NUM_DIGIMON_ORIG) || (type >= NUM_DIGIMON)) {
+ 		return -1;
+ 	}
+ 
+--- a/src/main/model.c
++++ b/src/main/model.c
+@@ -3341,7 +3341,7 @@ void loadDigimonTexture(int32_t digiType, char *path,
+ 
+ 	buffer = malloc3(0x4800);
+ 
+-	readFileSectors(fileName, buffer, digiType * 9, 9);
++	readFileSectors(fileName, buffer, dwDigimonTexture(digiType, fileName), 9);
+ 	uploadModelTexture(buffer, component);
+ 
+ 	free3(buffer);
+@@ -3473,7 +3473,7 @@ ModelComponent *loadMMD(int32_t digiType, int32_t modelType)
+ 		m->pixelOffsetX = 0;
+ 		m->pixelOffsetY = 0x80;
+ 		m->modelId = 0;
+-		m->mmdPtr = PARTNER_MODEL_BUFFER;
++		m->mmdPtr = dwPartnerModelBuffer();
+ 	} else {
+ 		return 0;
+ 	}
+@@ -3661,7 +3661,7 @@ int32_t loadMMDAsync(int32_t digimonType, int32_t entityType, int32_t buffer,
+ 	if ((buffer & 3L) != 0) {
+ 		buffer += 4 - (buffer & 3);
+ 	}
+-	readFileSectors(tim, (void *)buffer, digimonType * 9, 9);
++	readFileSectors(tim, (void *)buffer, dwDigimonTexture(digimonType, tim), 9);
+ 	modelData->imagePtr = (uint8_t *)buffer;
+ 	modelData->imageSize = 0x4800;
+ 	buffer += modelData->imageSize;
+@@ -3671,6 +3671,13 @@ int32_t loadMMDAsync(int32_t digimonType, int32_t entityType, int32_t buffer,
+ 	if ((buffer & 3L) != 0) {
+ 		buffer += 4 - (buffer & 3);
+ 	}
++	if (digimonType >= NUM_DIGIMON_ORIG) {
++		/* port: a new species can be larger than the space the scene has */
++		modelData->modelPtr = dwStageModelBuffer();
++		modelData->modelSize = lookupFileSize(path);
++		addFileReadRequestPath(path, modelData->modelPtr, readComplete, 0, 0);
++		return buffer;
++	}
+ 	addFileReadRequestPath(path, (uint8_t *)buffer, readComplete, 0, 0);
+ 	modelData->modelPtr = (uint8_t *)buffer;
+ 	modelData->modelSize = lookupFileSize(path);
+@@ -3735,7 +3742,7 @@ ModelComponent *applyMMD(int32_t digimonType, int32_t entityType,
+ 		m->pixelOffsetX = 0;
+ 		m->pixelOffsetY = 0x80;
+ 		m->modelId = 0;
+-		m->mmdPtr = PARTNER_MODEL_BUFFER;
++		m->mmdPtr = dwPartnerModelBuffer();
+ 		m->useCount = 0;
+ 	} else {
+ 		return 0;
+--- a/src/main/partner_impl.c
++++ b/src/main/partner_impl.c
+@@ -482,7 +482,7 @@ void initializePartner(int32_t type, int32_t posX, int32_t posY,
+ 			continue;
+ 		if (DIGIMON_DATA[type].moves[i] < 0x3a)
+ 			continue;
+-		if (DIGIMON_DATA[type].moves[i] >= 0x71)
++		if (DIGIMON_DATA[type].moves[i] >= 0x71 && !DW_IS_FINISHER(DIGIMON_DATA[type].moves[i]))
+ 			continue;
+ 
+ 		PARTNER_ENTITY.digimonEntity.stats.base.moves[3] = i + 0x2e;
+--- a/src/main/sound.c
++++ b/src/main/sound.c
+@@ -677,6 +677,8 @@ void thunkStopSoundMask(uint32_t mask)
+ 	stopSoundMask(mask);
+ }
+ 
++char *dwOwnDailyVoice(int32_t type); /* new_digimon.c */
++
+ int32_t loadPartnerSounds(int32_t type)
+ {
+ 	int32_t soundId;
+@@ -687,6 +689,13 @@ int32_t loadPartnerSounds(int32_t type)
+ 		soundId = 15;
+ 	}
+ 
++	if (dwOwnDailyVoice(type) != NULL) { /* port: a new species with a voice of its own */
++		if (readVHBFileSectors(3, dwOwnDailyVoice(type), GENERAL_BUFFER, 0, 15) == -1) {
++			return 0;
++		}
++		return loadDigimonSounds(4, type);
++	}
++
+ 	if (readVHBFileSectors(3, "VLALL", GENERAL_BUFFER, soundId * 15,
+ 			       15) == -1) {
+ 		return 0;
+@@ -695,6 +704,8 @@ int32_t loadPartnerSounds(int32_t type)
+ 	return loadDigimonSounds(4, type);
+ }
+ 
++char *dwOwnVoice(int32_t type); /* new_digimon.c */
++
+ int32_t loadDigimonSounds(int32_t vabId, int32_t type)
+ {
+ 	int32_t soundId;
+@@ -703,6 +714,9 @@ int32_t loadDigimonSounds(int32_t vabId, int32_t type)
+ 		return 0;
+ 	}
+ 
++	if (dwOwnVoice(type) != NULL) { /* port: a new species with a voice of its own */
++		return readVHBFileSectors(vabId, dwOwnVoice(type), GENERAL_BUFFER, 0, 7) != -1;
++	}
+ 	soundId = DIGIMON_VBALL_SOUND_ID[type];
+ 	if (readVHBFileSectors(vabId, "VBALL", GENERAL_BUFFER, soundId * 7, 7) == -1) {
+ 		return 0;
+--- a/src/main/sound_async.c
++++ b/src/main/sound_async.c
+@@ -1,3 +1,4 @@
++#include <dw/ids.h>
+ #include <libsnd.h>
+ #include <string.h>
+ 
+@@ -214,6 +215,8 @@ int32_t loadSB(void)
+ 	return 8;
+ }
+ 
++char *dwOwnVoice(int32_t type); /* new_digimon.c */
++
+ int32_t readVBALLSection(int32_t vabId, int32_t idx)
+ {
+ 	SoundBuffer *sb;
+@@ -224,6 +227,10 @@ int32_t readVBALLSection(int32_t vabId, int32_t idx)
+ 		sb->vabId = -1;
+ 	}
+ 
++	if (dwOwnVoice(idx) != NULL) { /* port: a new species with a voice of its own */
++		loadVHBFile(vabId, dwOwnVoice(idx), GENERAL_BUFFER, 0, 7);
++		return vabId;
++	}
+ 	soundId = DIGIMON_VBALL_SOUND_ID[idx];
+ 	loadVHBFile(vabId, "VBALL", GENERAL_BUFFER, soundId * 7, 7);
+ 
+@@ -266,6 +273,8 @@ int32_t isSoundLoaded(int32_t mode, int32_t vabId)
+ 	return 1;
+ }
+ 
++char *dwOwnDailyVoice(int32_t type); /* new_digimon.c */
++
+ int32_t loadVLALL(int32_t idx, uint8_t *buffer)
+ {
+ 	uint32_t soundId;
+@@ -278,7 +287,12 @@ int32_t loadVLALL(int32_t idx, uint8_t *buffer)
+ 
+ 	readVBALLSection(4, idx);
+ 
+-	if ((idx >= 1) && (idx <= 0x41 || (idx < 180 && DIGIMON_VLALL_SOUND_ID[idx] != 0))) {
++	if (dwOwnDailyVoice(idx) != NULL) { /* port: a new species with a voice of its own */
++		loadVHBFile(3, dwOwnDailyVoice(idx), buffer, 0, 15);
++		return 3;
++	}
++
++	if ((idx >= 1) && (idx <= 0x41 || (idx < NUM_DIGIMON && DIGIMON_VLALL_SOUND_ID[idx] != 0))) {
+ 		soundId = DIGIMON_VLALL_SOUND_ID[idx];
+ 	} else {
+ 		soundId = 0xf;
+--- a/src/main/tamer.c
++++ b/src/main/tamer.c
+@@ -212,7 +212,7 @@ void setupPartnerOnWarp(int32_t x, int32_t y, int32_t z, int32_t rotationY);
+ extern int32_t DRAWING_OFFSET_X;
+ extern int32_t DRAWING_OFFSET_Y;
+ extern GsOT GS_ORDERING_TABLE[2];
+-extern PACKET GS_WORK_BASES[2][0x14000];
++extern PACKET GS_WORK_BASES[2][DW_WORK_BASE_SIZE];
+ extern MATRIX GsWSMATRIX;
+ extern int32_t FADE_PROTECTION;
+ 
+--- a/src/main/utils.c
++++ b/src/main/utils.c
+@@ -38,7 +38,7 @@ void setUVDataPolyFT4(POLY_FT4 *prim, int16_t xPos, int16_t yPos, int16_t width,
+ 
+ extern int32_t ACTIVE_FRAMEBUFFER;
+ extern GsOT GS_ORDERING_TABLE[];
+-extern PACKET GS_WORK_BASES[2][0x14000];
++extern PACKET GS_WORK_BASES[2][DW_WORK_BASE_SIZE];
+ extern DR_OFFSET DR_OFFSETS[2];
+ 
+ // clang-format off
+--- a/src/main/utils2.c
++++ b/src/main/utils2.c
+@@ -73,7 +73,7 @@ extern uint8_t MAP_LAYER_ENABLED;
+ extern RGB8 TEXT_COLORS[];
+ extern int32_t ACTIVE_FRAMEBUFFER;
+ extern GsOT GS_ORDERING_TABLE[2];
+-extern PACKET GS_WORK_BASES[2][0x14000];
++extern PACKET GS_WORK_BASES[2][DW_WORK_BASE_SIZE];
+ extern char btl_START[];
+ extern char dget_START[];
+ extern char doo2_START[];
+--- a/src/std/std_effect.c
++++ b/src/std/std_effect.c
+@@ -1,3 +1,4 @@
++#include <dw/ids.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -2099,6 +2100,10 @@ void STD_unloadAllEFESlots(void)
+ 
+ int32_t STD_startEFE(int32_t i)
+ {
++	if (dwStartOwnFinisher(i) != 0) { /* port */
++		return -1;
++	}
++
+ 	if ((i < 0) || (i >= 0x10)) {
+ 		return -1;
+ 	}
+@@ -2149,6 +2154,12 @@ void STD_loadNextEFEFile(EfeLoad *arg)
+ 		return;
+ 	}
+ 
++	if (dwOwnFinisherSlot(id) != 0) { /* port: drawn by src/platform/finishers.c, no file */
++		*p->effectIds++ = dwOwnFinisherSlot(id);
++		STD_loadNextEFEFile(p);
++		return;
++	}
++
+ 	id -= 0x100;
+ 	if ((id < 0) || (id >= 0x17a)) {
+ 		*p->isLoaded = -4;
+@@ -4692,6 +4703,7 @@ void STD_initializeUVAnim(void)
+ 
+ void STD_checkTechCompatibility(void)
+ {
++	int32_t dwTechSpecies(int32_t type); /* port: a model with its own skeleton is in no list */
+ 	EfeTechBoneOffset *entry;
+ 	int16_t type;
+ 
+@@ -4699,7 +4711,7 @@ void STD_checkTechCompatibility(void)
+ 	EfeTechBoneOffset *first;
+ 
+ 	first = entry = EFE_POP1(EfeTechBoneOffset *);
+-	type = (int16_t)getOriginalType(EFE_SCRIPT_CONTEXT->sourceEntity->type);
++	type = (int16_t)dwTechSpecies(EFE_SCRIPT_CONTEXT->sourceEntity->type);
+ 	while (entry->type != type) {
+ 		if (entry->type < 0) {
+ 			EfeTechBoneOffset *own = (EfeTechBoneOffset *)dwTechOrigin((int16_t *)first, EFE_SCRIPT_CONTEXT->sourceEntity->type);
+--- a/src/std/std_main.c
++++ b/src/std/std_main.c
+@@ -73,7 +73,7 @@ extern uint32_t POLLED_INPUT_PREVIOUS;
+ extern uint8_t TYPE_FACTORS[][7];
+ extern int32_t ACTIVE_FRAMEBUFFER;
+ extern GsOT GS_ORDERING_TABLE[];
+-extern PACKET GS_WORK_BASES[2][0x14000];
++extern PACKET GS_WORK_BASES[2][DW_WORK_BASE_SIZE];
+ extern DR_OFFSET DR_OFFSETS[2];
+ extern int32_t STD_CAMERA_STATE;
+ extern GsRVIEW2 GS_VIEWPOINT;
+@@ -4152,7 +4152,7 @@ void STD_tickEnemyAI(void)
+ 			anim = ((DigimonEntity *)entity)->stats.base.moves[3];
+ 			if (anim != 0xff) {
+ 				anim = entityGetTechFromAnim(entity, anim);
+-				if ((anim >= 0x3a) && (anim < 0x71) && (fighter->finisherProgress == fighter->finisherGoal)) {
++				if (DW_IS_FINISHER(anim) && (fighter->finisherProgress == fighter->finisherGoal)) {
+ 					fighter->targetId = 0;
+ 					STD_setupQueuedMove((DigimonEntity *)entity, fighter, i, 3);
+ 					fighter->finisherProgress = 0;
+@@ -4779,6 +4779,7 @@ int32_t STD_tickMeleeAttack(DigimonEntity *digimon, DigimonEntity *target, Fight
+ 	if (target != NULL) {
+ 		dist = STD_getDistanceSquared(&digimon->entity, &target->entity);
+ 		radius = DIGIMON_DATA[digimon->entity.type].radius + DIGIMON_DATA[target->entity.type].radius;
++		radius = dwMeleeReach(entityGetTechFromAnim(&digimon->entity, fighter->queuedAnim), radius);
+ 		radius = radius * radius;
+ 		if (dist <= radius) {
+ 			handleBattleIdle(digimon, &digimon->stats, fighter->flags);
+@@ -4793,7 +4794,7 @@ int32_t STD_tickMeleeAttack(DigimonEntity *digimon, DigimonEntity *target, Fight
+ 				}
+ 			} else {
+ 				tech = entityGetTechFromAnim(&digimon->entity, fighter->queuedAnim);
+-				if ((tech >= 0x3a) && (tech < 0x71)) {
++				if (DW_IS_FINISHER(tech)) {
+ 					NO_AI_FLAG = 1;
+ 				}
+ 				if (NO_AI_FLAG != 0) {
+@@ -5679,7 +5680,7 @@ int16_t STD_applyPartnerStatsToFighter(DigimonEntity *attacker, DigimonEntity *d
+ 		return 100;
+ 	}
+ 
+-	if ((move >= 0x3a) && (move < 0x71)) {
++	if (DW_IS_FINISHER(move)) {
+ 		if (fighter->flags & FIGHTER_FLAG_BLOCKING) {
+ 			fighter->flags &= ~FIGHTER_FLAG_BLOCKING;
+ 			fighter->invulnerableTimer = 0;
+@@ -5729,7 +5730,7 @@ int32_t STD_calculateDamage(DigimonEntity *attacker, DigimonEntity *defender, in
+ 	if (move == 0x2d) {
+ 		def = def * 3 / 10;
+ 	}
+-	if ((move >= 0x3a) && (move < 0x71)) {
++	if (DW_IS_FINISHER(move)) {
+ 		dmg = (off + MOVE_DATA[move].power) * (mult[0] + mult[1] + mult[2]) / 30;
+ 	} else {
+ 		diff = off - def;
+@@ -5741,7 +5742,7 @@ int32_t STD_calculateDamage(DigimonEntity *attacker, DigimonEntity *defender, in
+ 		}
+ 		dmg = (mult[0] + mult[1] + mult[2]) * (MOVE_DATA[move].power + diff * MOVE_DATA[move].power / 500) / 30 * (randomLimit(0x15) + 0x5a) / 100;
+ 	}
+-	if ((move >= 0x3a) && (move < 0x71)) {
++	if (DW_IS_FINISHER(move)) {
+ 		if ((Entity *)attacker == ENTITY_TABLE[1]) {
+ 			if (COMBAT_DATA_PTR->player.finisherChargeup[0] >= 0x29) {
+ 				dmg = dmg * COMBAT_DATA_PTR->player.finisherChargeup[0] / 40;
+@@ -6105,7 +6106,7 @@ int32_t STD_isMoveUsable(DigimonEntity *digimon, FighterData *fighter, int16_t s
+ 		return 0;
+ 	}
+ 
+-	if ((tech >= 0x3a) && (tech < 0x71)) {
++	if (DW_IS_FINISHER(tech)) {
+ 		return 0;
+ 	}
+ 
+@@ -6490,7 +6491,7 @@ void STD_startQueuedMove(DigimonEntity *digimon, DigimonEntity *target, FighterD
+ 		}
+ 	} else {
+ 		tech = entityGetTechFromAnim(&digimon->entity, fighter->queuedAnim);
+-		if (tech >= 0x3a && tech < 0x71) {
++		if (DW_IS_FINISHER(tech)) {
+ 			NO_AI_FLAG = 1;
+ 		}
+ 		if (NO_AI_FLAG != 0) {
+@@ -6605,7 +6606,7 @@ void STD_setupMoveExecution(DigimonEntity *digimon, DigimonEntity *target, Fight
+ 
+ 	STD_removeMoveEffect(digimon, fighter);
+ 	if (digimon == (DigimonEntity *)ENTITY_TABLE[1]) {
+-		if (!((tech >= 0x3a) && (tech < 0x71))) {
++		if (!(DW_IS_FINISHER(tech))) {
+ 			cost = MOVE_DATA[tech].mpCost * 3;
+ 			if (PARTNER_PARA.condition & 0x60) {
+ 				cost += cost / 2;
+@@ -6625,7 +6626,7 @@ void STD_setupMoveExecution(DigimonEntity *digimon, DigimonEntity *target, Fight
+ 			fighter->mpDamageBuffer += cost;
+ 		}
+ 	} else {
+-		if (!((tech >= 0x3a) && (tech < 0x71))) {
++		if (!(DW_IS_FINISHER(tech))) {
+ 			digimon->stats.current.currentMP -= (int16_t)(MOVE_DATA[tech].mpCost * 3);
+ 		}
+ 		if (tech < 0x3a) {
+@@ -6703,7 +6704,7 @@ void STD_addFinisherProgress(FighterData *fighter, int16_t amount)
+ 	for (i = 0; ENEMY_COUNT >= i; i++) {
+ 		if (&COMBAT_DATA_PTR->fighter[i] == fighter) {
+ 			tech = entityGetTechFromAnim(ENTITY_TABLE[COMBAT_DATA_PTR->player.entityIds[i]], ((DigimonEntity *)ENTITY_TABLE[COMBAT_DATA_PTR->player.entityIds[i]])->stats.base.moves[3]);
+-			if ((tech < 0x3a) || (tech >= 0x71)) {
++			if (!DW_IS_FINISHER(tech)) {
+ 				return;
+ 			}
+ 		}
+--- a/src/std/std_setup.c
++++ b/src/std/std_setup.c
+@@ -345,7 +345,7 @@ void STD_initializeOpponent(int16_t type, int16_t slot, uint8_t tier)
+ 		if (tech == 0xff) {
+ 			continue;
+ 		}
+-		if (tech >= 0x3a && tech < 0x71) {
++		if (DW_IS_FINISHER(tech)) {
+ 			continue;
+ 		}
+ 		if (stats->base.mp / 10 < MOVE_DATA[tech].mpCost * 3) {
+@@ -381,8 +381,7 @@ void STD_initializeOpponent(int16_t type, int16_t slot, uint8_t tier)
+ 	}
+ 	stats->base.moves[3] = 0xff;
+ 	for (i = 0; i < 0x10; i++) {
+-		if (DIGIMON_DATA[ENTITY_TABLE[slot + 2]->type].moves[i] >= 0x3a &&
+-		    DIGIMON_DATA[ENTITY_TABLE[slot + 2]->type].moves[i] < 0x71) {
++		if (DW_IS_FINISHER(DIGIMON_DATA[ENTITY_TABLE[slot + 2]->type].moves[i])) {
+ 			stats->base.moves[3] = i + 0x2e;
+ 			return;
+ 		}
+--- a/src/vs/vs_combat.c
++++ b/src/vs/vs_combat.c
+@@ -1,3 +1,4 @@
++#include <dw/ids.h>
+ #include <string.h>
+ 
+ #include <inline_n.h>
+@@ -1866,6 +1867,7 @@ int32_t VS__tickDigimonAttackClose(DigimonEntity *entity, DigimonEntity *other,
+ 	if (other != NULL) {
+ 		distance = VS_getDistanceSquared(&entity->entity, &other->entity);
+ 		radius = DIGIMON_DATA[entity->entity.type].radius + DIGIMON_DATA[other->entity.type].radius;
++		radius = dwMeleeReach(entityGetTechFromAnim(&entity->entity, data->queuedAnim), radius);
+ 		radius = radius * radius;
+ 		if (distance <= radius) {
+ 			handleBattleIdle(entity, &entity->stats, data->flags);
+@@ -1880,7 +1882,7 @@ int32_t VS__tickDigimonAttackClose(DigimonEntity *entity, DigimonEntity *other,
+ 				}
+ 			} else {
+ 				tech = entityGetTechFromAnim(&entity->entity, data->queuedAnim);
+-				if (tech >= 0x3a && tech < 0x71) {
++				if (DW_IS_FINISHER(tech)) {
+ 					NO_AI_FLAG = 1;
+ 				}
+ 				if (NO_AI_FLAG != 0) {
+--- a/src/vs/vs_demo.c
++++ b/src/vs/vs_demo.c
+@@ -1,3 +1,4 @@
++#include <dw/ids.h>
+ #include <string.h>
+ 
+ #include <libgs.h>
+@@ -261,7 +262,7 @@ void VS_randomizeDemoFighter(Entity *entity)
+ 		if (tech == 0xff) {
+ 			continue;
+ 		}
+-		if (tech >= 0x3a && tech < 0x71) {
++		if (DW_IS_FINISHER(tech)) {
+ 			continue;
+ 		}
+ 		if (stats->base.mp / 10 < MOVE_DATA[tech].mpCost * 3) {
+@@ -298,8 +299,7 @@ void VS_randomizeDemoFighter(Entity *entity)
+ 	}
+ 	stats->base.moves[3] = 0xff;
+ 	for (i = 0; i < 0x10; i++) {
+-		if (DIGIMON_DATA[entity->type].moves[i] >= 0x3a &&
+-		    DIGIMON_DATA[entity->type].moves[i] < 0x71) {
++		if (DW_IS_FINISHER(DIGIMON_DATA[entity->type].moves[i])) {
+ 			stats->base.moves[3] = i + 0x2e;
+ 			return;
+ 		}
+@@ -448,7 +448,7 @@ void VS_randomizeTrialDigimon(RegisteredDigimon *digimon)
+ 		if (tech == 0xff) {
+ 			continue;
+ 		}
+-		if (tech >= 0x3a && tech < 0x71) {
++		if (DW_IS_FINISHER(tech)) {
+ 			continue;
+ 		}
+ 		if (MOVE_DATA[tech].range == 4 || tech == 0x2d) {
+--- a/src/vs/vs_effect.c
++++ b/src/vs/vs_effect.c
+@@ -1,3 +1,4 @@
++#include <dw/ids.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -1147,6 +1148,12 @@ void VS_loadNextEFEFile(EfeLoad *arg)
+ 		return;
+ 	}
+ 
++	if (dwOwnFinisherSlot(id) != 0) { /* port: drawn by src/platform/finishers.c, no file */
++		*p->effectIds++ = dwOwnFinisherSlot(id);
++		VS_loadNextEFEFile(p);
++		return;
++	}
++
+ 	id -= 0x100;
+ 	if ((id < 0) || (id >= 0x17a)) {
+ 		*p->isLoaded = -4;
+@@ -1750,6 +1757,10 @@ void VS_unloadAllEFESlots(void)
+ 
+ int32_t VS_startEFE(int32_t i)
+ {
++	if (dwStartOwnFinisher(i) != 0) { /* port */
++		return -1;
++	}
++
+ 	if ((i < 0) || (i >= 0x10)) {
+ 		return -1;
+ 	}
+@@ -4292,6 +4303,7 @@ void VS_initializeUVAnim(void)
+ 
+ void VS_checkTechCompatibility(void)
+ {
++	int32_t dwTechSpecies(int32_t type); /* port: a model with its own skeleton is in no list */
+ 	EfeTechBoneOffset *entry;
+ 	int16_t type;
+ 
+@@ -4299,7 +4311,7 @@ void VS_checkTechCompatibility(void)
+ 	EfeTechBoneOffset *first;
+ 
+ 	first = entry = EFE_POP1(EfeTechBoneOffset *);
+-	type = (int16_t)getOriginalType(EFE_SCRIPT_CONTEXT->sourceEntity->type);
++	type = (int16_t)dwTechSpecies(EFE_SCRIPT_CONTEXT->sourceEntity->type);
+ 	while (entry->type != type) {
+ 		if (entry->type < 0) {
+ 			EfeTechBoneOffset *own = (EfeTechBoneOffset *)dwTechOrigin((int16_t *)first, EFE_SCRIPT_CONTEXT->sourceEntity->type);
+--- a/src/vs/vs_main.c
++++ b/src/vs/vs_main.c
+@@ -1,3 +1,4 @@
++#include <dw/ids.h>
+ #include <libetc.h>
+ #include <libgpu.h>
+ #include <libgs.h>
+@@ -34,7 +35,7 @@ extern uint32_t POLLED_INPUT_PREVIOUS;
+ extern int32_t DRAWING_OFFSET_Y;
+ extern int32_t ACTIVE_FRAMEBUFFER;
+ extern GsOT GS_ORDERING_TABLE[];
+-extern PACKET GS_WORK_BASES[2][0x14000];
++extern PACKET GS_WORK_BASES[2][DW_WORK_BASE_SIZE];
+ extern DR_OFFSET DR_OFFSETS[2];
+ extern GsOT *ACTIVE_ORDERING_TABLE;
+ extern int32_t DRAWING_OFFSET_X;
+@@ -315,7 +316,7 @@ int16_t VS_applyPartnerStatsToFighter(DigimonEntity *attacker, DigimonEntity *de
+ 		return 100;
+ 	}
+ 
+-	if ((move >= 0x3a) && (move < 0x71)) {
++	if (DW_IS_FINISHER(move)) {
+ 		if (fighter->flags & FIGHTER_FLAG_BLOCKING) {
+ 			fighter->flags &= ~FIGHTER_FLAG_BLOCKING;
+ 			fighter->invulnerableTimer = 0;
+@@ -367,7 +368,7 @@ int32_t VS_rollAttackOutcome(DigimonEntity *attacker, DigimonEntity *defender, i
+ 		def = def * 3 / 10;
+ 	}
+ 
+-	if (move >= 0x3a && move < 0x71) {
++	if (DW_IS_FINISHER(move)) {
+ 		dmg = (atk + MOVE_DATA[move].power) * (eff[2] + (eff[0] + eff[1])) / 30;
+ 		if (COMBAT_DATA_PTR->player.finisherChargeup[0] >= 0x29) {
+ 			dmg = dmg * COMBAT_DATA_PTR->player.finisherChargeup[0] / 40;
+@@ -713,7 +714,7 @@ int32_t VS_isMoveUsable(DigimonEntity *digimon, FighterData *fighter, int16_t sl
+ 		return 0;
+ 	}
+ 
+-	if ((tech >= 0x3a) && (tech < 0x71)) {
++	if (DW_IS_FINISHER(tech)) {
+ 		return 0;
+ 	}
+ 
+@@ -810,7 +811,7 @@ void VS_startFighterMove(DigimonEntity *digimon, DigimonEntity *target, FighterD
+ 		}
+ 	} else {
+ 		tech = entityGetTechFromAnim(&digimon->entity, fighter->queuedAnim);
+-		if (tech >= 0x3a && tech < 0x71) {
++		if (DW_IS_FINISHER(tech)) {
+ 			NO_AI_FLAG = 1;
+ 		}
+ 		if (NO_AI_FLAG != 0) {
+@@ -924,11 +925,11 @@ void VS_playMoveEffect(DigimonEntity *digimon, DigimonEntity *target, FighterDat
+ 	}
+ 
+ 	VS_removeMoveEffect(digimon, fighter);
+-	if ((tech >= 0x3a) && (tech < 0x71)) {
++	if (DW_IS_FINISHER(tech)) {
+ 		NO_AI_FLAG = 1;
+ 	}
+ 
+-	if (!((tech >= 0x3a) && (tech < 0x71))) {
++	if (!(DW_IS_FINISHER(tech))) {
+ 		cost = MOVE_DATA[tech].mpCost * 3;
+ 		brain = digimon->stats.base.brain;
+ 		if (brain >= 0x2bc) {
+@@ -1089,7 +1090,7 @@ void VS_addFinisherProgress(FighterData *fighter, int16_t amount)
+ 	for (i = 0; ENEMY_COUNT >= i; i++) {
+ 		if (&COMBAT_DATA_PTR->fighter[i] == fighter) {
+ 			tech = entityGetTechFromAnim(ENTITY_TABLE[COMBAT_DATA_PTR->player.entityIds[i]], ((DigimonEntity *)ENTITY_TABLE[COMBAT_DATA_PTR->player.entityIds[i]])->stats.base.moves[3]);
+-			if ((tech < 0x3a) || (tech >= 0x71)) {
++			if (!DW_IS_FINISHER(tech)) {
+ 				return;
+ 			}
+ 		}
+--- a/src/vs/vs_scene.c
++++ b/src/vs/vs_scene.c
+@@ -516,7 +516,7 @@ int16_t VS_FONT_GLYPHS[216] = {
+ 	0x00a1, 0x00a2, 0x00a3, 0x00af, 0x00b0, 0x00b1, 0x00b2, 0x0056,
+ };
+ 
+-uint8_t VS__INTRO_DIGIMON_NAMES[116][14] = {
++uint8_t VS__INTRO_DIGIMON_NAMES[NUM_DIGIMON][14] = {
+ 	{
+ 		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+ 		0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+@@ -1286,10 +1286,10 @@ void VS_renderFighterNamePlate(int16_t side)
+ 	for (i = 0; i < VS_BATTLE_SETUP.battleCount; i++) {
+ 		if (side == 0) {
+ 			fighter1 = &VS_DIGIMON_P1_PTR[VS_BATTLE_SETUP.fighters[0][i]];
+-			type = fighter1->digimonId;
++			type = dwDigimonFigure(fighter1->digimonId);
+ 		} else {
+ 			fighter2 = &VS_DIGIMON_P2_PTR[VS_BATTLE_SETUP.fighters[1][i]];
+-			type = fighter2->digimonId;
++			type = dwDigimonFigure(fighter2->digimonId);
+ 		}
+ 		SetPolyFT4(prim);
+ 		setRGB0(prim, 0x80, 0x80, 0x80);
+--- a/src/vs/vs_select.c
++++ b/src/vs/vs_select.c
+@@ -743,7 +743,7 @@ void VS__renderSelectDigimonPlayer(id)
+ 	}
+ 
+ 	for (i = 0; i < rowCount; i++) {
+-		type = fighters[st->slotIds[baseIdx + i]].digimonId;
++		type = dwDigimonFigure(fighters[st->slotIds[baseIdx + i]].digimonId);
+ 		VS__setPolyFT4White(prim);
+ 		prim->tpage = 14;
+ 		prim->clut = GetClut(0x120, DIGIMON_SPRITE_CLUT[type] + 0x1e0);

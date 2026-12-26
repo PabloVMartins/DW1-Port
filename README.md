@@ -60,6 +60,10 @@ folder. `--record inputs.txt` records the controls frame by frame and `--replay`
 replays the session, including the settings and the test panel actions, on a copy of the card
 (format and test scenarios: [docs/RECORDINGS.md](docs/RECORDINGS.md)); `--debug` writes a detailed log.
 
+### New Digimon
+
+Species that are not on the disc are read from `New Digimon/<number>_<name>/` next to the executable, numbers 180 to 211. Each folder has the model (`.MMD`), the texture (`.TIM`), the skeleton (`*_skeleton.bin`) and a `digimon.txt` with name, size, level, techniques and which original species lends the skeleton (`body`) and the raising data (`care`). They replace nobody, show up in the test panel's Digimon list and are kept in the save. The `.MMD` can have up to 256 KB (about 100 KB on the PS1), so models do not need to be simplified. A folder with a problem is skipped and the reason is written to `New Digimon/problems.txt`; a save whose species is missing opens as Agumon. With the expanded evolutions on, they are in the evolution tree and in the chart (`from`, `to`, `req`), and each one can have a finisher of its own whose effect is drawn by the port (`src/platform/finishers.c`). The keys of `digimon.txt` are listed at the top of `src/platform/new_digimon.c`. Models come from the player's own discs and must not be committed.
+
 ### Settings in the game (F1 or Select)
 
 Press **F1** on the keyboard or **Select** on the controller while playing to change the picture, sound, keyboard, controller and extras. Changes take effect at once and are saved in `DigimonWorld.ini`. The game keeps running but ignores its own input while the panel is open. In battle, Select keeps its original function (it shows the enemies' life bars): pause with Start first, or use L3+R3. The graphics card/processor choice, sound on/off and the language stay in the launcher.

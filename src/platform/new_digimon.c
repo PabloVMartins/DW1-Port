@@ -1,0 +1,504 @@
+/* New species: Digimon that do not exist on the disc.
+ *
+ * Each one is a folder "<game folder>/New Digimon/<number>_<name>" (180..211) with
+ *   digimon.txt    parameters (key = value, see below)
+ *   *.MMD          model and animations, in the game's own format
+ *   *.TIM          texture (0x4800 bytes, as one entry of ALLTIM.TIM)
+ *   *.VHB          optional: its own voice in battle, as one entry of VBALL.VHB (notes 53, 54 and 55)
+ *   *_daily.VHB    optional: its voice outside battles, as one entry of VLALL.VHB (notes 48 sleep, 49 happy,
+ *                  50 startled, 51 refusing, 52 effort)
+ *   icon.tim       optional: icon of the chart and the tournament (16x16, 4 bits per pixel)
+ *   *skeleton.bin  pairs {object, parent}, one per bone
+ * The tables of the game have NUM_DIGIMON_NEW spare rows; dw_new_digimon_load fills them once,
+ * before the game starts. The model files are served as sectors past the end of the disc.
+ * Nothing from the game goes in the repository: the folders stay with the player.
+ *
+ * Keys of digimon.txt ("#" starts a comment; numbers in decimal or 0x..; "-" = none):
+ *   name       name shown in the game (up to 19 characters)
+ *   body       original species (1..65) that lends the animation layout: sounds, training
+ *              animations, eating distance, camera. Required
+ *   care       original species (1..62) that lends the raising data: hunger, sleep, stat
+ *              gains, evolution and 2D icon. Required
+ *   radius, height, type, level (1..6), special (up to 3), weight
+ *   moves      up to 16 techniques; the first uses animation 46, the second 47...
+ *   finisher, finisher_effect, finisher_power, finisher_reach   its own finisher (finishers.c); 200 in `moves` stands for it
+ *   gains      hp, mp, offense, defense, speed, brains gained when evolving into it
+ *   mouth      bone, x, y, z: origin of the techniques that `body` has no entry for
+ *   hit        move, bone, x, y, z: origin of one technique; one line for each. Bone 0 = the Digimon itself, that
+ *              faces -z. Without it, the ones that touch hit 2.5 times the radius ahead
+ *   drop       item, chance
+ *   map        for a model with its own skeleton: which bone of `body` moves each bone, from bone 1 (-1 = none,
+ *              -2 = its own standing animation). The animations that the model lacks are then made from
+ *              the ones of `body` when it is loaded (care_anims.c)
+ *   from, to   species that evolve into it and that it evolves into (expanded evolutions)
+ *   req        requirements: from, hp, mp, offense, defense, speed, brains, care mistakes, weight,
+ *              discipline, happiness, battles, techniques, flags (16 = at most that many mistakes)
+ *   banner     letters of its name in the tournament, in the game's own codes
+ *              (the US version keeps the table but draws no names there)
+ * What is left out comes from `care`.
+ *
+ * Compiled with the decomp (see tools/build_game.sh). */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <dirent.h>
+#include <dw/types.h>
+#include <dw/ids.h>
+#include <dw/params.h>
+#include <dw/entity.h>
+#include <dw/model.h>
+#include <dw/partner.h>
+#include <dw/evl.h>
+#include <dw/efe.h>
+#include <dw/move.h>
+#include "new_digimon.h"
+
+extern char *PTR_DIGIMON_FILE_NAMES[];
+extern int16_t ORIGINAL_DIGIMON_TYPES[];
+extern int8_t ITEM_TAKE_DISTANCE[];          /* by type - 1 */
+extern uint8_t DIGIMON_VLALL_SOUND_ID[], DIGIMON_VBALL_SOUND_ID[];
+extern int8_t TRN_TRAINING_ANIM_IDS[][2], TRN2_TRAINING_ANIM_IDS[][2];
+extern uint8_t STD_INTRO_DIGIMON_NAMES[][14], VS__INTRO_DIGIMON_NAMES[][14];
+
+#define MMD_MAX 0x40000                      /* 256 KB (0x18800 on the PS1); up to TIM_SECTOR sectors */
+#define TIM_SIZE 0x4800
+#define SECTOR_BASE 400000                   /* past any CD (at most ~333000), below 99:59:74 */
+#define SECTOR_STRIDE 256
+#define TIM_SECTOR 128
+#define VHB_SECTOR 160
+#define VHB_SIZE (7 * 2048)                  /* one entry of VBALL.VHB */
+#define DAILY_SECTOR 176
+#define DAILY_SIZE (15 * 2048)               /* one entry of VLALL.VHB */
+#define FIRST_MOVE_ANIM 0x2E
+
+typedef struct {
+	int used, care, body, has_icon;
+	uint16_t icon_colors[16];
+	uint8_t icon[128];
+	uint8_t *mmd, *tim, *vhb, *daily;
+	uint32_t mmd_size;
+	char daily_file[8];                      /* N180D */
+	char file[8];                            /* name the game asks for: N180 */
+	SkeletonBone bones[64];
+	int has_mouth, has_map;
+	int8_t map[64];
+	uint8_t from[16], to[16];                /* end in 0 */
+	EfeTechBoneOffset mouth;
+	struct { int move; EfeTechBoneOffset at; } hits[16];
+	int n_hits;
+} NewDigimon;
+#define OWN_FINISHER 200                     /* in the list `moves` */
+static NewDigimon *slots;                    /* outside .bss (16 MB limit of static data) */
+static FILE *err_log;
+static char err_path[1100];
+static int n_loaded;
+
+static void problem(const char *folder, const char *msg)
+{
+	fprintf(stderr, "[new digimon] %s: %s\n", folder, msg);
+	if (!err_log) err_log = fopen(err_path, "w");
+	if (err_log) fprintf(err_log, "%s: %s\n", folder, msg);
+}
+
+static uint8_t *read_all(const char *path, uint32_t max, uint32_t *size)
+{
+	FILE *f = fopen(path, "rb");
+	uint8_t *b;
+	long n;
+	if (!f) return NULL;
+	fseek(f, 0, SEEK_END); n = ftell(f); fseek(f, 0, SEEK_SET);
+	if (n <= 0 || (uint32_t)n > max || !(b = calloc(1, ((size_t)n + 2047) & ~(size_t)2047))) { fclose(f); return NULL; }
+	if (fread(b, 1, (size_t)n, f) != (size_t)n) { free(b); b = NULL; }
+	fclose(f);
+	*size = (uint32_t)n;
+	return b;
+}
+static uint32_t rd32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
+static int ends(const char *s, const char *e)
+{
+	size_t a = strlen(s), b = strlen(e);
+	return a >= b && !strcasecmp(s + a - b, e);
+}
+/* a sound bank: header (0xC20 bytes: one program) and samples, inside the file and its place in the sound memory */
+static uint8_t *read_voice(const char *path, uint32_t max, uint32_t samples)
+{
+	uint32_t sz, vb;
+	uint8_t *b = read_all(path, max, &sz), *out = NULL;
+	if (!b) return NULL;
+	vb = rd32(b + 4);
+	if (sz > 0x1000 && rd32(b) == 12 && rd32(b + 12) == 0x56414270 && vb <= 12 + 0x1000 && vb < sz && sz - vb <= samples && (out = calloc(1, max)) != NULL)
+		memcpy(out, b, sz);
+	free(b);
+	return out;
+}
+/* reads up to n numbers (decimal or 0x..); "-" = none = `none` */
+static int numbers(const char *s, int *out, int n, int none)
+{
+	int k = 0;
+	while (*s && k < n) {
+		char *e;
+		while (*s == ' ' || *s == ',' || *s == '\t') s++;
+		if (!*s) break;
+		if (*s == '-' && (s[1] < '0' || s[1] > '9')) { out[k++] = none; s++; continue; }
+		out[k] = (int)strtol(s, &e, 0);
+		if (e == s) break;
+		k++; s = e;
+	}
+	return k;
+}
+
+/* a row of every table, copied from the base species: body = who lent the skeleton and the
+ * animations; care = who lent the raising data */
+static void copy_rows(int t, int body, int care)
+{
+	int vx = RAISE_DATA[body].viewX, vy = RAISE_DATA[body].viewY, vz = RAISE_DATA[body].viewZ;
+	DIGIMON_DATA[t] = DIGIMON_DATA[care];
+	RAISE_DATA[t] = RAISE_DATA[care];
+	RAISE_DATA[t].viewX = vx; RAISE_DATA[t].viewY = vy; RAISE_DATA[t].viewZ = vz;
+	EVOLUTION_REQS[t] = EVOLUTION_REQS[care];
+	EVOLUTION_STATS_GAINS[t] = EVOLUTION_STATS_GAINS[care];
+	EVOLUTION_STATS_GAINS[t].targetDigimon = (int16_t)t;
+	EVOLUTION_PATHS[t - 1] = EVOLUTION_PATHS[care - 1];
+	ITEM_TAKE_DISTANCE[t - 1] = ITEM_TAKE_DISTANCE[body - 1];
+	DIGIMON_VLALL_SOUND_ID[t] = DIGIMON_VLALL_SOUND_ID[body];
+	DIGIMON_VBALL_SOUND_ID[t] = DIGIMON_VBALL_SOUND_ID[body];
+	ORIGINAL_DIGIMON_TYPES[t] = (int16_t)(ORIGINAL_DIGIMON_TYPES[body] < 0 ? body : ORIGINAL_DIGIMON_TYPES[body]);
+	memcpy(TRN_TRAINING_ANIM_IDS[t], TRN_TRAINING_ANIM_IDS[body], 2);
+	memcpy(TRN2_TRAINING_ANIM_IDS[t], TRN2_TRAINING_ANIM_IDS[body], 2);
+	memcpy(STD_INTRO_DIGIMON_NAMES[t], STD_INTRO_DIGIMON_NAMES[care], 14);
+	memcpy(VS__INTRO_DIGIMON_NAMES[t], VS__INTRO_DIGIMON_NAMES[care], 14);
+	DIGIMON_SKELETONS[t] = DIGIMON_SKELETONS[body];
+	PTR_DIGIMON_FILE_NAMES[t] = PTR_DIGIMON_FILE_NAMES[body];
+}
+
+static int anim_exists(const NewDigimon *d, int anim)
+{
+	uint32_t a = rd32(d->mmd + 4), n, off;
+	n = rd32(d->mmd + a) / 4;
+	if ((uint32_t)anim >= n || a + (uint32_t)anim * 4 + 4 > d->mmd_size) return 0;
+	off = rd32(d->mmd + a + anim * 4);
+	return off != 0 && a + off < d->mmd_size;
+}
+
+static void load_one(const char *root, const char *folder, int t)
+{
+	NewDigimon *d = &slots[t - NUM_DIGIMON_ORIG];
+	DigimonPara *p = &DIGIMON_DATA[t];
+	char path[1400], line[1024], msg[200], mmd[300] = "", tim[300] = "", skel[300] = "", vhb[300] = "", daily[300] = "";
+	uint8_t *sk;
+	uint32_t sz, tmd, nobj;
+	struct dirent *e;
+	DIR *dir;
+	FILE *f;
+	int i, bones, body = 0, care = 0, v[64], n;
+
+	snprintf(path, sizeof path, "%s/%s", root, folder);
+	if (!(dir = opendir(path))) return;
+	while ((e = readdir(dir)) != NULL) {
+		if (strlen(e->d_name) >= sizeof mmd) continue;
+		if (ends(e->d_name, ".MMD")) strcpy(mmd, e->d_name);
+		else if (ends(e->d_name, ".TIM") && strcasecmp(e->d_name, "icon.tim")) strcpy(tim, e->d_name);
+		else if (ends(e->d_name, "_daily.VHB")) strcpy(daily, e->d_name);
+		else if (ends(e->d_name, ".VHB")) strcpy(vhb, e->d_name);
+		else if (ends(e->d_name, "skeleton.bin")) strcpy(skel, e->d_name);
+	}
+	closedir(dir);
+	if (d->used) { problem(folder, "number already used by another folder; skipped"); return; }
+	if (!mmd[0] || !tim[0] || !skel[0]) { problem(folder, "missing the .MMD, the .TIM or the _skeleton.bin"); return; }
+
+	/* first pass: only what the rows are copied from */
+	snprintf(path, sizeof path, "%s/%s/digimon.txt", root, folder);
+	if (!(f = fopen(path, "r"))) { problem(folder, "missing digimon.txt"); return; }
+	while (fgets(line, sizeof line, f)) {
+		if (sscanf(line, " body = %d", &n) == 1) body = n;
+		if (sscanf(line, " care = %d", &n) == 1) care = n;
+	}
+	if (body < 1 || body >= NUM_PARTNER_DIGIMON || care < 1 || care >= NUM_EVOLVING_DIGIMON) {
+		fclose(f); problem(folder, "digimon.txt: body (1 to 65) and care (1 to 62) are required"); return;
+	}
+
+	snprintf(path, sizeof path, "%s/%s/%s", root, folder, mmd);
+	d->mmd = read_all(path, MMD_MAX, &d->mmd_size);
+	snprintf(path, sizeof path, "%s/%s/%s", root, folder, tim);
+	d->tim = read_all(path, TIM_SIZE, &sz);
+	if (!d->mmd || !d->tim || sz != TIM_SIZE || rd32(d->tim) != 0x10) {
+		snprintf(msg, sizeof msg, "the .MMD must have at most %d bytes and the .TIM exactly %d", MMD_MAX, TIM_SIZE);
+		fclose(f); problem(folder, msg); goto bad;
+	}
+	snprintf(path, sizeof path, "%s/%s/%s", root, folder, skel);
+	sk = read_all(path, 128, &sz);
+	bones = sk ? (int)sz / 2 : 0;
+	tmd = rd32(d->mmd);
+	if (!sk || bones < 1 || (d->mmd_size & 3) || (tmd & 3) || tmd > d->mmd_size - 12 ||
+	    (rd32(d->mmd + 4) & 3) || rd32(d->mmd + 4) > d->mmd_size - 4 || rd32(d->mmd + tmd) != 0x41) {
+		free(sk); fclose(f); problem(folder, "invalid model or skeleton"); goto bad;
+	}
+	nobj = rd32(d->mmd + tmd + 8);
+	for (i = 0; i < bones; i++) {
+		d->bones[i].objIndex = (int8_t)sk[i * 2];
+		d->bones[i].parentIndex = (int8_t)sk[i * 2 + 1];
+		if ((sk[i * 2] != 255 && sk[i * 2] >= nobj) || (sk[i * 2 + 1] != 255 && sk[i * 2 + 1] >= i)) {
+			free(sk); fclose(f); problem(folder, "the skeleton points to a part that does not exist"); goto bad;
+		}
+	}
+	free(sk);
+
+	if (vhb[0]) {
+		snprintf(path, sizeof path, "%s/%s/%s", root, folder, vhb);
+		if (!(d->vhb = read_voice(path, VHB_SIZE, 0x2800))) problem(folder, "the .VHB is not a battle voice (at most 14336 bytes, 10240 of samples)");
+	}
+	if (daily[0]) {
+		snprintf(path, sizeof path, "%s/%s/%s", root, folder, daily);
+		if (!(d->daily = read_voice(path, DAILY_SIZE, 0x7800))) problem(folder, "the _daily.VHB is not a daily voice (at most 30720 bytes)");
+		snprintf(d->daily_file, sizeof d->daily_file, "N%dD", t);
+	}
+	snprintf(path, sizeof path, "%s/%s/icon.tim", root, folder);
+	if ((sk = read_all(path, 0x1000, &sz)) != NULL) {
+		if (sz >= 192 && rd32(sk) == 0x10 && rd32(sk + 4) == 8 && rd32(sk + 8) == 44 && rd32(sk + 60) == (4 | 16 << 16)) {
+			memcpy(d->icon_colors, sk + 20, 32); memcpy(d->icon, sk + 64, 128);
+			d->has_icon = 1;
+		} else problem(folder, "icon.tim must be 16x16 with 16 colors");
+		free(sk);
+	}
+	copy_rows(t, body, care);
+	d->care = care; d->body = body;
+	memset(&EVOLUTION_REQS[t], 0xff, sizeof EVOLUTION_REQS[0]);
+	EVOLUTION_REQS[t].flags = 0;
+	memset(&EVOLUTION_PATHS[t - 1], 0xff, sizeof EVOLUTION_PATHS[0]);
+	snprintf(d->file, sizeof d->file, "N%d", t);
+	PTR_DIGIMON_FILE_NAMES[t] = d->file;
+	DIGIMON_SKELETONS[t] = d->bones;
+	p->boneCount = bones;
+
+	/* second pass: what is its own */
+	rewind(f);
+	while (fgets(line, sizeof line, f)) {
+		char *k = line, *val, *q;
+		line[strcspn(line, "#\r\n")] = 0;
+		if (!(val = strchr(line, '='))) continue;
+		*val++ = 0;
+		while (*k == ' ' || *k == '\t') k++;
+		for (q = k + strlen(k); q > k && (q[-1] == ' ' || q[-1] == '\t'); ) *--q = 0;
+		while (*val == ' ' || *val == '\t') val++;
+		for (q = val + strlen(val); q > val && (q[-1] == ' ' || q[-1] == '\t'); ) *--q = 0;
+		if (!strcmp(k, "name")) {
+			memset(p->name, 0, sizeof p->name);
+			strncpy(p->name, val, sizeof p->name - 1);
+			continue;
+		}
+		n = numbers(val, v, 64, !strcmp(k, "req") ? -1 : 0xff);
+		if (dw_finisher_key(t, k, val, v, n)) continue;
+		if (n < 1) continue;
+		if (!strcmp(k, "radius")) p->radius = (int16_t)v[0];
+		else if (!strcmp(k, "height")) p->height = (int16_t)(v[0] > 0 ? v[0] : 1);
+		else if (!strcmp(k, "type")) p->type = (uint8_t)v[0];
+		else if (!strcmp(k, "level")) p->level = (uint8_t)(v[0] < 1 ? 1 : v[0] > 6 ? 6 : v[0]);
+		else if (!strcmp(k, "special")) for (i = 0; i < 3; i++) p->special[i] = (uint8_t)(i < n && v[i] < 7 ? v[i] : 0xff);
+		else if (!strcmp(k, "drop")) { p->dropItem = (uint8_t)v[0]; if (n > 1) p->dropChance = (uint8_t)v[1]; }
+		else if (!strcmp(k, "moves")) for (i = 0; i < 16; i++) p->moves[i] = (uint8_t)(i < n && (v[i] < 0x71 || v[i] == OWN_FINISHER) ? v[i] : 0xff);
+		else if (!strcmp(k, "map") && n == bones - 1) {
+			d->has_map = 1;
+			for (i = 0; i < n; i++) d->map[i] = (int8_t)v[i];
+		} else if (!strcmp(k, "from") || !strcmp(k, "to")) {
+			uint8_t *l = k[0] == 'f' ? d->from : d->to;
+			for (i = 0; i < n && i < 15; i++) l[i] = (uint8_t)v[i];
+		} else if (!strcmp(k, "req") && n == 14) {
+			EvoRequirements *q = &EVOLUTION_REQS[t];
+			int16_t *r = (int16_t *)q;
+			for (i = 0; i < 13; i++) r[i] = (int16_t)v[i];
+			q->flags = (uint8_t)v[13];
+		}
+		else if (!strcmp(k, "weight")) RAISE_DATA[t].defaultWeight = (uint8_t)v[0];
+		else if (!strcmp(k, "gains") && n == 6) {
+			EvoStatsGains *g = &EVOLUTION_STATS_GAINS[t];
+			g->hp = (int16_t)v[0]; g->mp = (int16_t)v[1]; g->offense = (int16_t)v[2];
+			g->defense = (int16_t)v[3]; g->speed = (int16_t)v[4]; g->brains = (int16_t)v[5];
+		} else if (!strcmp(k, "mouth") && n == 4 && v[0] >= 0 && v[0] < bones) {
+			d->has_mouth = 1;
+			d->mouth.type = (int16_t)t;
+			memcpy(&d->mouth.offset, (int16_t[4]){ (int16_t)v[0], (int16_t)v[1], (int16_t)v[2], (int16_t)v[3] }, 8);
+		} else if (!strcmp(k, "hit") && n == 5 && d->n_hits < 16 && v[1] >= 0 && v[1] < bones) {
+			d->hits[d->n_hits].move = v[0];
+			d->hits[d->n_hits].at.type = (int16_t)t;
+			memcpy(&d->hits[d->n_hits++].at.offset, (int16_t[4]){ (int16_t)v[1], (int16_t)v[2], (int16_t)v[3], (int16_t)v[4] }, 8);
+		} else if (!strcmp(k, "banner")) {
+			memset(STD_INTRO_DIGIMON_NAMES[t], 0, 14);
+			for (i = 0; i < n && i < 13; i++) STD_INTRO_DIGIMON_NAMES[t][i] = (uint8_t)v[i];
+			memcpy(VS__INTRO_DIGIMON_NAMES[t], STD_INTRO_DIGIMON_NAMES[t], 14);
+		}
+	}
+	fclose(f);
+	for (i = 0; i < 16; i++) if (p->moves[i] == OWN_FINISHER) p->moves[i] = (uint8_t)dw_own_finisher(t);
+	for (i = 0; i < 16; i++) {
+		if (p->moves[i] != 0xff && !anim_exists(d, FIRST_MOVE_ANIM + i)) {
+			snprintf(msg, sizeof msg, "move %d removed: the model has no animation %d", i + 1, FIRST_MOVE_ANIM + i);
+			problem(folder, msg);
+			p->moves[i] = 0xff;
+		}
+	}
+	d->used = 1;
+	n_loaded++;
+	fprintf(stderr, "[new digimon] %d %s: %d bones, %u bytes\n", t, p->name, bones, d->mmd_size);
+	return;
+bad:
+	free(d->mmd); free(d->tim);
+	d->mmd = d->tim = NULL;
+}
+
+int dw_new_digimon_load(const char *root)
+{
+	struct dirent *e;
+	DIR *dir;
+	int t;
+
+	if (slots || !(slots = calloc(NUM_DIGIMON_NEW, sizeof *slots))) return 0;
+	/* empty slots behave as Agumon, so a save whose species was removed still opens;
+	 * with a blank name the test panel does not list them */
+	for (t = NUM_DIGIMON_ORIG; t < NUM_DIGIMON; t++) {
+		copy_rows(t, 3, 3);
+		DIGIMON_DATA[t].name[0] = 0;
+		slots[t - NUM_DIGIMON_ORIG].care = 3;
+	}
+	if (!(dir = opendir(root))) return 0;
+	snprintf(err_path, sizeof err_path, "%s/problems.txt", root);
+	remove(err_path);
+	while ((e = readdir(dir)) != NULL) {
+		char *end;
+		long n = strtol(e->d_name, &end, 10);
+		if (end == e->d_name || *end != '_') continue;
+		if (n < NUM_DIGIMON_ORIG || n >= NUM_DIGIMON) {
+			char m[80];
+			snprintf(m, sizeof m, "the number must be from %d to %d", NUM_DIGIMON_ORIG, NUM_DIGIMON - 1);
+			problem(e->d_name, m);
+			continue;
+		}
+		load_one(root, e->d_name, (int)n);
+	}
+	closedir(dir);
+	if (err_log) { fclose(err_log); err_log = NULL; }
+	return n_loaded;
+}
+
+/* ---- for the port's own parts ---- */
+static const NewDigimon *get(int t) { return slots && t >= NUM_DIGIMON_ORIG && t < NUM_DIGIMON && slots[t - NUM_DIGIMON_ORIG].used ? &slots[t - NUM_DIGIMON_ORIG] : NULL; }
+const uint16_t *dw_new_species_icon(int t, const uint8_t **pixels)
+{
+	const NewDigimon *d = get(t);
+	if (!d || !d->has_icon) return NULL;
+	if (pixels) *pixels = d->icon;
+	return d->icon_colors;
+}
+char *dwOwnVoice(int32_t t) { const NewDigimon *d = get(t); return d && d->vhb ? (char *)d->file : NULL; }
+char *dwOwnDailyVoice(int32_t t) { const NewDigimon *d = get(t); return d && d->daily ? (char *)d->daily_file : NULL; }
+int dw_new_species(int t) { return get(t) != NULL; }
+int dw_new_species_body(int t, const int8_t **map)
+{
+	const NewDigimon *d = get(t);
+	if (!d || !d->has_map) return 0;
+	*map = d->map;
+	return d->body;
+}
+uint8_t *dw_new_species_model(int t, uint32_t *size) { const NewDigimon *d = get(t); if (!d) return NULL; *size = d->mmd_size; return d->mmd; }
+int dw_new_species_link(int from, int to)
+{
+	const NewDigimon *a = get(from), *b = get(to);
+	return (a && strchr((const char *)a->to, to)) || (b && strchr((const char *)b->from, from));
+}
+
+/* ---- hooks called by the game ---- */
+static uint8_t *big_buffer(uint8_t **b)
+{
+	if (!*b && !(*b = calloc(1, MMD_MAX))) { fprintf(stderr, "[new digimon] out of memory\n"); exit(1); }
+	return *b;
+}
+uint8_t *dwPartnerModelBuffer(void) { static uint8_t *b; return big_buffer(&b); }
+uint8_t *dwStageModelBuffer(void) { static uint8_t *b; return big_buffer(&b); }
+
+int32_t dwDigimonFigure(int32_t type)
+{
+	return type >= NUM_DIGIMON_ORIG && type < NUM_DIGIMON && slots ? slots[type - NUM_DIGIMON_ORIG].care : type;
+}
+
+/* Where an attack comes out (and, for the ones that touch, where it hits: far ahead, over the target).
+ * The disc has a list of species for each attack; a new one brings its own (`hit`, `mouth`). */
+int16_t *dwNewTechOrigin(int32_t type)
+{
+	extern EfeSlot *EFE_DATA_ITERATOR;
+	static EfeTechBoneOffset touch;
+	const NewDigimon *d = get(type);
+	int move = EFE_DATA_ITERATOR->effectId - 0x100, k;
+	if (!d) return NULL;
+	for (k = 0; k < d->n_hits; k++) if (d->hits[k].move == move) return (int16_t *)&d->hits[k].at;
+	if (move >= 0 && move < NUM_MOVES_ORIG && MOVE_DATA[move].range == 1) {
+		int16_t ahead[4] = { 0, 0, (int16_t)(-DIGIMON_DATA[type].height / 2), (int16_t)(-DIGIMON_DATA[type].radius * 5 / 2) };
+		touch.type = (int16_t)type;
+		memcpy(&touch.offset, ahead, 8);
+		return (int16_t *)&touch;
+	}
+	return d->has_mouth ? (int16_t *)&d->mouth : NULL;
+}
+
+/* `file` comes with ALLTIM.TIM, where each original species has 9 sectors */
+int32_t dwDigimonTexture(int32_t type, char *file)
+{
+	if (type < NUM_DIGIMON_ORIG || !slots) return type * 9;
+	if (!slots[type - NUM_DIGIMON_ORIG].used) return 3 * 9;
+	sprintf(file, "%s.TIM", slots[type - NUM_DIGIMON_ORIG].file);
+	return 0;
+}
+
+int32_t dwLookupNewFile(char *name, uint32_t *size)
+{
+	int t;
+	if (!slots || name[0] != 'N' || name[1] < '0' || name[1] > '9') return 0;
+	t = atoi(name + 1) - NUM_DIGIMON_ORIG;
+	if (t < 0 || t >= NUM_DIGIMON_NEW || !slots[t].used) return 0;
+	if (ends(name, ".MMD")) { *size = slots[t].mmd_size; return SECTOR_BASE + t * SECTOR_STRIDE; }
+	if (ends(name, ".TIM")) { *size = TIM_SIZE; return SECTOR_BASE + t * SECTOR_STRIDE + TIM_SECTOR; }
+	if (ends(name, "D.VHB")) {
+		if (!slots[t].daily) return 0;
+		*size = DAILY_SIZE;
+		return SECTOR_BASE + t * SECTOR_STRIDE + DAILY_SECTOR;
+	}
+	if (ends(name, ".VHB") && slots[t].vhb) { *size = VHB_SIZE; return SECTOR_BASE + t * SECTOR_STRIDE + VHB_SECTOR; }
+	return 0;
+}
+
+int dw_new_digimon_sector(uint32_t lba, uint8_t *out)
+{
+	uint32_t s, off, size;
+	const uint8_t *src;
+	NewDigimon *d;
+	if (lba < SECTOR_BASE || lba >= SECTOR_BASE + NUM_DIGIMON_NEW * SECTOR_STRIDE || !slots) return 0;
+	d = &slots[(lba - SECTOR_BASE) / SECTOR_STRIDE];
+	s = (lba - SECTOR_BASE) % SECTOR_STRIDE;
+	memset(out, 0, 2048);
+	if (!d->used) return 1;
+	src = s >= DAILY_SECTOR ? d->daily : s >= VHB_SECTOR ? d->vhb : s >= TIM_SECTOR ? d->tim : d->mmd;
+	size = s >= DAILY_SECTOR ? DAILY_SIZE : s >= VHB_SECTOR ? VHB_SIZE : s >= TIM_SECTOR ? TIM_SIZE : d->mmd_size;
+	off = (s >= DAILY_SECTOR ? s - DAILY_SECTOR : s >= VHB_SECTOR ? s - VHB_SECTOR : s >= TIM_SECTOR ? s - TIM_SECTOR : s) * 2048;
+	if (src && off < size) memcpy(out, src + off, size - off < 2048 ? size - off : 2048);
+	return 1;
+}
+
+uint32_t dw_new_digimon_find(const char *name, uint32_t *size) { return (uint32_t)dwLookupNewFile((char *)name, size); }
+
+/* Evolution scene. The original loads the voice of the new species before the old one cries, so the old one
+ * cried with the voice of the other. Here it is loaded when the cry is over, long before the new one appears
+ * (frame 0x11C). A buffer of its own: the scene keeps its data in the general one. */
+void loadVHBFile(int32_t vabId, char *name, uint8_t *buffer, int32_t offset, int32_t sectors);
+void dwEvolutionVoice(int32_t type, int32_t frame, int32_t busy)
+{
+	static uint8_t battle[7 * 2048], daily[15 * 2048];
+	static int32_t loaded;
+	int32_t id = 15;
+	if (frame < 0xA8) { loaded = 0; return; }        /* the cry starts at 0x6A */
+	if (loaded || (busy && frame < 0x11B)) return;   /* not while the model is being read */
+	loaded = 1;
+	if (dwOwnVoice(type)) loadVHBFile(4, dwOwnVoice(type), battle, 0, 7);
+	else loadVHBFile(4, "VBALL", battle, DIGIMON_VBALL_SOUND_ID[type] * 7, 7);
+	if (dwOwnDailyVoice(type)) { loadVHBFile(3, dwOwnDailyVoice(type), daily, 0, 15); return; }
+	if (type < NUM_PARTNER_DIGIMON || DIGIMON_VLALL_SOUND_ID[type]) id = DIGIMON_VLALL_SOUND_ID[type];
+	loadVHBFile(3, "VLALL", daily, id * 15, 15);
+}
