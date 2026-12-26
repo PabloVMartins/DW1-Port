@@ -4,6 +4,7 @@
 #include "../platform/config.h"
 #include "../platform/test_panel.h"
 #include "../platform/settings.h"
+#include "../platform/updater.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -739,24 +740,84 @@ static void page_mods(Ui *ui, float y)
     dw_cfg.mod_test_panel = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_test_panel);
 }
 
+static const char *update_error(int code)
+{
+    if (code == DW_UP_WRITE) return T("Não consegui gravar na pasta do jogo.", "Could not write to the game folder.");
+    if (code == DW_UP_DAMAGED) return T("O arquivo baixado veio danificado. Tente de novo.", "The downloaded file is damaged. Try again.");
+    return T("O download falhou. Confira a internet e tente de novo.", "The download failed. Check the connection and try again.");
+}
+
+/* sidebar card: this version and, when there is one, the button of the newer version */
+static void version_card(Ui *ui)
+{
+    char s[80];
+    int offer = ui->up_state >= UP_AVAILABLE;
+    float h = offer ? 72 : 40;
+    const char *st = T("experimental", "experimental");
+    rrect(10, 558, 200, h, 10, 0x2A2412, 255);
+    rrect(10, 558, 4, h, 2, C_YELLOW, 255);
+    if (!offer) {
+        if (ui->up_state == UP_CHECKING) st = T("verificando...", "checking...");
+        if (ui->up_state == UP_CURRENT) st = T("atualizado", "up to date");
+        snprintf(s, sizeof s, "v%s", ui->version);
+        text(F_REG, 12, 26 + text(F_BOLD, 13.5f, 26, 583, C_YELLOW, 0, s) + 10, 583, C_MUTED, 0, st);
+        return;
+    }
+    if (ui->up_state == UP_DOWNLOADING) {
+        snprintf(s, sizeof s, T("Baixando v%s  %d%%", "Downloading v%s  %d%%"), ui->up_version, ui->up_pct);
+        text(F_BOLD, 12.5f, 26, 583, C_TEXT, 0, s);
+        rrect(26, 602, 172, 8, 4, C_PANEL2, 255);
+        if (ui->up_pct > 0) rrect(26, 602, 172 * (float)ui->up_pct / 100.0f, 8, 4, C_YELLOW, 255);
+        return;
+    }
+    snprintf(s, sizeof s, ui->up_state == UP_FAILED ? T("A atualização falhou", "The update failed") : T("v%s disponível", "v%s available"), ui->up_version);
+    text(F_BOLD, 12.5f, 26, 578, ui->up_state == UP_FAILED ? C_RED : C_YELLOW, 0, s);
+    if (button(22, 590, 88, 30, ui->up_state == UP_FAILED ? T("De novo", "Try again") : T("Atualizar", "Update"), 1) && !ui->installing) ui->action = UI_UPDATE;
+    if (button(114, 590, 92, 30, T("Novidades", "News"), 0)) ui->action = UI_UPDATE_NOTES;
+}
+
+static void update_row(Ui *ui, float y)
+{
+    char s[160];
+    const char *d = s;
+    float bw = 150;
+    switch (ui->up_state) {
+    case UP_CHECKING: d = T("Verificando...", "Checking..."); break;
+    case UP_CURRENT: d = T("Você já tem a versão mais nova", "You have the newest version"); break;
+    case UP_OFFLINE: d = T("Não consegui verificar. Confira a internet", "Could not check. Check the connection"); break;
+    case UP_AVAILABLE: snprintf(s, sizeof s, T("Versão %s disponível. Seus saves são mantidos", "Version %s available. Your saves are kept"), ui->up_version); break;
+    case UP_DOWNLOADING: d = T("Baixando. O menu fecha e abre de novo sozinho", "Downloading. The menu closes and opens again by itself"); break;
+    case UP_FAILED: d = update_error(ui->up_err); break;
+    default: d = T("Procura uma versão nova no GitHub", "Looks for a newer version on GitHub"); break;
+    }
+    row(y, T("Procurar atualizações ao abrir", "Look for updates on start"), d);
+    dw_cfg.check_updates = segmented(MAIN_X + MAIN_W - bw - 12, y + 10, onoff, 2, dw_cfg.check_updates);
+    if (ui->up_state == UP_CHECKING || ui->up_state == UP_DOWNLOADING) return;
+    if (ui->up_state >= UP_AVAILABLE) {
+        if (button(MAIN_X + MAIN_W - bw, y + 10, bw, 34, T("Atualizar", "Update"), 1) && !ui->installing) ui->action = UI_UPDATE;
+    } else if (button(MAIN_X + MAIN_W - bw, y + 10, bw, 34, T("Verificar agora", "Check now"), 0)) ui->action = UI_UPDATE_CHECK;
+}
+
 static void page_about(Ui *ui, float y)
 {
     char s[160];
-    y = lang_row(y) + 12;
+    y = lang_row(y) - 16;
+    update_row(ui, y);
+    y += 78;
     snprintf(s, sizeof s, T("Port nativo para Windows · versão %s", "Native port for Windows · version %s"), ui->version);
     text(F_BOLD, 17, MAIN_X, y + 6, C_TEXT, 0, s);
     text(F_REG, 13.5f, MAIN_X, y + 36, C_MUTED, 0, T("O código vem da decompilação jype0/dw_decomp, com 60 fps e correções do dw1horizon.", "The code comes from the jype0/dw_decomp decompilation, with 60 fps and fixes from dw1horizon."));
     text(F_REG, 13.5f, MAIN_X, y + 58, C_MUTED, 0, T("Gráficos, som, CD, vídeos e memory card do PlayStation foram reimplementados.", "The PlayStation's graphics, sound, CD, movies and memory card were reimplemented."));
     text(F_REG, 13.5f, MAIN_X, y + 80, C_MUTED, 0, T("Nada do jogo acompanha o port: os dados vêm da sua própria cópia do disco.", "Nothing from the game ships with the port: the data comes from your own copy of the disc."));
-    y += 120;
+    y += 98;
     rrect(MAIN_X, y, MAIN_W, 70, 12, C_PANEL, 255);
     text(F_MED, 14, MAIN_X + 22, y + 30, C_TEXT, 0, T("Código-fonte", "Source code"));
     text(F_REG, 13, MAIN_X + 22, y + 52, C_CYAN, 0, ui->url);
     if (button(MAIN_X + MAIN_W - 150, y + 18, 130, 34, T("Abrir", "Open"), 0)) ui->action = UI_OPEN_URL;
-    y += 104;
+    y += 96;
     section(y, T("ATALHOS NO JOGO", "IN-GAME SHORTCUTS"), NULL, 0, ui);
     text(F_REG, 13.5f, MAIN_X, y + 30, C_TEXT, 0, T("F1 ou Select  configurações     Alt+Enter  tela cheia     F12  foto da tela     Shift ao abrir  este menu", "F1 or Select  settings     Alt+Enter  fullscreen     F12  screenshot     Shift on start  this menu"));
-    y += 66;
+    y += 38;
     text(F_REG, 11.5f, MAIN_X, y + 20, C_DIM, 0, T("Digimon World © Bandai. Fontes Poppins e Archivo Black (SIL Open Font License).", "Digimon World © Bandai. Poppins and Archivo Black fonts (SIL Open Font License)."));
 }
 
@@ -830,14 +891,7 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
         text(F_REG, 11, 24, 534, 0xBFE6F2, 0, "PabloVMartins/DW1-Port");
         if (hv && in->mclick) ui->action = UI_OPEN_URL;
     }
-    {
-        char s[48];
-        rrect(10, 558, 200, 40, 10, 0x2A2412, 255);
-        rrect(10, 558, 4, 40, 2, C_YELLOW, 255);
-        snprintf(s, sizeof s, "v%s", ui->version);
-        text(F_BOLD, 13.5f, 26, 583, C_YELLOW, 0, s);
-        text(F_REG, 12, 26 + text_w(F_BOLD, 13.5f, s) + 10, 583, C_MUTED, 0, T("experimental", "experimental"));
-    }
+    version_card(ui);
 
     /* cabecalho */
     text(F_BOLD, 30, MAIN_X, 66, C_TEXT, 0, page_names[ui->page]);
@@ -910,9 +964,11 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
             text(F_BOLD, 16, bx + 95, by + 27, can ? C_DARK : C_DIM, 1, lb);
             if (can && clicked(bx, by, 190, 42)) ui->action = UI_INSTALL;
         } else {
-        rrect_grad(bx, by, 190, 42, 10, hv ? 0xFFD54A : C_YELLOW, hv ? 0xFF8C2A : C_ORANGE);
-        tri(bx + 62, by + 14, bx + 62, by + 28, bx + 74, by + 21, C_DARK);
-        text(F_BOLD, 16, bx + 84, by + 27, C_DARK, 0, T("Jogar", "Play"));
+        int off = ui->up_state == UP_DOWNLOADING;   /* the update is about to close the launcher */
+        if (off) rrect(bx, by, 190, 42, 10, C_PANEL2, 255);
+        else rrect_grad(bx, by, 190, 42, 10, hv ? 0xFFD54A : C_YELLOW, hv ? 0xFF8C2A : C_ORANGE);
+        tri(bx + 62, by + 14, bx + 62, by + 28, bx + 74, by + 21, off ? C_DIM : C_DARK);
+        text(F_BOLD, 16, bx + 84, by + 27, off ? C_DIM : C_DARK, 0, T("Jogar", "Play"));
         if (clicked(bx, by, 190, 42)) ui->action = UI_PLAY;
         }
     }

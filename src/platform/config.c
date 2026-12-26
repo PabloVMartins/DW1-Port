@@ -37,6 +37,7 @@ DwConfig dw_cfg = {
     0,   /* mod_test_panel */
     0,   /* new_species */
     { "", "" }, /* disc_path */
+    1,   /* check_updates */
     -1   /* language: auto */
 };
 
@@ -67,6 +68,8 @@ void dw_config_save(const char *path)
         "show_launcher = %d\n"
         "; menu language: auto (from the system), pt, en\n"
         "language = %s\n"
+        "; 1 = the menu looks for a newer version on GitHub when it opens\n"
+        "check_updates = %d\n"
         "; original, or expanded: new Digimon built from your other discs, with a memory card of its own\n"
         "mode = %s\n\n"
         "[window]\n"
@@ -110,7 +113,7 @@ void dw_config_save(const char *path)
         "[keyboard]\n"
         "; key names as in SDL (e.g. Up, Return, Space, Left Shift, Keypad 8);\n"
         "; more than one key per button, separated by commas\n",
-        dw_cfg.show_launcher, dw_cfg.language == 0 ? "pt" : dw_cfg.language == 1 ? "en" : "auto", dw_cfg.new_species ? "expanded" : "original", dw_cfg.window_scale, dw_cfg.fullscreen, dw_cfg.smooth_filter,
+        dw_cfg.show_launcher, dw_cfg.language == 0 ? "pt" : dw_cfg.language == 1 ? "en" : "auto", dw_cfg.check_updates, dw_cfg.new_species ? "expanded" : "original", dw_cfg.window_scale, dw_cfg.fullscreen, dw_cfg.smooth_filter,
         dw_cfg.resolution, dw_cfg.smooth_60, dw_cfg.widescreen, dw_cfg.software_render, dw_cfg.mod_expanded, dw_cfg.mod_bonus_super, dw_cfg.mod_run, dw_cfg.mod_battle_speed, dw_cfg.mod_sprite_npcs, dw_cfg.mod_test_panel, dw_cfg.sound, dw_cfg.volume, dw_cfg.video_volume, dw_cfg.videos);
     for (i = 0; i < DW_NBUTTONS; i++) fprintf(f, "%s = %s\n", dw_cfg_button_names[i], dw_cfg.keys[i]);
     fprintf(f, "\n[controller]\n"
@@ -143,6 +146,7 @@ void dw_config_load(const char *path)
         n = atoi(v);
         if (!strcmp(sec, "general")) {
             if (!strcmp(k, "show_launcher")) dw_cfg.show_launcher = n != 0;
+            else if (!strcmp(k, "check_updates")) dw_cfg.check_updates = n != 0;
             else if (!strcmp(k, "mode")) dw_cfg.new_species = !strcmp(v, "expanded");
             else if (!strcmp(k, "language")) dw_cfg.language = !strcmp(v, "pt") ? 0 : !strcmp(v, "en") ? 1 : -1;
         } else if (!strcmp(sec, "mods")) {

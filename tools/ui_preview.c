@@ -58,6 +58,10 @@ int main(int argc, char **argv)
         if (st[0] == '2') { snprintf(ui.rom[0].path, sizeof ui.rom[0].path, "Z:\\Jogos\\Outro Jogo.bin"); ui.rom[0].state = 3; }
         if (st[0] == '3') { snprintf(ui.rom[0].path, sizeof ui.rom[0].path, "Z:\\Jogos\\Emuladores\\PS1\\Rom\\Digimon World 1.bin"); ui.rom[0].state = 1; ui.installing = 1; ui.inst_pct = 43; }
     }
+    if (getenv("UI_UPDATE")) {   /* UP_* state of the updates */
+        ui.up_state = atoi(getenv("UI_UPDATE")); ui.up_pct = 43; ui.up_err = 1;
+        snprintf(ui.up_version, sizeof ui.up_version, "0.9.58");
+    }
     if (getenv("UI_EXPANDED")) {   /* expanded mode: 0 = ready, 1 = discs still missing, 2 = one of them wrong, 3 = installing, 4 = failed */
         int st = atoi(getenv("UI_EXPANDED"));
         dw_cfg.new_species = 1;

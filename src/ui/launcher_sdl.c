@@ -10,6 +10,7 @@
 #include "../platform/config.h"
 #include "../platform/version.h"
 #include "../platform/converter.h"
+#include "../platform/updater.h"
 
 #ifdef DW_HAVE_SDL3
 #include <SDL3/SDL.h>
@@ -201,6 +202,31 @@ static void ask_discs(Ui *ui, const char *species, SDL_Window *win)
     if (ui->nrom) SDL_StartTextInput(win); else SDL_StopTextInput(win);
 }
 
+/* updates: one thread at a time, first to look for a version, later to download it */
+static struct { DwUpdate info; char folder[1024], setup[1200]; int fetch; volatile int done, rc, pct; } upd;
+static int SDLCALL update_thread(void *arg)
+{
+    (void)arg;
+    if (upd.fetch) upd.rc = dw_update_fetch(&upd.info, upd.folder, &upd.pct, upd.setup, sizeof upd.setup);
+    else {
+        int k;
+        upd.rc = dw_update_check(DW_VERSION, &upd.info);
+        for (k = 0; k < 20 && !dw_update_cleanup(upd.folder); k++) SDL_Delay(250);   /* the installer that opened us is still closing */
+    }
+    upd.done = 1;
+    return 0;
+}
+
+static SDL_Thread *update_start(Ui *ui, int fetch)
+{
+    SDL_Thread *t;
+    upd.fetch = fetch; upd.done = 0; upd.rc = 0; upd.pct = 0;
+    t = SDL_CreateThread(update_thread, "update", NULL);
+    ui->up_pct = 0; ui->up_err = DW_UP_NETWORK;
+    ui->up_state = !t ? (fetch ? UP_FAILED : UP_OFFLINE) : fetch ? UP_DOWNLOADING : UP_CHECKING;
+    return t;
+}
+
 int dw_launcher_run(const char *ini_path, int data_ok)
 {
     SDL_Window *win;
@@ -210,7 +236,7 @@ int dw_launcher_run(const char *ini_path, int data_ok)
     uint32_t *fb = NULL;
     int tw = 0, th = 0, result = -1, mdown = 0, trig[2] = { 0, 0 }, child_on = 0;
     Child child;
-    SDL_Thread *inst_thr = NULL;
+    SDL_Thread *inst_thr = NULL, *up_thr = NULL;
     char folder[1024], species[1100];
     int mode;
     Ui ui;
@@ -245,6 +271,8 @@ int dw_launcher_run(const char *ini_path, int data_ok)
     snprintf(species, sizeof species, "%s/New Digimon", folder);
     ask_discs(&ui, species, win);
     mode = dw_cfg.new_species;
+    snprintf(upd.folder, sizeof upd.folder, "%s", folder);
+    if (dw_cfg.check_updates) up_thr = update_start(&ui, 0);
 
     while (result < 0) {
         SDL_Event e;
@@ -254,7 +282,7 @@ int dw_launcher_run(const char *ini_path, int data_ok)
         const char *padname = NULL;
         float scale;
         memset(&in, 0, sizeof in);
-        SDL_WaitEventTimeout(NULL, ui.installing ? 100 : 250);      /* redraws only on events (or 4x per second) */
+        SDL_WaitEventTimeout(NULL, ui.installing || up_thr ? 100 : 250);      /* redraws only on events (or 4x per second) */
         while (SDL_PollEvent(&e)) {
             switch (e.type) {
             case SDL_EVENT_QUIT: result = 0; break;
@@ -339,7 +367,23 @@ int dw_launcher_run(const char *ini_path, int data_ok)
                 else ui.inst_err = job.rc;
             }
         }
+        if (up_thr) {
+            ui.up_pct = upd.pct;
+            if (upd.done) {
+                SDL_WaitThread(up_thr, NULL);
+                up_thr = NULL;
+                if (!upd.fetch) {
+                    ui.up_state = upd.rc > 0 ? UP_AVAILABLE : upd.rc == 0 ? UP_CURRENT : UP_OFFLINE;
+                    snprintf(ui.up_version, sizeof ui.up_version, "%s", upd.info.version);
+                } else if (upd.rc == DW_UP_OK && !ui.installing) {   /* the installer waits for this process to end */
+                    dw_config_save(ini_path);
+                    if (dw_update_run(upd.setup)) { result = 0; break; }
+                    ui.up_state = UP_FAILED; ui.up_err = DW_UP_WRITE;
+                } else { ui.up_state = UP_FAILED; ui.up_err = upd.rc; }
+            }
+        }
         ui_frame(&ui, fb, pw, ph, scale, &in);
+        if (ui.up_state == UP_DOWNLOADING && (ui.action == UI_PLAY || ui.action == UI_PLAY_DEBUG || ui.action == UI_INSTALL)) ui.action = UI_NONE;
         if (mode != dw_cfg.new_species) { mode = dw_cfg.new_species; ask_discs(&ui, species, win); card_info(&ui); }
         if ((!ui.data_ok || ui.need_species) && (ui.action == UI_PLAY || ui.action == UI_PLAY_DEBUG)) ui.action = UI_NONE;
         switch (ui.action) {
@@ -397,6 +441,13 @@ int dw_launcher_run(const char *ini_path, int data_ok)
             SDL_OpenURL(shots);
             break; }
         case UI_OPEN_URL: SDL_OpenURL(REPO_URL); break;
+        case UI_UPDATE: if (!up_thr && ui.up_state >= UP_AVAILABLE) up_thr = update_start(&ui, 1); break;
+        case UI_UPDATE_CHECK: if (!up_thr) up_thr = update_start(&ui, 0); break;
+        case UI_UPDATE_NOTES: {
+            char u[160];
+            snprintf(u, sizeof u, REPO_URL "/releases/tag/v%s", ui.up_version);
+            SDL_OpenURL(u);
+            break; }
         case UI_BACKUP_CARD: backup_card(&ui); card_info(&ui); break;
         }
         SDL_UpdateTexture(tex, NULL, fb, pw * 4);

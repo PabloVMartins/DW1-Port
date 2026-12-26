@@ -270,7 +270,7 @@ int main(int argc, char **argv)
     PsxExeInfo info;
     int i, have_disc = 0, card_given = 0;
     static char installed[1024];
-    int launcher_done = 0, has_opts = 0, gpu_threads_opt = 0, record_debug = 0, child = 0;
+    int launcher_done = 0, has_opts = 0, updated = 0, gpu_threads_opt = 0, record_debug = 0, child = 0;
     const char *replay_path = NULL;
 
     if (argc >= 3 && !strcmp(argv[1], "--verify")) { extern int dw_verify_image(const char *); return dw_verify_image(argv[2]); }
@@ -358,7 +358,7 @@ int main(int argc, char **argv)
     if (dw_psx_ram_init()) { fprintf(stderr, "[port] failed to reserve the PS1 memory\n"); return 1; }
     { extern void dw_nullpage_install(void); dw_nullpage_install(); }
     { extern void dw_watchdog_start(void); dw_watchdog_start(); }
-    for (i = 1; i < argc; i++) if (argv[i][0] == '-' && argv[i][1] == '-') has_opts = 1;
+    for (i = 1; i < argc; i++) { if (!strcmp(argv[i], "--updated")) updated = 1; else if (argv[i][0] == '-' && argv[i][1] == '-') has_opts = 1; }   /* --updated: opened again by the installer after an update */
     for (i = 1; i + 1 < argc; i++)   /* first the settings of the recording; the other options can still change them */
         if (!strcmp(argv[i], "--replay")) {
             replay_path = argv[i + 1]; ini_locked = 1;
@@ -369,6 +369,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--png") && i + 1 < argc) ppm_out = argv[++i];
         else if (!strcmp(argv[i], "--debug")) dw_debug = 1;
         else if (!strcmp(argv[i], "--record-debug")) { }
+        else if (!strcmp(argv[i], "--updated")) { }
         else if (!strcmp(argv[i], "--child")) { }   /* opened by the launcher, which stays minimized */
         else if (!strcmp(argv[i], "--lang") && i + 1 < argc) { extern int dw_tx_off; dw_tx_off = !strcmp(argv[++i], "en"); }
         else if (!strcmp(argv[i], "--window")) windowed = 1;
@@ -439,7 +440,7 @@ int main(int argc, char **argv)
 #else
     {   /* settings window before the game (only when opened without options) */
         extern int dw_launcher_run(const char *, int), dw_launcher_shift(void);
-        if (windowed && !has_opts && !launcher_done && (dw_cfg.show_launcher || dw_launcher_shift() || (dw_cfg.new_species && !dw_species_ready(species_dir)))) {
+        if (windowed && !has_opts && !launcher_done && (dw_cfg.show_launcher || updated || dw_launcher_shift() || (dw_cfg.new_species && !dw_species_ready(species_dir)))) {
             fprintf(stderr, "[port] menu inicial\n");
             {
                 int lr = dw_launcher_run(ini, exe != NULL);
