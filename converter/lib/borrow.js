@@ -119,7 +119,7 @@ export function fitter({ map, size, tail, head, arms, legs, hisLoose }) {
   }
   // Walking: the hips and the ankles go where they go in the other species, and each foot leans only until its claws touch
   // the ground (those of the other one go through it).
-  function stride(M, c, rest, G, g, g0) {
+  function stride(M, c, rest, G, g, g0, narrow = 1) {
     const o = copy(c), at = (m, q, f) => A.world(m, q.r[f], q.l[f]), R0 = at(M, rest, 1), H0 = at(G, g0, 1), his = (b) => map[b - 1];
     const back = legs.reduce((t, L) => t + R0[L[2]].t[2] - R0[1].t[2] - size * (H0[his(L[2])].t[2] - H0[map[0]].t[2]), 0) / legs.length;
     for (let f = 1; f <= c.N; f++) {
@@ -127,14 +127,13 @@ export function fitter({ map, size, tail, head, arms, legs, hisLoose }) {
       o.l[f][1][1] += Math.round(R0[1].t[1] + size * (hip[1] - H0[map[0]].t[1]) - W[1].t[1] + 1e-6);
       for (const L of legs) {
         const a = L[2], h = H[his(a)].t, floor = lowest(M, R0, [a]);
-        const t = [W[1].t[0] + R0[a].t[0] - R0[1].t[0], R0[a].t[1] + size * (h[1] - H0[his(a)].t[1]), W[1].t[2] + back + size * (h[2] - hip[2])];
-        const under = (Q) => Math.max(...M.V[a].map((p) => ap(Q, p)[1])) + t[1] - floor, from = A.quat(A.angles(W[a].M, [0, 0, 0], 1e-6));
-        let to = A.quat(A.angles(R0[a].M, [0, 0, 0], 1e-6)), Q = W[a].M;
-        if (from.reduce((s, x, i) => s + x * to[i], 0) < 0) to = to.map((x) => -x);
-        for (let k = 0.05; k < 1.01 && under(Q) > 0; k += 0.05) {
-          const q = from.map((x, i) => x + (to[i] - x) * k), n = Math.hypot(...q);
-          Q = A.qm(q.map((x) => x / n));
-        }
+        const t = [W[1].t[0] + (R0[a].t[0] - R0[1].t[0]) * narrow, R0[a].t[1] + size * (h[1] - H0[his(a)].t[1]), W[1].t[2] + back + size * (h[2] - hip[2])];
+        const under = (Q) => Math.max(...M.V[a].map((p) => ap(Q, p)[1])) + t[1] - floor;
+        // the foot only leans forward and back: it points where it points when standing
+        const D = ap(A.mul(W[a].M, A.tr(R0[a].M)), [0, 0, -1]), lean = Math.atan2(D[1], -D[2]);
+        const at2 = (k) => { const x = lean * k; return A.mul([1, 0, 0, 0, Math.cos(x), -Math.sin(x), 0, Math.sin(x), Math.cos(x)], R0[a].M); };
+        let k = 1, Q = at2(1);
+        while (k > 0.01 && under(Q) > 0) Q = at2(k = Math.max(0, k - 0.05));
         t[1] -= Math.max(0, under(Q));
         ik(M, o, f, L, t, Q);
       }

@@ -14,9 +14,9 @@ export const ICON = "10000000080000002c000000000000001000010000000180ffff7bef4ad
   "0000000000040010001100101111111101a101414414776601a11124194561110011239539521188012122222255819818111111225314" +
   "98191033333355761118001111516266011100004124756616100011245235111301101354551223131110174224123711140011222245" +
   "111414103121224221330171311311111716161111110110111111";
-export const TEXT = `# AeroVeedramon, from Digital Card Battle, with a skeleton of his own; everyday animations of MetalGreymon
+export const TEXT = `# AeroVeedramon, from Digital Card Battle, with a skeleton of his own; movements and voice of Greymon
 name = AeroVeedramon
-body = 12
+body = 5
 care = 12
 radius = 250
 height = 430
@@ -29,8 +29,8 @@ finisher = V-Wing Blade
 finisher_effect = 3
 finisher_power = 340 3 2
 gains = 4500 4500 500 400 600 450
-# bone of MetalGreymon that moves each bone, from bone 1
-map = 18 2 3 4 5 11 12 13 7 8 9 27 28 29 23 24 25 19 20 21 17 17 15 15
+# bone of Greymon that moves each bone, from bone 1
+map = 14 2 3 4 5 11 12 13 7 8 9 23 24 25 19 20 21 15 16 17 -2 -2 -2 -2
 from = 181 7
 req = 181 400 - 400 - 500 - 5 30 95 - 40 - 16
 bubble = 4 0 -110 0
