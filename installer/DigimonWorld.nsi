@@ -99,6 +99,7 @@ Section "$(SecGame)" SecGame
   File "${SOURCE}\README.pt-BR.txt"
   File "${SOURCE}\README.txt"
   File "${SOURCE}\LICENSE-dw1horizon.txt"
+  File "${SOURCE}\LICENSE-converter.txt"
 
   ; The Brazilian Portuguese translation is always installed, so it can be picked later in the
   ; launcher; it is only used when the game language is Portuguese (English never applies it)
@@ -152,6 +153,7 @@ Section "Uninstall"
   Delete "$INSTDIR\README.pt-BR.txt"
   Delete "$INSTDIR\README.txt"
   Delete "$INSTDIR\LICENSE-dw1horizon.txt"
+  Delete "$INSTDIR\LICENSE-converter.txt"
   Delete "$INSTDIR\DigimonWorld.ini"
   Delete "$INSTDIR\Translation\dialogues_bundled_pt-BR.txt"
   Delete "$INSTDIR\Translation\menus_bundled_pt-BR.txt"
@@ -159,6 +161,7 @@ Section "Uninstall"
   Delete "$INSTDIR\Translation\labels_bundled_pt-BR.txt"
   RMDir "$INSTDIR\Translation"   ; only if empty: the player's own files stay
   ; the screenshots (Screenshots folder) stay
+  RMDir /r "$INSTDIR\New Digimon"   ; built from the player's discs by the launcher
   Delete "$INSTDIR\Uninstall.exe"
   IfFileExists "$INSTDIR\Saves\*.*" 0 +4
     MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "$(AskSaves)" IDNO +3

@@ -1,5 +1,6 @@
 #include "test_panel.h"
 #include "recording.h"
+#include "converter.h"
 #include "new_digimon.h"
 #include <time.h>
 /* Port entry point: sets up the disc, memory and window, then calls the game's main()
@@ -223,6 +224,8 @@ char dw_capture_dir[1024] = "Screenshots";   /* F12 (present.c) */
 static char ini[1024];
 static int ini_locked;   /* options of the command line or of a recording are in dw_cfg: never write them to the .ini */
 
+static int species_mode;   /* the game is running with the new species */
+
 /* puts the settings into effect: when the game starts and when the F1 panel changes them */
 void dw_settings_apply(void)
 {
@@ -230,7 +233,7 @@ void dw_settings_apply(void)
     extern int32_t MOD_FPS_MODE;
     extern int dw_pgxp_enabled, dw_pgxp_draw;
     static int res = -1, wide = -1;
-    { extern void dw_expanded_apply(int on); dw_expanded_apply(dw_cfg.mod_expanded); }
+    { extern void dw_expanded_apply(int on); dw_expanded_apply(dw_cfg.mod_expanded || species_mode); }
     dw_mod_bonus_super = dw_cfg.mod_bonus_super;
     dw_mod_run = dw_cfg.mod_run;
     dw_mod_battle_speed = dw_cfg.mod_battle_speed;
@@ -260,6 +263,7 @@ void dw_settings_save(void)
 
 int main(int argc, char **argv)
 {
+    static char species_dir[1100];
     static Disc disc;
     uint8_t *exe = NULL;
     size_t exe_n = 0;
@@ -289,10 +293,10 @@ int main(int argc, char **argv)
 #endif
         return dw_export_texts(img, dir);
     }
+    if (argc >= 2 && !strcmp(argv[1], "--install-species")) return dw_species_install_cli(argc, argv);
     if (argc >= 4 && !strcmp(argv[1], "--install")) { extern int dw_install_image(const char *, const char *); return dw_install_image(argv[2], argv[3]); }
     {   /* default memory card: Saves/card1.mcd in the executable's folder (.mcd format, which
            emulators also open); an old card lying loose in the folder is moved there */
-        extern void dw_card_set_path(const char *);
         char p[1024], dir[1024], old[1024];
         const char *a0 = argv[0], *s1 = strrchr(a0, '/'), *s2 = strrchr(a0, '\\');
         const char *sl = s1 > s2 ? s1 : s2;
@@ -311,13 +315,14 @@ int main(int argc, char **argv)
             if (fo) fclose(fo);
             if (fn) fclose(fn);
         }
-        dw_card_set_path(p);
+        dw_card_modes(p);
         if (sl) snprintf(installed, sizeof installed, "%.*sDigimonWorld.dat", (int)(sl - a0 + 1), a0);
         else snprintf(installed, sizeof installed, "DigimonWorld.dat");
     }
     {   /* DigimonWorld.ini in the executable's folder; command-line options come after it */
         snprintf(ini, sizeof ini, "%.*sDigimonWorld.ini", (int)(strlen(installed) - strlen("DigimonWorld.dat")), installed);
         dw_config_load(ini);
+        snprintf(species_dir, sizeof species_dir, "%.*sNew Digimon", (int)(strlen(installed) - strlen("DigimonWorld.dat")), installed);
         { snprintf(dw_capture_dir, sizeof dw_capture_dir, "%.*sScreenshots", (int)(strlen(installed) - strlen("DigimonWorld.dat")), installed); }
         {   /* dialogue translations: <game folder>/Translation/dialogues*.txt (DW_TRANSLATION overrides the folder) */
             extern int dw_text_load(const char *);
@@ -434,7 +439,7 @@ int main(int argc, char **argv)
 #else
     {   /* settings window before the game (only when opened without options) */
         extern int dw_launcher_run(const char *, int), dw_launcher_shift(void);
-        if (windowed && !has_opts && !launcher_done && (dw_cfg.show_launcher || dw_launcher_shift())) {
+        if (windowed && !has_opts && !launcher_done && (dw_cfg.show_launcher || dw_launcher_shift() || (dw_cfg.new_species && !dw_species_ready(species_dir)))) {
             fprintf(stderr, "[port] menu inicial\n");
             {
                 int lr = dw_launcher_run(ini, exe != NULL);
@@ -450,6 +455,10 @@ int main(int argc, char **argv)
         if (windowed && dw_present_init("Digimon World (native port) v" DW_VERSION, dw_cfg.window_scale)) { fprintf(stderr, "[port] failed to open the window\n"); return 1; }
     }
 #endif
+    /* expanded mode: only with the species of this version installed (--card and the replays choose the card) */
+    species_mode = dw_cfg.new_species && dw_species_ready(species_dir);
+    if (dw_cfg.new_species && !species_mode) fprintf(stderr, "[port] expanded mode: the new species are not installed, starting in the original mode\n");
+    if (!card_given && !replay_path) dw_card_use_mode(species_mode);
     if (record_debug) {
         /* play while recording for debugging: controls, log and the starting save go to the
            Debug folder inside the game folder, to send when something goes wrong */
@@ -463,7 +472,7 @@ int main(int argc, char **argv)
 #else
         mkdir(dir, 0755);
 #endif
-        snprintf(src, sizeof src, "%.*sSaves%ccard1.mcd", base, installed, sep);
+        { extern const char *dw_card_get_path(void); snprintf(src, sizeof src, "%s", dw_card_get_path()); }
         snprintf(dst, sizeof dst, "%s%ccard1_start.mcd", dir, sep);
         if ((fi = fopen(src, "rb")) != NULL) {
             if ((fo = fopen(dst, "wb")) != NULL) {
@@ -500,13 +509,9 @@ int main(int argc, char **argv)
     if (rec_is_open() || rec_replaying()) { extern int dw_no_real_time; dw_no_real_time = 1; }
     rec_begin();
     dw_vsync_hook = on_vsync;
-    {   /* new species: <game folder>/New Digimon (DW_NEW_DIGIMON overrides the folder) */
-        char nd[1100];
+    {   /* new species, in the expanded mode: <game folder>/New Digimon (DW_NEW_DIGIMON uses another folder, in any mode) */
         const char *ov = getenv("DW_NEW_DIGIMON");
-        int n;
-        if (ov) snprintf(nd, sizeof nd, "%s", ov);
-        else snprintf(nd, sizeof nd, "%.*sNew Digimon", (int)(strlen(installed) - strlen("DigimonWorld.dat")), installed);
-        n = dw_new_digimon_load(nd);
+        int n = dw_new_digimon_load(ov ? ov : species_mode ? species_dir : "");
         if (n) printf("[port] %d new Digimon\n", n);
     }
     printf("[port] starting the game\n");

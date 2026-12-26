@@ -457,15 +457,37 @@ static int roms_ready(const Ui *ui)
     return ui->nrom > 0;
 }
 
-/* first run: the game data is not installed yet. Ask for the ROMs, then install. */
+/* asks for the discs in ui->rom, then installs: the game itself (first run) or the Digimon of the expanded mode */
+static int must_install(const Ui *ui) { return !ui->data_ok || ui->need_species; }
+
+static const char *install_error(int code)
+{
+    if (code == 5) return T("O resultado saiu diferente do esperado: a imagem de um dos discos pode estar danificada.", "The result is not the expected one: the image of one of the discs may be damaged.");
+    if (code == 4) return T("Falhou ao gravar: falta espaço no disco ou a pasta não permite gravar.", "Failed to write: out of disk space or the folder is read-only.");
+    return T("A instalação falhou. Confira o arquivo do disco e tente de novo.", "The install failed. Check the disc file and try again.");
+}
+
 static void page_install(Ui *ui, float y)
 {
     int i;
     char s[1300];
     rrect(MAIN_X, y, MAIN_W, 62, 10, 0x2A1A1E, 255);
     rrect(MAIN_X, y, 4, 62, 2, C_RED, 255);
-    text(F_BOLD, 14, MAIN_X + 22, y + 26, C_TEXT, 0, T("Falta instalar o jogo", "The game still needs to be installed"));
-    text(F_REG, 12.5f, MAIN_X + 22, y + 46, C_MUTED, 0, T("Indique o disco do seu jogo e aperte Instalar. É feito uma vez só; depois o disco não é mais necessário.", "Point to your game disc and press Install. It is done once; the disc is not needed afterwards."));
+    if (!ui->data_ok) {
+        text(F_BOLD, 14, MAIN_X + 22, y + 26, C_TEXT, 0, T("Falta instalar o jogo", "The game still needs to be installed"));
+        text(F_REG, 12.5f, MAIN_X + 22, y + 46, C_MUTED, 0, T("Indique o disco do seu jogo e aperte Instalar. É feito uma vez só; depois o disco não é mais necessário.", "Point to your game disc and press Install. It is done once; the disc is not needed afterwards."));
+    } else if (ui->installing) {   /* the page is full: the progress goes here */
+        snprintf(s, sizeof s, T("Montando os Digimon novos... %d%%  (não feche o menu)", "Building the new Digimon... %d%%  (do not close the menu)"), ui->inst_pct);
+        text(F_BOLD, 14, MAIN_X + 22, y + 26, C_TEXT, 0, s);
+        rrect(MAIN_X + 22, y + 38, MAIN_W - 44, 10, 5, C_PANEL2, 255);
+        if (ui->inst_pct > 0) rrect(MAIN_X + 22, y + 38, (MAIN_W - 44) * (float)ui->inst_pct / 100.0f, 10, 5, C_YELLOW, 255);
+    } else if (ui->inst_err) {
+        text(F_BOLD, 14, MAIN_X + 22, y + 26, C_RED, 0, T("A instalação falhou", "The install failed"));
+        text(F_REG, 12.5f, MAIN_X + 22, y + 46, C_TEXT, 0, install_error(ui->inst_err));
+    } else {
+        text(F_BOLD, 14, MAIN_X + 22, y + 26, C_TEXT, 0, T("Falta montar os Digimon novos", "The new Digimon still need to be built"));
+        text(F_REG, 12.5f, MAIN_X + 22, y + 46, C_MUTED, 0, T("Eles são feitos a partir dos seus outros discos. Depois de instalar, os discos não são mais necessários.", "They are made from your other discs. After the install, the discs are not needed any more."));
+    }
     y += 94;
     section(y, T("DISCOS NECESSÁRIOS", "REQUIRED DISCS"), NULL, 0, ui);
     y += 16;
@@ -490,12 +512,13 @@ static void page_install(Ui *ui, float y)
         switch (ui->rom[i].state) {
         case 1: dot(MAIN_X + 6, y + 84, C_GREEN, 0); text(F_REG, 13, MAIN_X + 20, y + 89, C_GREEN, 0, T("Disco reconhecido", "Disc recognized")); break;
         case 2: dot(MAIN_X + 6, y + 84, C_RED, 0); text(F_REG, 13, MAIN_X + 20, y + 89, C_RED, 0, T("Não consegui abrir este arquivo", "Could not open this file")); break;
-        case 3: dot(MAIN_X + 6, y + 84, C_RED, 0); text(F_REG, 13, MAIN_X + 20, y + 89, C_RED, 0, T("Este não é o disco certo (precisa ser o americano, SLUS-01032)", "This is not the right disc (it must be the US one, SLUS-01032)")); break;
+        case 3: snprintf(s, sizeof s, T("Este não é o disco certo (precisa ser o americano, %s)", "This is not the right disc (it must be the US one, %s)"), ui->rom[i].serial);
+                dot(MAIN_X + 6, y + 84, C_RED, 0); text(F_REG, 13, MAIN_X + 20, y + 89, C_RED, 0, s); break;
         default: dot(MAIN_X + 6, y + 84, C_MUTED, 1); text(F_REG, 13, MAIN_X + 20, y + 89, C_MUTED, 0, T("Aguardando o caminho", "Waiting for the path")); break;
         }
         y += 112;
     }
-    if (ui->installing || ui->inst_err) {
+    if (!ui->data_ok && (ui->installing || ui->inst_err)) {
         float bw = MAIN_W;
         rrect(MAIN_X, y, bw, 14, 7, C_PANEL2, 255);
         if (ui->installing && ui->inst_pct > 0) rrect(MAIN_X, y, bw * (float)ui->inst_pct / 100.0f, 14, 7, C_YELLOW, 255);
@@ -503,19 +526,24 @@ static void page_install(Ui *ui, float y)
             snprintf(s, sizeof s, T("Instalando... %d%%  (não feche o menu)", "Installing... %d%%  (do not close the menu)"), ui->inst_pct);
             text(F_REG, 13, MAIN_X, y + 36, C_TEXT, 0, s);
         } else
-            text(F_REG, 13, MAIN_X, y + 36, C_RED, 0, ui->inst_err == 4 ? T("Falhou ao gravar: falta espaço no disco ou a pasta não permite gravar.", "Failed to write: out of disk space or the folder is read-only.") :
-                                                                           T("A instalação falhou. Confira o arquivo do disco e tente de novo.", "The install failed. Check the disc file and try again."));
+            text(F_REG, 13, MAIN_X, y + 36, C_RED, 0, install_error(ui->inst_err));
     }
 }
 
 static void page_play(Ui *ui, float y)
 {
+    static const char *const modes_l[2][2] = { { "Original", "Expandido" }, { "Original", "Expanded" } };
     if (!ui->data_ok) { page_install(ui, y); return; }
-    /* hint strip, like the reference's update notice */
+    /* mode of the game */
     rrect(MAIN_X, y, MAIN_W, 62, 10, 0x2A2412, 255);
     rrect(MAIN_X, y, 4, 62, 2, C_YELLOW, 255);
-    text(F_BOLD, 14, MAIN_X + 22, y + 26, C_TEXT, 0, T("Tudo pronto para jogar", "Ready to play"));
-    text(F_REG, 12.5f, MAIN_X + 22, y + 46, C_MUTED, 0, T("Alt+Enter alterna a tela cheia  ·  F12 tira uma foto da tela  ·  o save fica em card1.mcd", "Alt+Enter toggles fullscreen  ·  F12 takes a screenshot  ·  saves go to card1.mcd"));
+    text(F_BOLD, 14, MAIN_X + 22, y + 26, C_TEXT, 0, T("Modo de jogo", "Game mode"));
+    text(F_REG, 12.5f, MAIN_X + 22, y + 46, C_MUTED, 0, dw_cfg.new_species ?
+         T("Com Digimon novos de outros discos e memory card separado.", "New Digimon from other discs, and its own memory card.") :
+         T("Só os Digimon do disco de Digimon World.", "Only the Digimon of the Digimon World disc."));
+    if (ui->installing) segmented(MAIN_X + MAIN_W - 16, y + 14, modes_l[dw_ui_en], 2, dw_cfg.new_species);
+    else dw_cfg.new_species = segmented(MAIN_X + MAIN_W - 16, y + 14, modes_l[dw_ui_en], 2, dw_cfg.new_species);
+    if (ui->need_species) { page_install(ui, y + 78); return; }
     y += 94;
     section(y, T("IMAGEM E SOM", "PICTURE AND SOUND"), T("Todas as configurações", "All settings"), UI_PAGE_IMAGE, ui);
     y += 12;
@@ -659,7 +687,7 @@ static void page_saves(Ui *ui, float y)
     char s[200];
     rrect(MAIN_X, y, MAIN_W, 150, 12, C_PANEL, 255);
     icon(4, MAIN_X + 24, y + 26, C_YELLOW);
-    text(F_BOLD, 17, MAIN_X + 54, y + 40, C_TEXT, 0, T("Memory card (porta 1)", "Memory card (slot 1)"));
+    text(F_BOLD, 17, MAIN_X + 54, y + 40, C_TEXT, 0, dw_cfg.new_species ? T("Memory card do modo Expandido", "Memory card of the Expanded mode") : T("Memory card (porta 1)", "Memory card (slot 1)"));
     if (ui->card_exists) {
         snprintf(s, sizeof s, T("%d %s do Digimon World  ·  %d de 15 blocos usados", "%d Digimon World %s  ·  %d of 15 blocks used"), ui->card_saves,
                  ui->card_saves == 1 ? "save" : "saves", ui->card_blocks);
@@ -673,7 +701,7 @@ static void page_saves(Ui *ui, float y)
     section(y, T("DICAS", "TIPS"), NULL, 0, ui);
     text(F_REG, 13.5f, MAIN_X, y + 30, C_TEXT, 0, T("• O arquivo card1.mcd tem o formato dos emuladores (DuckStation .mcd, ePSXe .mcr).", "• card1.mcd uses the emulator format (DuckStation .mcd, ePSXe .mcr)."));
     text(F_REG, 13.5f, MAIN_X, y + 54, C_TEXT, 0, T("• Para usar um save de emulador, copie o arquivo para a pasta com o nome card1.mcd.", "• To use an emulator save, copy it into the folder named card1.mcd."));
-    text(F_REG, 13.5f, MAIN_X, y + 78, C_TEXT, 0, T("• Faça cópias de segurança antes de trocar de save.", "• Make backups before swapping saves."));
+    text(F_REG, 13.5f, MAIN_X, y + 78, C_TEXT, 0, T("• O modo Expandido usa o card1_expanded.mcd, que começa como uma cópia do card1.mcd.", "• The Expanded mode uses card1_expanded.mcd, which starts as a copy of card1.mcd."));
     if (ui->message[0]) text(F_MED, 13.5f, MAIN_X, y + 116, C_GREEN, 0, ui->message);
     y += 140;
     section(y, T("QUANDO ALGO DER ERRADO", "WHEN SOMETHING GOES WRONG"), NULL, 0, ui);
@@ -688,8 +716,10 @@ static void page_mods(Ui *ui, float y)
     y += 46;
     section(y, T("JOGO", "GAME"), NULL, 0, ui);
     y += 12;
-    row(y, T("Evoluções expandidas", "Expanded evolutions"), T("49 Digimon que eram só inimigos viram parceiros, e existe o nível Mega", "49 Digimon that were only enemies can be raised, and there is a Mega level"));
-    dw_cfg.mod_expanded = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_expanded);
+    row(y, T("Evoluções expandidas", "Expanded evolutions"), dw_cfg.new_species ? T("Sempre ligadas no modo Expandido", "Always on in the Expanded mode") :
+        T("Digimon que eram só inimigos viram parceiros, e existe o nível Mega", "Digimon that were only enemies can be raised, and there is a Mega level"));
+    if (dw_cfg.new_species) segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, 1);
+    else dw_cfg.mod_expanded = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_expanded);
     y += 50;
     row(y, T("Digimon 3D no cenário", "3D Digimon in the scenery"), T("Digimon que o jogo desenha como figura plana viram o modelo 3D", "Digimon the game draws as flat pictures use their 3D models"));
     dw_cfg.mod_sprite_npcs = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_sprite_npcs);
@@ -870,7 +900,7 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
     {
         float bx = UI_W - 32 - 190, by = UI_H - 52;
         int hv = hover(bx, by, 190, 42);
-        if (!ui->data_ok) {   /* the big button is Install until the game data exists */
+        if (must_install(ui)) {   /* the big button is Install until everything the mode needs exists */
             int can = roms_ready(ui) && !ui->installing;
             char lb[48];
             if (can) rrect_grad(bx, by, 190, 42, 10, hv ? 0xFFD54A : C_YELLOW, hv ? 0xFF8C2A : C_ORANGE);
@@ -887,9 +917,9 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
         }
     }
     if (!ui->capturing) {
-        if (ui->data_ok && ui->rom_focus < 0 && (in->key_enter || in->pad_start)) ui->action = UI_PLAY;
-        else if (!ui->data_ok && ui->rom_focus >= 0 && in->key_enter) ui->rom_focus = -1;
-        else if (!ui->data_ok && in->key_enter && roms_ready(ui) && !ui->installing) ui->action = UI_INSTALL;
+        if (!must_install(ui) && ui->rom_focus < 0 && (in->key_enter || in->pad_start)) ui->action = UI_PLAY;
+        else if (must_install(ui) && ui->rom_focus >= 0 && in->key_enter) ui->rom_focus = -1;
+        else if (must_install(ui) && in->key_enter && roms_ready(ui) && !ui->installing) ui->action = UI_INSTALL;
         if (in->key_esc) ui->action = UI_QUIT;
     }
 }

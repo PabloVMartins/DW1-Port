@@ -20,6 +20,8 @@ typedef struct {
     int mod_battle_speed; /* mod: R2 in battle toggles x1/x2 */
     int mod_sprite_npcs; /* mod: Digimon drawn as 2D pictures use their 3D models */
     int mod_test_panel;  /* mod: in-game test panel (F1) */
+    int new_species;     /* expanded mode: new Digimon built from other discs, with a memory card of its own */
+    char disc_path[2][1024]; /* where the images of the other discs were: Rumble Arena, Digital Card Battle */
     int language;          /* launcher language: -1 = auto (system), 0 = pt-BR, 1 = English */
 } DwConfig;
 

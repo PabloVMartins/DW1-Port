@@ -33,6 +33,7 @@ typedef struct {
     char message[160];                 /* notice on the Saves page etc. */
     /* information shown (filled in by the window) */
     int data_ok;
+    int need_species;                  /* expanded mode chosen, but its Digimon were not built yet: asks for the other discs */
     /* ROMs needed by the game (filled by the window; one entry for each game the port uses) */
     int nrom;
     struct {
