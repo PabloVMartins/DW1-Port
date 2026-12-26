@@ -2,6 +2,7 @@
 !include "MUI2.nsh"
 !include "nsDialogs.nsh"
 !include "LogicLib.nsh"
+!include "FileFunc.nsh"
 
 !define NAME "Digimon World (native port)"
 !define VERSION "0.9.57 experimental"
@@ -60,6 +61,8 @@ LangString WelcomeTitle ${LANG_ENGLISH} "${NAME} setup"
 LangString WelcomeTitle ${LANG_PORTUGUESEBR} "Instalação do ${NAME}"
 LangString WelcomeText ${LANG_ENGLISH} "This installer puts the native port of Digimon World (PlayStation, US version) on your computer.$\r$\n$\r$\nThe port includes nothing from the game. The first time you open Digimon World, the launcher asks for the disc of YOUR copy (.bin, .cue, .img or .iso) and installs the data; after that the disc is no longer needed.$\r$\n$\r$\nAbout 400 MB of free space are needed."
 LangString WelcomeText ${LANG_PORTUGUESEBR} "Este instalador coloca o port nativo do Digimon World (PlayStation, versão americana) no seu computador.$\r$\n$\r$\nO port não inclui nada do jogo. Na primeira vez que você abrir o Digimon World, o menu pede o disco do SEU jogo (.bin, .cue, .img ou .iso) e faz a instalação dos dados; depois disso o disco não é mais necessário.$\r$\n$\r$\nSão necessários cerca de 400 MB livres."
+LangString CloseGame ${LANG_ENGLISH} "Digimon World is still open. Close it and press Retry to finish the update."
+LangString CloseGame ${LANG_PORTUGUESEBR} "O Digimon World ainda está aberto. Feche-o e aperte Repetir para terminar a atualização."
 LangString RunNow ${LANG_ENGLISH} "Open Digimon World now"
 LangString RunNow ${LANG_PORTUGUESEBR} "Abrir o Digimon World agora"
 LangString OpenReadme ${LANG_ENGLISH} "Open the README"
@@ -83,7 +86,18 @@ LangString LnkUninstall ${LANG_PORTUGUESEBR} "Desinstalar"
 LangString AskSaves ${LANG_ENGLISH} "Also delete your saves (Saves folder)?$\r$\nIf you choose No, they stay in:$\r$\n$INSTDIR\Saves"
 LangString AskSaves ${LANG_PORTUGUESEBR} "Apagar também os seus saves (pasta Saves)?$\r$\nSe escolher Não, eles ficam em:$\r$\n$INSTDIR\Saves"
 
+; /S /UPDATE /D=<folder>: opened by the launcher to update itself (src/platform/updater.c).
+; Replaces the files, keeps the shortcuts as the player left them and opens the launcher again
+Var Update
+
 Function .onInit
+  StrCpy $Update 0
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/UPDATE" $1
+  ${IfNot} ${Errors}
+    StrCpy $Update 1
+  ${EndIf}
   !insertmacro MUI_LANGDLL_DISPLAY
 FunctionEnd
 
@@ -94,6 +108,25 @@ FunctionEnd
 Section "$(SecGame)" SecGame
   SectionIn RO
   AddSize 400000
+  ${If} $Update = 1
+    ; the launcher is still closing: wait up to 15 s until the .exe can be written
+    StrCpy $1 0
+    ${Do}
+      ClearErrors
+      FileOpen $0 "$INSTDIR\DigimonWorld.exe" a
+      ${IfNot} ${Errors}
+        FileClose $0
+        ${ExitDo}
+      ${EndIf}
+      IntOp $1 $1 + 1
+      ${If} $1 >= 60
+        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(CloseGame)" IDRETRY +2
+        Abort
+        StrCpy $1 0
+      ${EndIf}
+      Sleep 250
+    ${Loop}
+  ${EndIf}
   SetOutPath "$INSTDIR"
   File "${SOURCE}\DigimonWorld.exe"
   File "${SOURCE}\README.pt-BR.txt"
@@ -122,6 +155,9 @@ Section "$(SecGame)" SecGame
     FileClose $0
   ${EndIf}
 
+  ; a copy that was only unpacked somewhere, without the installer, stays unregistered
+  ${If} $Update = 0
+  ${OrIf} ${FileExists} "$INSTDIR\Uninstall.exe"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "${UNINST}" "DisplayName" "${NAME}"
   WriteRegStr HKCU "${UNINST}" "DisplayVersion" "${VERSION}"
@@ -130,9 +166,11 @@ Section "$(SecGame)" SecGame
   WriteRegStr HKCU "${UNINST}" "DisplayIcon" "$INSTDIR\DigimonWorld.exe"
   WriteRegDWORD HKCU "${UNINST}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINST}" "NoRepair" 1
+  ${EndIf}
 SectionEnd
 
 Section "$(SecMenu)" SecMenu
+  ${If} $Update = 0
   CreateDirectory "$SMPROGRAMS\Digimon World"
   CreateShortcut "$SMPROGRAMS\Digimon World\Digimon World.lnk" "$INSTDIR\DigimonWorld.exe"
   CreateShortcut "$SMPROGRAMS\Digimon World\$(LnkDebug).lnk" "$INSTDIR\DigimonWorld.exe" "--record-debug" "$INSTDIR\DigimonWorld.exe" 0
@@ -140,11 +178,21 @@ Section "$(SecMenu)" SecMenu
   CreateShortcut "$SMPROGRAMS\Digimon World\$(LnkReadmePt).lnk" "$INSTDIR\README.pt-BR.txt"
   CreateShortcut "$SMPROGRAMS\Digimon World\$(LnkReadmeEn).lnk" "$INSTDIR\README.txt"
   CreateShortcut "$SMPROGRAMS\Digimon World\$(LnkUninstall).lnk" "$INSTDIR\Uninstall.exe"
+  ${EndIf}
 SectionEnd
 
 Section "$(SecDesktop)" SecDesktop
+  ${If} $Update = 0
   CreateShortcut "$DESKTOP\Digimon World.lnk" "$INSTDIR\DigimonWorld.exe"
+  ${EndIf}
 SectionEnd
+
+Function .onInstSuccess
+  ${If} $Update = 1
+    SetOutPath "$INSTDIR"
+    Exec '"$INSTDIR\DigimonWorld.exe" --updated'
+  ${EndIf}
+FunctionEnd
 
 Section "Uninstall"
   Delete "$INSTDIR\DigimonWorld.exe"
@@ -162,6 +210,8 @@ Section "Uninstall"
   RMDir "$INSTDIR\Translation"   ; only if empty: the player's own files stay
   ; the screenshots (Screenshots folder) stay
   RMDir /r "$INSTDIR\New Digimon"   ; built from the player's discs by the launcher
+  Delete "$INSTDIR\Update\Install_Digimon_World.exe"
+  RMDir "$INSTDIR\Update"
   Delete "$INSTDIR\Uninstall.exe"
   IfFileExists "$INSTDIR\Saves\*.*" 0 +4
     MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "$(AskSaves)" IDNO +3

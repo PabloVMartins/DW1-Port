@@ -53,6 +53,12 @@ CONFIGURACOES
   novo, segure Shift ao abrir o jogo.
   As escolhas ficam em DigimonWorld.ini (pode ser editado no Bloco de Notas tambem).
 
+ATUALIZACOES
+  Ao abrir, o menu procura uma versao nova na pagina do projeto no GitHub. Se houver, aperte
+  Atualizar no canto: ele baixa, confere, instala e abre de novo. Saves, configuracoes e os dados
+  do jogo sao mantidos. Nada sobre voce ou o jogo e enviado.
+  Para desligar ou procurar na hora, use a aba Sobre.
+
 MEMORY CARD
   O cartao da porta 1 e o arquivo Saves\card1.mcd nesta pasta (criado na primeira vez;
   formato .mcd, que emuladores como o DuckStation tambem abrem).

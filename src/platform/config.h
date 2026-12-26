@@ -22,6 +22,7 @@ typedef struct {
     int mod_test_panel;  /* mod: in-game test panel (F1) */
     int new_species;     /* expanded mode: new Digimon built from other discs, with a memory card of its own */
     char disc_path[2][1024]; /* where the images of the other discs were: Rumble Arena, Digital Card Battle */
+    int check_updates;     /* look for a newer version when the launcher opens */
     int language;          /* launcher language: -1 = auto (system), 0 = pt-BR, 1 = English */
 } DwConfig;
 

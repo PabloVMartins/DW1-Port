@@ -9,7 +9,10 @@
 #define UI_H 640
 
 enum { UI_NONE, UI_PLAY, UI_QUIT, UI_OPEN_FOLDER, UI_OPEN_URL, UI_BACKUP_CARD, UI_OPEN_SHOTS, UI_PLAY_DEBUG,
-       UI_ROM_BROWSE, UI_ROM_CHANGED, UI_INSTALL };
+       UI_ROM_BROWSE, UI_ROM_CHANGED, UI_INSTALL,
+       UI_UPDATE, UI_UPDATE_CHECK, UI_UPDATE_NOTES };
+/* updates: not checked, looking, none, could not look, newer version, downloading, download failed */
+enum { UP_IDLE, UP_CHECKING, UP_CURRENT, UP_OFFLINE, UP_AVAILABLE, UP_DOWNLOADING, UP_FAILED };
 #define UI_MAXROM 4
 enum { UI_PAGE_PLAY, UI_PAGE_IMAGE, UI_PAGE_SOUND, UI_PAGE_CONTROLS, UI_PAGE_SAVES, UI_PAGE_MODS, UI_PAGE_ABOUT, UI_NPAGES };
 
@@ -45,6 +48,8 @@ typedef struct {
     int rom_focus;              /* text field with the keyboard focus (-1 = none) */
     int rom_act;                /* row of the last browse / change action */
     int installing, inst_pct, inst_err;   /* install running / progress / error code (0 = none) */
+    int up_state, up_pct, up_err;         /* UP_*, progress, DW_UP_* code of the failure */
+    char up_version[32];                  /* the newer version */
     int card_exists, card_saves, card_blocks;
     char card_path[512];
     char pad_name[96];

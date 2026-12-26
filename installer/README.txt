@@ -55,6 +55,12 @@ SETTINGS
   launcher again, hold Shift while opening the game.
   Choices are stored in DigimonWorld.ini (it can be edited in Notepad too).
 
+UPDATES
+  When the launcher opens, it looks on the project's GitHub page for a newer version. If there is
+  one, press Update in the corner: it downloads, checks and installs it, and opens again. Saves,
+  settings and the game data are kept. Nothing about you or the game is sent.
+  To turn this off or look by hand, use the About tab.
+
 MEMORY CARD
   The port 1 card is the file Saves\card1.mcd in this folder (created the first time;
   .mcd format, which emulators like DuckStation also open).

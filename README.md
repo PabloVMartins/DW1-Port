@@ -60,6 +60,12 @@ folder. `--record inputs.txt` records the controls frame by frame and `--replay`
 replays the session, including the settings and the test panel actions, on a copy of the card
 (format and test scenarios: [docs/RECORDINGS.md](docs/RECORDINGS.md)); `--debug` writes a detailed log.
 
+### Updates
+
+When the launcher opens, it looks at the releases of this repository. If there is a newer version, **Update** downloads the installer, checks its SHA-256 against the one GitHub publishes, installs it in the same folder and opens the launcher again. Saves, settings and game data are kept. It can be turned off in the About tab (`check_updates = 0` in `DigimonWorld.ini`).
+
+For a release to be offered, its tag must be `v<version>` and it must have the file `Install_Digimon_World_<version>.zip` with the installer inside (pre-releases count, drafts do not). The code is in `src/platform/updater.c`; `tests/test_updater.sh` tests it without the network.
+
 ### New Digimon
 
 The launcher has two modes, chosen on the **Play** page. **Original** has only the Digimon of the Digimon World disc. **Expanded** adds new Digimon built from your other discs: the first time, it asks for *Digimon Rumble Arena* (USA, SLUS-01404) and *Digimon Digital Card Battle* (USA, SLUS-01328), checks them and builds the files in `New Digimon` (a few seconds). The discs are not needed afterwards, unless a new version brings more Digimon. The expanded mode has its own memory card, `Saves/card1_expanded.mcd`, which starts as a copy of `card1.mcd`; the expanded evolutions are always on in it.

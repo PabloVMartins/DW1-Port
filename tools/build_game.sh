@@ -22,7 +22,7 @@ if [ "$PSYQ" = auto ]; then
 fi
 if [ "$TARGET" = win ]; then
   CC=i686-w64-mingw32-gcc
-  LDX="-mwindows -Wl,--image-base=0x400000 -Wl,--disable-dynamicbase -Wl,--large-address-aware -static"
+  LDX="-mwindows -lwinhttp -Wl,--image-base=0x400000 -Wl,--disable-dynamicbase -Wl,--large-address-aware -static"
   U=_
   # MinGW uses Microsoft's bitfield layout by default (GsOT_TAG would become 8 bytes)
   CFX="-mno-ms-bitfields"
@@ -129,7 +129,7 @@ for t in quickjs libregexp libunicode dtoa; do   # double precision with SSE2: t
   [ -f "$o" ] && [ "$o" -nt "$QJ/$t.c" ] || $CC -c $CFX -O2 -w -std=gnu11 -msse2 -mfpmath=sse -fno-pic -D_GNU_SOURCE -idirafter "/usr/include/$(gcc -print-multiarch)" "$QJ/$t.c" -o "$o"
 done
 PSRC="src/gs/*.c src/gte/gte.c src/gte/libgte_math.c src/gpu/libgpu_api.c src/gpu/gpu.c \
-      src/platform/psx_cd.c src/platform/psx_sys.c src/platform/psx_pad.c src/platform/psx_stubs.c src/platform/psx_card.c src/platform/psx_snd.c src/platform/psx_movie.c src/platform/install.c src/platform/converter.c $OBJ/converter_data.c src/platform/texts.c src/platform/menu_texts.c src/platform/label_patch.c $OBJ/menu_strings.c src/platform/fatal_msg.c src/platform/config.c src/platform/png_write.c src/platform/tween.c src/ui/launcher_sdl.c src/spu/spu.c \
+      src/platform/psx_cd.c src/platform/psx_sys.c src/platform/psx_pad.c src/platform/psx_stubs.c src/platform/psx_card.c src/platform/psx_snd.c src/platform/psx_movie.c src/platform/install.c src/platform/converter.c src/platform/updater.c $OBJ/converter_data.c src/platform/texts.c src/platform/menu_texts.c src/platform/label_patch.c $OBJ/menu_strings.c src/platform/fatal_msg.c src/platform/config.c src/platform/png_write.c src/platform/tween.c src/ui/launcher_sdl.c src/spu/spu.c \
       src/platform/game_main.c src/platform/recording.c src/platform/world_objects.c src/platform/psx_ram.c src/platform/nullpage.c src/platform/watchdog.c src/psx/psx_mem.c src/psx/mips.c src/disc/disc.c"
 [ -n "$SDL" ] && PSRC="$PSRC src/platform/present.c src/platform/settings.c src/ui/ui.c $OBJ/fonts_data.c"
 cd "$ROOT"
@@ -178,7 +178,8 @@ RC
   i686-w64-mingw32-windres "$OBJ/res/recursos.rc" -O coff -o "$OBJ/res/recursos.res" && RES="$OBJ/res/recursos.res"
 fi
 # decomp with Horizon's 60 fps (logic at 20 Hz, drawing interpolated by the game itself)
-$CC $CF -O2 -fexec-charset=UTF-8 $SDLF -Isrc/platform -Isrc/compat -I"$PSYQ" -Isrc/gte -Isrc/gpu $PSRC "$OBJ"/*.o $RES $LDX $SDLL -lm -lpthread -o "$OUT"
+# DW_DEFS: extra options for test builds (see tests/test_updater.sh)
+$CC $CF -O2 -fexec-charset=UTF-8 $DW_DEFS $SDLF -Isrc/platform -Isrc/compat -I"$PSYQ" -Isrc/gte -Isrc/gpu $PSRC "$OBJ"/*.o $RES $LDX $SDLL -lm -lpthread -o "$OUT"
 # the drawing lists reach 64 MB (src/gpu/gfx_platform.h)
 NM=nm; [ "$TARGET" = win ] && NM=i686-w64-mingw32-nm
 MAXA=$($NM "$OUT" | awk '$2 ~ /^[bBdD]$/ {print $1}' | sort | tail -1)
