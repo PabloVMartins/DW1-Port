@@ -34,6 +34,7 @@
  *   req        requirements: from, hp, mp, offense, defense, speed, brains, care mistakes, weight,
  *              discipline, happiness, battles, techniques, flags (16 = at most that many mistakes)
  *   banner     letters of its name in the tournament, in the game's own codes
+ *              (the US version keeps the table but draws no names there)
  * What is left out comes from `care`.
  *
  * Compiled with the decomp (see tools/build_game.sh). */
