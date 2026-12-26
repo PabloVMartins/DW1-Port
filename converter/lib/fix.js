@@ -382,6 +382,7 @@ export {
   LEGS,
   arms,
   feet,
+  ik,
   loops,
   still,
   tail

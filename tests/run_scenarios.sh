@@ -4,9 +4,10 @@
 # The private folder never goes into the repository. It holds:
 #   card.mcd               memory card for tests/scenarios (the first save is loaded)
 #   <name>/controles.txt   optional recordings ("Play while recording"), each with its card1_start.mcd
+#   species/               optional new species (made by --install-species) for tests/new_species
 #   Translation/           optional translation used by those recordings
 set -u
-[ $# -eq 3 ] || { sed -n 2,8p "$0"; exit 2; }
+[ $# -eq 3 ] || { sed -n 2,9p "$0"; exit 2; }
 GAME="$1"; DISC="$2"; PRIV="$3"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 export DW_TRANSLATION="$PRIV/Translation"
@@ -23,6 +24,11 @@ run() {   # name, file, card
 }
 [ -f "$PRIV/card.mcd" ] || { echo "missing $PRIV/card.mcd"; exit 2; }
 for s in "$HERE"/scenarios/*.txt; do run "$(basename "$s" .txt)" "$s" "$PRIV/card.mcd"; done
+if [ -d "$PRIV/species" ]; then
+  export DW_NEW_DIGIMON="$PRIV/species"
+  for s in "$HERE"/new_species/*.txt; do run "$(basename "$s" .txt)" "$s" "$PRIV/card.mcd"; done
+  unset DW_NEW_DIGIMON
+fi
 for d in "$PRIV"/*/; do
   [ -f "${d}controles.txt" ] && run "$(basename "$d")" "${d}controles.txt" "${d}card1_start.mcd"
 done

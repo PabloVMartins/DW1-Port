@@ -1,0 +1,39 @@
+# Praise and scold with Greymon: each one changes discipline and happiness its own way (patch 0040), and while the
+# tamer is still petting, the partner goes on to its idle animation instead of standing still (patch 0041).
+set videos 0
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+985 0
+do 850 become 5
+panel 1000 n 0 8 50 0
+panel 1000 n 0 9 50 0
+# menu, down, Praise
+1100 10
+1106 0
+1150 4000
+1156 0
+1180 40
+1186 0
+expect 1260 animation=11
+expect 1345 animation=0 partner=15
+expect 1500 discipline=45 happiness=57 partner=1 tamer=0
+# menu, right, down, Scold
+1510 10
+1516 0
+1560 2000
+1566 0
+1590 4000
+1596 0
+1620 40
+1626 0
+expect 1800 discipline=47 happiness=47 partner=1 tamer=0
+end 1810

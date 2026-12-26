@@ -237,8 +237,9 @@ void dw_expanded_apply(int on)
 		filled = 1;
 		for (i = 0; i < NUM_DIGIMON; i++) disc_level[i] = DIGIMON_DATA[i].level;
 		disc_radius = DIGIMON_DATA[115].radius; disc_height = DIGIMON_DATA[115].height; disc_type = DIGIMON_DATA[115].type;
-		for (i = NUM_EVOLVING_DIGIMON - 1; i < NUM_DIGIMON; i++) memset(&EVOLUTION_PATHS[i], 0xff, sizeof EVOLUTION_PATHS[0]);
-		for (i = NUM_EVOLVING_DIGIMON; i < NUM_DIGIMON; i++) {
+		/* only the rows of the disc: the new species (new_digimon.c) have already written theirs */
+		for (i = NUM_EVOLVING_DIGIMON - 1; i < NUM_DIGIMON_ORIG - 1; i++) memset(&EVOLUTION_PATHS[i], 0xff, sizeof EVOLUTION_PATHS[0]);
+		for (i = NUM_EVOLVING_DIGIMON; i < NUM_DIGIMON_ORIG; i++) {
 			memset(&EVOLUTION_REQS[i], 0xff, sizeof EVOLUTION_REQS[0]);
 			EVOLUTION_REQS[i].flags = 0;
 		}

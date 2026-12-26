@@ -231,10 +231,11 @@ static void check(int ok, long frame, const char *what, const char *got)
 static void run_checks(long frame)
 {
     extern int dw_screen_lit(int x, int y, int w, int h, char *got, int n);
-    char s[200], what[240];
+    char s[260], what[240];
     while (i_ex < n_ex && exps[i_ex].f <= frame) {
         const State *e = &exps[i_ex++];
         dwc_state(s, sizeof s);
+        dwc_care_state(s + strlen(s), (int)(sizeof s - strlen(s)));
         snprintf(what, sizeof what, "expected %s", e->text);
         check(state_has(s, e->text), frame, what, s);
     }
