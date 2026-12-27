@@ -1,0 +1,51 @@
+# Scolding Greymon right after it refuses an item gives +8 discipline and +3 happiness, as in the US version (patch
+# 0040). A second scolding in a row is unjustified again: +2 and -10.
+# The item menu opens on the first place of the bag: in the card of the tests the Portable Potty is there.
+set videos 0
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+985 0
+do 850 become 5
+do 990 item 32 1
+panel 1000 n 0 8 50 0
+panel 1000 n 0 9 0 0
+# menu, Item, Portable Potty, Use: with no discipline it refuses
+1100 10
+1106 0
+1180 40
+1186 0
+1260 40
+1266 0
+1340 40
+1346 0
+expect 1690 discipline=0 happiness=50 partner=1 tamer=0
+# menu, right, down, Scold
+1700 10
+1706 0
+1750 2000
+1756 0
+1780 4000
+1786 0
+1810 40
+1816 0
+expect 2000 discipline=8 happiness=53 partner=1 tamer=0
+# the same again
+2010 10
+2016 0
+2060 2000
+2066 0
+2090 4000
+2096 0
+2120 40
+2126 0
+expect 2310 discipline=10 happiness=43 partner=1 tamer=0
+end 2320
