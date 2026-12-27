@@ -32,6 +32,10 @@
  *   map        for a model with its own skeleton: which bone of `body` moves each bone, from bone 1 (-1 = none,
  *              -2 = its own standing animation). The animations that the model lacks are then made from
  *              the ones of `body` when it is loaded (care_anims.c)
+ *   egg        for a Fresh one: it gets an egg of its own in the choice after a death (up to 4 new eggs). Shape and
+ *              icon of one of the 4 eggs of the disc (0..3), then 5 colors 0xRRGGBB: shell, and the four of the
+ *              pattern, from light to dark
+ *   birth      hp, mp, offense, defense, speed, brains when it hatches
  *   from, to   species that evolve into it and that it evolves into (expanded evolutions)
  *   req        requirements: from, hp, mp, offense, defense, speed, brains, care mistakes, weight,
  *              discipline, happiness, battles, techniques, flags (16 = at most that many mistakes);
@@ -55,6 +59,8 @@
 #include <dw/evl.h>
 #include <dw/efe.h>
 #include <dw/move.h>
+#include <libgpu.h>
+#include "evolution_tree.h"
 #include "new_digimon.h"
 
 extern char *PTR_DIGIMON_FILE_NAMES[];
@@ -92,6 +98,9 @@ typedef struct {
 	SVECTOR bubble;                          /* pad = bone */
 	struct { int move; EfeTechBoneOffset at; } hits[16];
 	int n_hits;
+	int has_egg, egg_shape;
+	uint16_t egg_colors[5];
+	int16_t birth[6];
 } NewDigimon;
 #define OWN_FINISHER 200                     /* in the list `moves` */
 static NewDigimon *slots;                    /* outside .bss (16 MB limit of static data) */
@@ -268,6 +277,7 @@ static void load_one(const char *root, const char *folder, int t)
 	}
 	copy_rows(t, body, care);
 	d->care = care; d->body = body;
+	memcpy(d->birth, (int16_t[6]){ 90, 110, 10, 11, 9, 10 }, sizeof d->birth);   /* Botamon */
 	memset(&EVOLUTION_REQS[t], 0xff, sizeof EVOLUTION_REQS[0]);
 	EVOLUTION_REQS[t].flags = 0;
 	memset(&EVOLUTION_PATHS[t - 1], 0xff, sizeof EVOLUTION_PATHS[0]);
@@ -314,6 +324,10 @@ static void load_one(const char *root, const char *folder, int t)
 			for (i = 0; i < 13; i++) r[i] = (int16_t)v[i];
 			q->flags = (uint8_t)v[13];
 		}
+		else if (!strcmp(k, "egg") && n == 6 && v[0] >= 0 && v[0] < 4) {
+			d->has_egg = 1; d->egg_shape = v[0];
+			for (i = 0; i < 5; i++) d->egg_colors[i] = (uint16_t)((v[i + 1] >> 19 & 31) | (v[i + 1] >> 11 & 31) << 5 | (v[i + 1] >> 3 & 31) << 10);
+		} else if (!strcmp(k, "birth") && n == 6) for (i = 0; i < 6; i++) d->birth[i] = (int16_t)v[i];
 		else if (!strcmp(k, "weight")) RAISE_DATA[t].defaultWeight = (uint8_t)v[0];
 		else if (!strcmp(k, "gains") && n == 6) {
 			EvoStatsGains *g = &EVOLUTION_STATS_GAINS[t];
@@ -451,6 +465,62 @@ int16_t *dwNewTechOrigin(int32_t type)
 		return (int16_t *)&touch;
 	}
 	return d->has_mouth ? (int16_t *)&d->mouth : NULL;
+}
+
+/* ---- eggs (patch 0045) ----
+ * TAMA.TIM keeps the palettes at x = 128: the 4 models in rows 488 to 491, their icons in 492 to 495 and the cursor in
+ * 496; rows 497 to 503 are empty. A new egg is one of the 4 with other colors. */
+#define EGG_X 128
+#define MAX_NEW_EGGS 4
+static const NewDigimon *new_egg(int slot, int *type)
+{
+	int t;
+	if (!dw_expanded || slot < 4) return NULL;
+	for (t = NUM_DIGIMON_ORIG, slot -= 4; t < NUM_DIGIMON; t++) {
+		const NewDigimon *d = get(t);
+		if (d && d->has_egg && slot-- == 0) { if (type) *type = t; return d; }
+	}
+	return NULL;
+}
+int32_t dwEggCount(void)
+{
+	int n = 4;
+	while (n < 4 + MAX_NEW_EGGS && new_egg(n, NULL)) n++;
+	return n;
+}
+int32_t dwEggShape(int32_t slot) { const NewDigimon *d = new_egg(slot, NULL); return d ? d->egg_shape : slot & 3; }
+int32_t dwEggBaby(int32_t slot, int32_t disc) { int t = disc; new_egg(slot, &t); return t; }
+const int16_t *dwBirthStats(int32_t type) { const NewDigimon *d = get(type); return d ? d->birth : NULL; }
+
+static void egg_colors(const NewDigimon *d, int from, int to, int icon)
+{
+	uint16_t c[16];
+	RECT r;
+	int i, k;
+	setRECT(&r, EGG_X, from, 16, 1);
+	StoreImage(&r, (u_long *)c);
+	DrawSync(0);
+	for (i = 0; i < 5; i++) c[1 + i] = d->egg_colors[i];
+	/* the icons shade the shell with grays: the same shades of the new shell */
+	for (i = 6; icon && i < 14; i++) {
+		int gray = c[i] & 31, s = d->egg_colors[0];
+		for (c[i] = 0, k = 0; k < 15; k += 5) c[i] |= (uint16_t)((s >> k & 31) * gray / 31 << k);
+	}
+	r.y = (short)to;
+	LoadImage(&r, (u_long *)c);
+	DrawSync(0);
+}
+void dwEggIconColors(void)
+{
+	const NewDigimon *d;
+	int i;
+	for (i = 4; i < dwEggCount(); i++) if ((d = new_egg(i, NULL)) != NULL) egg_colors(d, 492 + d->egg_shape, 493 + i, 1);
+}
+/* the model names the palette of its shape: only the chosen egg is drawn, and the next death scene loads the texture again */
+void dwEggModelColors(int32_t slot)
+{
+	const NewDigimon *d = new_egg(slot, NULL);
+	if (d) egg_colors(d, 488 + d->egg_shape, 488 + d->egg_shape, 0);
 }
 
 /* `file` comes with ALLTIM.TIM, where each original species has 9 sectors */

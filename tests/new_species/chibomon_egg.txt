@@ -1,0 +1,43 @@
+# The teal egg of Chibomon: a natural death, the fifth egg in the choice, and then the whole line up to Veemon (who asks for
+# 15 to 25 kg). Without patch 0045 there are only four eggs, and Chibomon becomes a Koromon.
+# needs: 183 184
+set videos 0
+set expanded 1
+set widescreen 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+210 0
+2580 8000
+2586 0
+2640 40
+2646 0
+3664 4000
+3670 0
+3700 40
+3706 0
+do 845 become 3
+do 850 teleport 20 0
+panel 1100 n 0 11 0 0
+do 1500 mash 1
+do 2535 mash 0
+do 3500 mash 1
+do 3632 mash 0
+do 3760 mash 1
+do 3950 mash 0
+do 4700 partner_age 6
+panel 6690 n 0 7 18 0
+do 6700 partner_age 24
+expect 3400 digimon=183
+expect 4650 digimon=183 game=0 tamer=0 partner=1
+expect 6600 digimon=184
+expect 8600 digimon=180
+end 8610

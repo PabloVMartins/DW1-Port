@@ -34,7 +34,12 @@ one() {
 for s in "$HERE"/scenarios/*.txt; do run "$(basename "$s" .txt)" "$s" "$PRIV/card.mcd"; done
 if [ -d "$PRIV/species" ]; then
   export DW_NEW_DIGIMON="$PRIV/species"
-  for s in "$HERE"/new_species/*.txt; do run "$(basename "$s" .txt)" "$s" "$PRIV/card.mcd"; done
+  for s in "$HERE"/new_species/*.txt; do
+    for k in $(sed -n 's/^# needs: //p' "$s"); do   # species that the converter does not make
+      ls -d "$PRIV/species/${k}_"* > /dev/null 2>&1 || { echo "SKIP  $(basename "$s" .txt)  (needs species $k)"; continue 2; }
+    done
+    run "$(basename "$s" .txt)" "$s" "$PRIV/card.mcd"
+  done
   unset DW_NEW_DIGIMON
 fi
 for d in "$PRIV"/*/; do

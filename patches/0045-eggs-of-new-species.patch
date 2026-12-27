@@ -1,0 +1,148 @@
+# port: eggs of the new species in the choice after a death (src/platform/new_digimon.c), and their first evolution
+--- a/include/dw/ids.h
++++ b/include/dw/ids.h
+@@ -17,6 +17,12 @@
+ int32_t dwDigimonTexture(int32_t type, char *file); /* port: first sector of its texture; a new species changes the file */
+ uint8_t *dwPartnerModelBuffer(void); /* port: 256 KB outside the game memory (0x18800 on the PS1) */
+ uint8_t *dwStageModelBuffer(void); /* port: same size; where a scene keeps the model of a new species */
++int32_t dwEggCount(void); /* port: 4, and the eggs of the new species */
++int32_t dwEggShape(int32_t slot); /* port: which of the 4 models and icons of the disc it has */
++int32_t dwEggBaby(int32_t slot, int32_t disc); /* port: who hatches from it */
++void dwEggIconColors(void); /* port: colors of the new icons, in the free rows below the ones of the disc */
++void dwEggModelColors(int32_t slot);
++const int16_t *dwBirthStats(int32_t type); /* port: stats of a new species that has just hatched; NULL = not one */
+ int32_t dwDigimonFigure(int32_t type); /* port: 2D icon of a species (new ones borrow it) */
+ typedef int16_t ScreenId;  /* -1 = none */
+ typedef int16_t ItemId;    /* -1 = none (0xFF in the old u8 layouts) */
+--- a/src/doo2/doo2.c
++++ b/src/doo2/doo2.c
+@@ -340,14 +340,14 @@
+ 	int32_t i;
+ 
+ 	icons = EGG_ICONS;
+-	for (i = 0; i < 4; i++) {
+-		DOO2_EGG_ICON_SPRITE.x = (i * 36) - 54;
+-		DOO2_EGG_ICON_SPRITE.u = (icons.icon[i] * 32) + 96;
+-		DOO2_EGG_ICON_SPRITE.cy = i + 492;
++	for (i = 0; i < dwEggCount(); i++) {
++		DOO2_EGG_ICON_SPRITE.x = (i * 36) - 18 * (dwEggCount() - 1);
++		DOO2_EGG_ICON_SPRITE.u = (icons.icon[dwEggShape(i)] * 32) + 96;
++		DOO2_EGG_ICON_SPRITE.cy = i < 4 ? i + 492 : i + 493; /* 496 is the cursor */
+ 		GsSortSprite(&DOO2_EGG_ICON_SPRITE, ACTIVE_ORDERING_TABLE, pri);
+ 	}
+ 
+-	DOO2_EGG_CURSOR_SPRITE.x = (panel->eggSlot * 36) - 54;
++	DOO2_EGG_CURSOR_SPRITE.x = (panel->eggSlot * 36) - 18 * (dwEggCount() - 1);
+ 	GsSortSprite(&DOO2_EGG_CURSOR_SPRITE, ACTIVE_ORDERING_TABLE, pri);
+ }
+ 
+@@ -723,13 +723,18 @@
+ 	DooaSequence *seq;
+ 	int32_t boxId;
+ 	RECT startPos;
++	RECT box;
+ 
+ 	seq = &DOOA_REINCARNATION_SEQ;
+ 	boxId = 3;
+ 	startPos = MAIN_D_80134B98;
++	box = MAIN_D_80134B90;
++	box.x -= 18 * (dwEggCount() - 4);
++	box.w += 36 * (dwEggCount() - 4);
++	dwEggIconColors();
+ 	seq->eggSlot = 0;
+ 	seq->sparkleIndex = -1;
+-	createAnimatedUIBox(boxId, 0, 2, &MAIN_D_80134B90, &startPos,
++	createAnimatedUIBox(boxId, 0, 2, &box, &startPos,
+ 	                    (TickFunction)DOO2_tickEggBox,
+ 	                    (RenderFunction)DOO2_renderEggIcons);
+ 	stopSound();
+@@ -753,11 +758,11 @@
+ 		return 1;
+ 	}
+ 	if ((POLLED_INPUT & ~POLLED_INPUT_PREVIOUS) & 0x2000) {
+-		seq->eggSlot = (seq->eggSlot + 1) % 4;
++		seq->eggSlot = (seq->eggSlot + 1) % dwEggCount();
+ 		playSound(0, 2);
+ 	}
+ 	if ((POLLED_INPUT & ~POLLED_INPUT_PREVIOUS) & 0x8000) {
+-		seq->eggSlot = (seq->eggSlot + 3) % 4;
++		seq->eggSlot = (seq->eggSlot + dwEggCount() - 1) % dwEggCount();
+ 		playSound(0, 2);
+ 	}
+ 	if ((POLLED_INPUT & ~POLLED_INPUT_PREVIOUS) & CONFIRM_BUTTON) {
+--- a/src/dooa/dooa.c
++++ b/src/dooa/dooa.c
+@@ -1026,8 +1026,8 @@
+ 		}
+ 		seq->phase = 0xce;
+ 		DOOA_removeShardEffect();
+-		loadVLALL(REINCARNATE_BABY_TYPE[seq->eggSlot], GENERAL_BUFFER_PTR);
+-		loadMMDAsync(REINCARNATE_BABY_TYPE[seq->eggSlot], 3, DOOA_MMD_BUFFER, &seq->modelData,
++		loadVLALL(dwEggBaby(seq->eggSlot, REINCARNATE_BABY_TYPE[dwEggShape(seq->eggSlot)]), GENERAL_BUFFER_PTR);
++		loadMMDAsync(dwEggBaby(seq->eggSlot, REINCARNATE_BABY_TYPE[dwEggShape(seq->eggSlot)]), 3, DOOA_MMD_BUFFER, &seq->modelData,
+ 		             (uint8_t *)&seq->isModelLoading);
+ 		DOO2_resetShardSets(DOOA_SHARD_BUFFER);
+ 		playSound(8, 6);
+@@ -1056,7 +1056,7 @@
+ 			while (seq->isModelLoading != 0) {
+ 				tickFileReadQueue(0);
+ 			}
+-			reincarnatePartner((int32_t)ENTITY_TABLE[1], &PARTNER_ENTITY.digimonEntity.stats, &PARTNER_PARA, REINCARNATE_BABY_TYPE[seq->eggSlot]);
++			reincarnatePartner((int32_t)ENTITY_TABLE[1], &PARTNER_ENTITY.digimonEntity.stats, &PARTNER_PARA, dwEggBaby(seq->eggSlot, REINCARNATE_BABY_TYPE[dwEggShape(seq->eggSlot)]));
+ 			waitForSoundBufferLoading(3);
+ 			entity = (Entity *)&PARTNER_ENTITY;
+ 			seq->entity = entity;
+@@ -1098,7 +1098,7 @@
+ 			offset = DOOA_SPARKLE_OFFSET;
+ 			if (DOOA_SPARKLE_BONE_IDS[seq->sparkleIndex] >= 0) {
+ 				shardSet = DOO2_buildShardSet(&offset, (u_long)DOO2_D_80071EE4,
+-				                              DOOA_SPARKLE_BONE_IDS[seq->sparkleIndex] + (seq->eggSlot * 6));
++				                              DOOA_SPARKLE_BONE_IDS[seq->sparkleIndex] + (dwEggShape(seq->eggSlot) * 6));
+ 				MAIN_D_80135364[DOOA_SPARKLE_BONE_IDS[seq->sparkleIndex]] = -1;
+ 				playSound(8, 7);
+ 			}
+@@ -1136,7 +1136,7 @@
+ 	panel = &DOOA_REINCARNATION_SEQ;
+ 	for (i = 0; i < 6; i++) {
+ 		if (MAIN_D_80135364[i] == 0) {
+-			GsLinkObject4((u_long)&DOO2_D_80071EE4[3], &obj, i + (panel->eggSlot * 6));
++			GsLinkObject4((u_long)&DOO2_D_80071EE4[3], &obj, i + (dwEggShape(panel->eggSlot) * 6));
+ 			obj.attribute = 0;
+ 			GsInitCoordinate2(NULL, &coord);
+ 			obj.coord2 = &coord;
+@@ -1717,8 +1717,9 @@
+ 	}
+ 
+ 	if (partner->lives == 0) {
+-		sequence->eggSlot = rand() % 4;
+-	}
++		sequence->eggSlot = rand() % dwEggCount();
++	}
++	dwEggModelColors(sequence->eggSlot);
+ 
+ 	addObject(0x80c, instance, DOOA_tickRebirth, DOOA_renderRebirth);
+ 	sequence->phase = 200;
+--- a/src/main/evolution.c
++++ b/src/main/evolution.c
+@@ -683,6 +683,8 @@
+     result = 0x1e;
+   if (currentDigimon == 0x2b)
+     result = 0x2c;
++  if (currentDigimon >= NUM_DIGIMON_ORIG)
++    result = dwEvolutionTargets(currentDigimon)[0];
+ 
+   PARTNER_PARA.evoTimer = 0;
+   return result; // possible undefined behavior: 'result' may be uninitialized
+--- a/src/main/partner_impl.c
++++ b/src/main/partner_impl.c
+@@ -751,6 +751,10 @@
+ 		setReincarnateStats(100, 140, 12, 6, 6, 8);
+ 	if (type == 43)
+ 		setReincarnateStats(100, 120, 8, 8, 8, 8);
++	if (dwBirthStats(type)) {
++		const int16_t *b = dwBirthStats(type);
++		setReincarnateStats(b[0], b[1], b[2], b[3], b[4], b[5]);
++	}
+ 
+ 	PARTNER_PARA.condition = 0;
+ 	setSleepTimes(&PARTNER_PARA, type);
