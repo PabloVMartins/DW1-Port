@@ -1,0 +1,82 @@
+# AeroVeedramon as a 2D picture (a condition of the battles): standing 1 and 2, attacking and hit
+set videos 0
+set widescreen 1
+do 840 flag 200 1
+do 840 flag 201 1
+do 840 flag 202 1
+do 840 flag 203 1
+do 840 flag 204 1
+do 840 flag 205 1
+do 840 flag 206 1
+do 840 flag 207 1
+do 840 flag 208 1
+do 840 flag 209 1
+do 840 flag 210 1
+do 840 flag 211 1
+do 840 flag 212 1
+do 840 flag 213 1
+do 840 flag 214 1
+do 840 flag 215 1
+do 840 flag 216 1
+do 840 flag 217 1
+do 840 flag 218 1
+do 840 flag 219 1
+do 840 flag 220 1
+do 840 flag 221 1
+do 840 flag 222 1
+do 840 flag 223 1
+do 840 flag 224 1
+do 840 flag 225 1
+do 840 flag 226 1
+do 840 flag 227 1
+do 840 flag 228 1
+do 840 flag 229 1
+do 840 flag 230 1
+do 840 flag 231 1
+do 840 flag 232 1
+do 840 flag 233 1
+do 840 flag 234 1
+do 840 flag 235 1
+do 840 flag 236 1
+do 840 flag 237 1
+do 840 flag 238 1
+do 840 flag 239 1
+do 840 flag 240 1
+do 840 flag 241 1
+do 840 flag 242 1
+do 840 flag 243 1
+do 840 flag 244 1
+do 840 flag 245 1
+do 840 flag 246 1
+do 840 flag 247 1
+do 840 flag 248 1
+do 840 flag 249 1
+do 840 flag 250 1
+do 840 flag 251 1
+do 840 flag 252 1
+do 840 flag 253 1
+do 840 flag 254 1
+do 840 flag 255 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+985 0
+do 845 become 182
+panel 848 n 0 0 9999 0
+panel 848 n 0 3 999 0
+do 850 teleport 208 0
+do 990 mash 1
+do 1000 tournament 0
+do 1905 flatten 0
+do 2500 flatten 0
+expect 2190 figure=2
+expect 3558 figure=3
+end 3570

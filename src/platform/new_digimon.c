@@ -64,14 +64,14 @@ extern uint8_t DIGIMON_VLALL_SOUND_ID[], DIGIMON_VBALL_SOUND_ID[];
 extern int8_t TRN_TRAINING_ANIM_IDS[][2], TRN2_TRAINING_ANIM_IDS[][2];
 extern uint8_t STD_INTRO_DIGIMON_NAMES[][14], VS__INTRO_DIGIMON_NAMES[][14];
 
-#define MMD_MAX 0x40000                      /* 256 KB (0x18800 on the PS1); up to TIM_SECTOR sectors */
+#define MMD_MAX 0x80000                      /* 512 KB (0x18800 on the PS1); up to TIM_SECTOR sectors */
 #define TIM_SIZE 0x4800
 #define SECTOR_BASE 400000                   /* past any CD (at most ~333000), below 99:59:74 */
-#define SECTOR_STRIDE 256
-#define TIM_SECTOR 128
-#define VHB_SECTOR 160
+#define SECTOR_STRIDE 384
+#define TIM_SECTOR 256
+#define VHB_SECTOR 288
 #define VHB_SIZE (7 * 2048)                  /* one entry of VBALL.VHB */
-#define DAILY_SECTOR 176
+#define DAILY_SECTOR 304
 #define DAILY_SIZE (15 * 2048)               /* one entry of VLALL.VHB */
 #define FIRST_MOVE_ANIM 0x2E
 
