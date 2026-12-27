@@ -7,6 +7,7 @@
    The primitives come in groups of the same type; in the header of the group's 1st primitive the half
    palavra 0 (olen/ilen) guarda a quantidade do grupo, byte 2 = flag, byte 3 = mode. */
 #include "gs_internal.h"
+#include <math.h>
 #include <stdio.h>
 #include "../platform/config.h"
 
@@ -98,10 +99,48 @@ void GsSortObject4J(GsDOBJ2 *objp, GsOT *otp, int shift, u_long *scratch)
 #undef CALL_N
 }
 
+/* A model planted in the ground: the vertices below the ground line (world height, y grows downwards)
+   go up to it, which leaves the model cut exactly there; pieces with nothing above it are not drawn. `lw` is the local-world matrix of the piece. */
+static const MATRIX *cut_lw;
+static int cut_y;
+void dw_gs_ground_cut(const MATRIX *lw, int y) { cut_lw = lw; cut_y = y; }
+
+static SVECTOR *cut_vertices(const SVECTOR *v, u_long n, int *above)
+{
+    static SVECTOR out[4096];
+    const short *m = cut_lw->m[1];
+    float len2 = ((float)m[0] * m[0] + (float)m[1] * m[1] + (float)m[2] * m[2]) / 4096.0f;
+    u_long i;
+
+    *above = 1;
+    if (n > sizeof(out) / sizeof(out[0]) || len2 <= 0) return NULL;
+    *above = 0;
+    for (i = 0; i < n; i++) {
+        float below = ((float)m[0] * v[i].vx + (float)m[1] * v[i].vy + (float)m[2] * v[i].vz) / 4096.0f + cut_lw->t[1] - cut_y;
+        out[i] = v[i];
+        if (below < -4) *above = 1;
+        if (below > 0) {
+            float k = below / len2;
+            out[i].vx = (short)lrintf(v[i].vx - m[0] * k);
+            out[i].vy = (short)lrintf(v[i].vy - m[1] * k);
+            out[i].vz = (short)lrintf(v[i].vz - m[2] * k);
+        }
+    }
+    return out;
+}
+
 /* the newer decomp calls the variant without the J jump table; in the port both draw the same */
 void GsSortObject4(GsDOBJ2 *objp, GsOT *otp, int shift, u_long *scratch)
 {
+    u_long *obj = objp->tmd;
+    u_long whole = obj[0];
+    int above = 1;
+    SVECTOR *cut = cut_lw ? cut_vertices((SVECTOR *)(uintptr_t)whole, obj[1], &above) : NULL;
+
+    if (!above) return;
+    if (cut) obj[0] = (u_long)(uintptr_t)cut;
     dw_gs_model = 1;
     GsSortObject4J(objp, otp, shift, scratch);
     dw_gs_model = 0;
+    obj[0] = whole;
 }
