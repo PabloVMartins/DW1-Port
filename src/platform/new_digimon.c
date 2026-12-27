@@ -467,7 +467,7 @@ int16_t *dwNewTechOrigin(int32_t type)
 	return d->has_mouth ? (int16_t *)&d->mouth : NULL;
 }
 
-/* ---- eggs (patch 0045) ----
+/* ---- eggs (patch 0047) ----
  * TAMA.TIM keeps the palettes at x = 128: the 4 models in rows 488 to 491, their icons in 492 to 495 and the cursor in
  * 496; rows 497 to 503 are empty. A new egg is one of the 4 with other colors. */
 #define EGG_X 128

@@ -1,0 +1,23 @@
+# Veemon asks for 15 to 25 kg, both included: at 26 kg Chibimon stays as he is when the time comes, and at 25 kg, the heaviest
+# that is accepted, he evolves.
+set videos 0
+set expanded 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+210 0
+do 845 become 184
+panel 900 n 0 7 26 0
+do 910 partner_age 24
+panel 1500 n 0 7 25 0
+expect 1490 digimon=184
+expect 3400 digimon=180
+end 3410
