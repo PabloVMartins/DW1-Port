@@ -1,0 +1,25 @@
+# Buster Dive with the player standing between AeroVeedramon and the enemies: it cannot come closer, and the claws have to
+# reach them from where it is (`hit` of technique 47). The battle never ended without it.
+set videos 0
+set widescreen 1
+set expanded 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+985 0
+do 850 teleport 25 0
+do 1050 become 182
+do 1060 only_move 47
+do 1095 weak
+do 1100 talk 0
+do 1110 mash 1
+expect 3000 digimon=182 game=0
+end 3010

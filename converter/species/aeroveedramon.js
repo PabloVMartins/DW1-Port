@@ -2,7 +2,7 @@
 // posture, with the wings always beating.
 import { convert } from "../lib/own.js";
 import * as A from "../lib/anim.js";
-import { feet } from "../lib/fix.js";
+import { feet, ik } from "../lib/fix.js";
 import { cut, steps, fitter } from "../lib/borrow.js";
 import { eyes } from "../lib/eyes.js";
 import { FIGURES, PALETTE, ICON, TEXT } from "./aeroveedramon_assets.js";
@@ -16,6 +16,8 @@ const { stride, ground, clear, hands, hips, join } = fitter({ map: MAP, size: SI
 const IDLE = [0, 33], WALK = [2, 3, 4, 27, 35, 36], STAND = [1, 14, 15, 16, 17, 18, 19, 34], SICK = [1, 14, 18, 34];
 // attacks that come from Greymon: [number here, number in Greymon]
 const FROM_GREYMON = [[49, 50], [50, 52], [51, 57], [52, 56], [53, 47], [54, 48], [55, 55]];
+// sleeping: frame of the fall where he is lowest, how much lower the body goes, and turns of bones [bone, axis, angle]
+const NAP = 21, NAP_DOWN = 40, NAP_TURNS = [[3, 0, 0.3], [4, 0, 0.1], [5, 0, -0.3], [21, 2, -0.7], [23, 2, 0.7]];
 const BEAT = 33;        // frames of the standing animation, one beat of the wings
 
 // The wings go on beating as when standing: whole beats, so that an animation that repeats does not jump. They rest while
@@ -40,6 +42,23 @@ const fly = (F, stand, keys) => {
   });
   return F;
 };
+
+// He sleeps crouched, with the chin on the ground: on his side, as Greymon, he would lie in the air on top of a wing.
+// Every frame is the lowest one of the fall, with the body lower still and the neck and the wings down.
+function asleep(M, c, fall, rest) {
+  const still = (x) => Array.from({ length: c.N + 1 }, () => x.map((v) => v.slice()));
+  const o = { ...c, bytes: undefined, r: still(fall.r[NAP]), l: still(fall.l[NAP]) }, W = A.world(M, o.r[1], o.l[1]);
+  const turn = (b, axis, a) => {      // around an axis of the body: 0 = from side to side, 2 = from tail to head
+    const Q = A.world(M, o.r[1], o.l[1]), x = [0, 3, 6].map((i) => Q[1].M[i + axis]), s = Math.sin(a / 2);
+    o.r[1][b] = A.angles(A.mul(A.tr(Q[M.par[b]].M), A.mul(A.qm([x[0] * s, x[1] * s, x[2] * s, Math.cos(a / 2)]), Q[b].M)), o.r[1][b], 1e-6);
+  };
+  for (const b of WING_BONES) o.r[1][b] = rest.r[1][b].slice();
+  o.l[1][1][1] += NAP_DOWN;
+  for (const [b, axis, a] of NAP_TURNS) turn(b, axis, a);
+  for (const L of [...LEG_BONES, ...ARM_BONES]) ik(M, o, 1, L, W[L[2]].t, W[L[2]].M);
+  o.r = still(o.r[1]); o.l = still(o.l[1]);
+  return o;
+}
 
 async function shape({ dcb, dw1 }) {
   const m = await dcb.list.find((x) => x.num === 136).load(), y = m.clips[0].trs[1];
@@ -71,6 +90,7 @@ async function shape({ dcb, dw1 }) {
   const guard = { r: rest.r[1], l: rest.l[1] };
   out[40] = { ...join(M, M.clips[40], guard, 3, 6, true), sounds: G.clips[40].sounds };
   out[46] = join(M, M.clips[46], guard, 4, 7, true);
+  out[9] = { ...clear(M, join(M, asleep(M, out[9], M.clips[40], rest), guard, 16, 0, true), 18, TAIL_BONES, 1.4), sounds: out[9].sounds };
   out[47] = join(M, M.clips[47], guard, 5, 6, true);
   out[48] = join(M, M.clips[48], guard, 4, 6, false);
   out[56] = join(M, M.clips[56], guard, 5, 11, false);
