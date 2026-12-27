@@ -1,5 +1,7 @@
 # port: arguments that the US version left in the register of the caller (a scolding counted as a praise; the
-# commands of the versus mode went to a random player)
+# commands of the versus mode went to a random player). A justified scolding (the partner has just refused an item or
+# pooped on the floor) never sets the happiness change either: the US version adds what is left in register s1, the
+# partner's place in WORLD_OBJECTS, which is 3 in a new game, after loading and after evolving.
 --- a/src/main/partner.c
 +++ b/src/main/partner.c
 @@ -386,11 +386,7 @@ void partnerTickPraiseScold(int32_t partnerState)
@@ -21,7 +23,7 @@
  	int16_t oldHappiness;
  	int16_t disciplineDelta;
 -	int16_t happinessDelta;
-+	int16_t happinessDelta = 0;
++	int16_t happinessDelta = 3; /* justified scolding: what the US version adds by accident */
  
  	oldDiscipline = PARTNER_PARA.discipline;
  	oldHappiness = PARTNER_PARA.happiness;
