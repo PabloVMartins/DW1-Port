@@ -46,5 +46,31 @@
       "icon.tim": "4552cfc498c44cb0071de4a03da6f0df5909488d",
       "digimon.txt": "43a87fe527e3286d43c1d1da1820f044353ff44a"
     }
+  },
+  {
+    "number": 183,
+    "name": "Chibomon",
+    "recipe": "chibomon",
+    "discs": [],
+    "files": {
+      "CHIBOMON.MMD": "428cd83b303e99f31f1f204ffe8f9e1e6395b5f7",
+      "CHIBOMON.TIM": "2d13bc99d0d6f80daab4601a1e7fc2ea37d6dc21",
+      "CHIBOMON_skeleton.bin": "7b3d66040ec5e355e9d2625fd8f567eae4770118",
+      "CHIBOMON_daily.VHB": "24e83d9bc6d6d15794dfc6b60671d986c048ce6d",
+      "digimon.txt": "3b518bcdfdb61439c7037c6671d3b15aae94f7ee"
+    }
+  },
+  {
+    "number": 184,
+    "name": "Chibimon",
+    "recipe": "chibimon",
+    "discs": [],
+    "files": {
+      "CHIBIMON.MMD": "6a8b765b5404b4e37602c56e6e2f7b0b7828e37a",
+      "CHIBIMON.TIM": "28e4719d8ebd718b1da4d0d9b37cd32a513a3092",
+      "CHIBIMON_skeleton.bin": "f35ec6941bf53f95c83ed9aa4bf7255448eb7f76",
+      "CHIBIMON_daily.VHB": "24e83d9bc6d6d15794dfc6b60671d986c048ce6d",
+      "digimon.txt": "050d6c5f066531535ce559d06d860ddc2f5e8de4"
+    }
   }
 ]
