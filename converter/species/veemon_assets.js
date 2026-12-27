@@ -32,7 +32,7 @@ finisher_reach = 500
 gains = 700 500 70 50 60 40
 # bone of Agumon that moves each bone, from bone 1 (-1 = none, -2 = its own standing animation)
 map = 1 2 3 4 6 7 8 10 11 12 -2 -2 -2 15 16 17 19 20 21
-from = 2 16
+from = 184
 to = 5 48 7 20
 req = - 1 - 1 - 1 - 0 20 - - 0 - 0
 bubble = 3 0 -105 0
