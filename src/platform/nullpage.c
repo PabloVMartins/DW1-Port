@@ -117,6 +117,12 @@ int dw_nullpage_emulate(Regs *x, uint32_t fault_addr)
             p += imm_sz;
             set_flags(x, 8, mem_val(fault_addr, imm_sz), imm, imm_sz);
             break;
+        case 0x6B: case 0x69:                     /* imul r, [m], imm */
+            imm_sz = op == 0x6B ? 1 : opsz;
+            imm = imm_sz == 1 ? (uint32_t)(int32_t)(int8_t)*p : imm_sz == 2 ? (uint32_t)(p[0] | (p[1] << 8)) : (uint32_t)(p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24));
+            p += imm_sz;
+            wr_reg(x, reg, opsz, mem_val(fault_addr, opsz) * imm);
+            break;
         case 0x89: case 0x88:                     /* mov [m], r */
             mem_set(fault_addr, rd_reg(x, reg, (op & 1) ? opsz : 1), (op & 1) ? opsz : 1); break;
         case 0xC7: mem_set(fault_addr, opsz == 2 ? (uint32_t)(p[0] | (p[1] << 8)) : (uint32_t)(p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24)), opsz); p += opsz; break;
@@ -131,6 +137,7 @@ int dw_nullpage_emulate(Regs *x, uint32_t fault_addr)
         }
     } else {
         switch (op) {
+        case 0xAF: wr_reg(x, reg, opsz, rd_reg(x, reg, opsz) * mem_val(fault_addr, opsz)); break;   /* imul r, [m] */
         case 0xB6: wr_reg(x, reg, opsz, mem_val(fault_addr, 1)); break;
         case 0xB7: wr_reg(x, reg, opsz, mem_val(fault_addr, 2)); break;
         case 0xBE: wr_reg(x, reg, opsz, (uint32_t)(int32_t)(int8_t)mem_val(fault_addr, 1)); break;
