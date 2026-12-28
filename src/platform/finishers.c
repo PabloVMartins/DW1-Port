@@ -611,12 +611,109 @@ static void draw_shadow_wing(float t, float after)
 	}
 }
 
+/* ---- 5: lightning from the horn. Sparks run up to the fork of the horn, a bolt from the sky charges it, a beam of lightning
+ * goes to the target and the sky strikes the ground around it ---- */
+#define FORK_X 45.0f                         /* the two tips of the horn of AtlurKabuterimon, from the bone of the head */
+#define FORK_Y -168.0f
+#define FORK_Z -259.0f
+static const Col VOLT = { 70, 90, 255 }, SPARK = { 170, 205, 255 }, VIOLET = { 150, 50, 255 };
+
+/* broken line of lightning from a to b; `seed` changes its shape. The ends stay in place */
+static void bolt(P3 a, P3 b, float wild, float w, int n, int seed, Col edge, Col core)
+{
+	P3 last = a;
+	int i;
+	for (i = 1; i <= n; i++) {
+		float k = (float)i / n, r = i < n ? wild * (0.35f + 0.65f * sinf(k * 3.1416f)) : 0;
+		P3 p = v3(a.x + (b.x - a.x) * k + r * (2 * noise(i, seed) - 1), a.y + (b.y - a.y) * k + r * (2 * noise(i, seed + 1) - 1), a.z + (b.z - a.z) * k + r * (2 * noise(i, seed + 2) - 1));
+		streak(last, p, w, edge, edge);
+		streak(last, p, w * 0.35f, core, core);
+		last = p;
+	}
+}
+static void draw_horn_buster(float t, float after)
+{
+	P3 d = fx.dir, side = v3(-d.z, 0, d.x), up = v3(0, -1, 0);
+	P3 tip = bone_point(fx.src, fx.e->bone, 0, -112, -272);   /* between the two points of the fork */
+	P3 feet = v3((float)fx.src->posData->location.vx, (float)fx.src->posData->location.vy - 6, (float)fx.src->posData->location.vz);
+	float fire = (float)fx.e->leap_frame, flight = (float)(fx.e->hit_frame - fx.e->leap_frame);
+	int i, k, now = 3 * (int)(after < 0 ? t : 60 + after);    /* a new shape in each tick */
+
+	if (after < 0 && t >= 4) {                                /* the charge */
+		float g = clamp01((t - 4) / (fire - 8)), out = clamp01((fire + 8 - t) / 8);
+		for (k = -1; k <= 1; k += 2) {                        /* sparks between the points and along the horn */
+			P3 p = bone_point(fx.src, fx.e->bone, k * FORK_X, FORK_Y, FORK_Z), root = bone_point(fx.src, fx.e->bone, 0, -20, -90);
+			bolt(p, tip, 16 + 14 * g, 7 + 5 * g, 3, now + 11 + k, dim(VOLT, (0.4f + 0.6f * g) * out), dim(SPARK, (0.4f + 0.6f * g) * out));
+			bolt(root, p, 26, 6 + 5 * g, 5, now + 17 + k, dim(VIOLET, g * out), dim(SPARK, 0.7f * g * out));
+			glow(p, 24 + 30 * g, dim(VOLT, g * out));
+		}
+		if (t < fire) for (i = 0; i < 5; i++) {               /* from the ground up to the horn */
+			float an = noise(i, 21 + now / 9) * 6.2832f, r = 200 + 120 * noise(i, 22 + now / 9);
+			P3 q = add(add(feet, d, cosf(an) * r), side, sinf(an) * r);
+			if (noise(i, now) < 0.45f + 0.4f * g) bolt(q, tip, 70, 6, 6, now + 31 + 5 * i, dim(VOLT, 0.35f + 0.4f * g), dim(SPARK, 0.35f + 0.4f * g));
+			glow(q, 45, dim(VOLT, 0.5f * g));
+		}
+		if (t >= 23 && t < 31) {                              /* the bolt from the sky, while the horn is up */
+			float o = 1 - clamp01((t - 26) / 5);
+			if (t < 25) flash(dim(SPARK, 0.35f * (1 - (t - 23) / 2)));
+			for (k = 0; k < 2; k++) bolt(add(add(tip, up, 900), side, k ? 160 : -90), tip, 90, k ? 14 : 26, 8, now + 61 + 7 * k, dim(k ? VIOLET : VOLT, o), dim(WHITE, o));
+			star(tip, 260, 0.10f, 8, t * 0.3f, dim(SPARK, o));
+		}
+		glow(tip, 30 + 95 * g + 10 * sinf(t * 2.3f), dim(VOLT, (0.3f + 0.7f * g) * out));
+		glow(tip, 14 + 44 * g, dim(WHITE, g * out));
+		if (t < fire) ring(feet, d, side, 330 - 150 * g, 70, dim(VOLT, 0.55f * g));
+	}
+	if (t >= fire && after < 0) {                             /* the beam */
+		P3 to = v3((float)fx.dst->posData->location.vx, (float)(fx.dst->posData->location.vy - DIGIMON_DATA[fx.dst->type].height / 2), (float)fx.dst->posData->location.vz);
+		P3 way = v3(to.x - tip.x, to.y - tip.y, to.z - tip.z), front;
+		float q = clamp01((t - fire + 1) / (flight * 0.7f)), len = sqrtf(way.x * way.x + way.y * way.y + way.z * way.z);
+		P3 w = v3(way.x / (len + 1), way.y / (len + 1), way.z / (len + 1));
+		P3 high = v3(-w.y * d.x, -(w.x * d.x + w.z * d.z), -w.y * d.z);
+		if (t < fire + 2) flash(dim(SPARK, 0.35f * (1 - (t - fire) / 2)));
+		front = add(tip, way, q);
+		for (i = 0; i < 6; i++) {                             /* thick light under the bolts, in pieces to keep its depth */
+			P3 a = add(tip, way, q * i / 6), b = add(tip, way, q * (i + 1) / 6);
+			streak(a, b, 46 + 8 * sinf(t * 3 + i), dim(VOLT, 0.8f), dim(VOLT, 0.8f));
+			streak(a, b, 17, dim(WHITE, 0.95f), dim(WHITE, 0.95f));
+		}
+		for (k = 0; k < 4; k++) bolt(tip, front, 62, k < 2 ? 13 : 8, 9, now + 101 + 9 * k, k & 1 ? VIOLET : VOLT, SPARK);
+		for (i = 0; i < 4; i++) {                             /* rings that run along it */
+			float at = fmodf(t * 0.13f + i * 0.25f, 1);
+			if (at < q) ring(add(tip, way, at), side, high, 50 + 70 * at, 30, dim(i & 1 ? VIOLET : VOLT, 0.7f * (1 - 0.5f * at)));
+		}
+		glow(front, 150, dim(VOLT, 0.9f)); glow(front, 70, dim(WHITE, 0.9f));
+		star(front, 210, 0.10f, 10, t * 0.5f, dim(SPARK, 0.9f));
+	}
+	if (after >= 0) {                                         /* hit */
+		P3 p = fx.target, ground = v3(p.x, (float)fx.dst->posData->location.vy - 6, p.z), ex = v3(1, 0, 0), ez = v3(0, 0, 1);
+		float a = after, f = 1 - (1 - clamp01(a / 12)) * (1 - clamp01(a / 12)), out = 1 - clamp01((a - 10) / (AFTER - 10));
+		if (a < 4) flash(dim(SPARK, 0.45f * (1 - a / 4)));
+		glow(p, 230 + 60 * f, dim(VOLT, 0.8f * out)); glow(p, 110 * (1 - 0.6f * f), dim(WHITE, out));
+		if (a < 7) star(p, 330 + 40 * a, 0.10f, 12, 0.2f, dim(SPARK, 1 - a / 7));
+		if (a < 13) { ring(ground, ex, ez, 70 + 560 * f, 140, dim(VOLT, 1 - a / 13)); ring(ground, ex, ez, 40 + 330 * f, 80, dim(VIOLET, 0.9f * (1 - a / 13))); }
+		for (i = 0; i < 9; i++) {                             /* discharges that jump out of the target */
+			float an = noise(i, now + 201) * 6.2832f, h = 2.4f * noise(i, now + 202) - 0.9f, r = (150 + 170 * noise(i, now + 203)) * (0.6f + 0.4f * f);
+			P3 q = add(add(add(p, ex, cosf(an) * r), ez, sinf(an) * r), up, h * 150);
+			bolt(p, q, 55, 9, 4, now + 211 + 5 * i, dim(i & 1 ? VIOLET : VOLT, out), dim(SPARK, out));
+		}
+		for (i = 0; i < 5; i++) {                             /* the sky strikes around it, one after the other */
+			float b = a - 1 - 2.2f * i, o = 1 - clamp01((b - 1.5f) / 3.5f), an = 0.7f + i * 2.4f, r = i ? 230 : 0;
+			P3 q = add(add(ground, ex, cosf(an) * r), ez, sinf(an) * r);
+			if (b < 0 || o <= 0) continue;
+			bolt(add(add(q, up, 900), ex, 120 * noise(i, 9) - 60), q, 85, i ? 18 : 30, 8, now + 301 + 5 * i, dim(i & 1 ? VIOLET : VOLT, o), dim(WHITE, o));
+			glow(q, 130, dim(SPARK, o));
+			ring(q, ex, ez, 30 + 45 * b, 40, dim(VOLT, 0.8f * o));
+		}
+	}
+}
+
 static const Effect EFFECTS[] = {
 	{ 0, 0, 0, 0, -1, -1, { -1, -1 }, NULL },
 	{ 21, 3, 1, 14, 1, 2, { 29, 7 }, draw_headbutt },
 	{ 44, 5, 0, 37, 1, 2, { 29, 7 }, draw_v_blast },
 	{ 48, 2, 0, 39, 1, 2, { 29, 7 }, draw_wing_blade },
 	{ 48, 2, 0, 39, 1, 2, { 29, 7 }, draw_shadow_wing },
+	{ 48, 3, 0, 39, 1, 2, { 29, 7 }, draw_horn_buster },
 };
 #define NUM_EFFECTS ((int)(sizeof EFFECTS / sizeof EFFECTS[0]))
 
