@@ -496,6 +496,7 @@ static void page_install(Ui *ui, float y)
         float fx = MAIN_X, fw = MAIN_W - 130, fh = 38;
         int foc = ui->rom_focus == i, hvf = hover(fx, y + 26, fw, fh);
         const char *shown;
+        float st = ui->nrom > 2 ? 16 : 89, sx = MAIN_X + (ui->nrom > 2 ? 340 : 0);   /* three discs: the state goes beside the title, to fit in the page */
         snprintf(s, sizeof s, "%s  ·  %s", ui->rom[i].title, ui->rom[i].serial);
         text(F_BOLD, 15, MAIN_X, y + 16, C_TEXT, 0, s);
         rrect_border(fx, y + 26, fw, fh, 8, foc ? 2 : 1, foc ? C_YELLOW : (hvf ? C_MUTED : C_LINE), 0x0A1522, 255);
@@ -511,13 +512,13 @@ static void page_install(Ui *ui, float y)
         else if (IN->mclick && !hvf) { if (ui->rom_focus == i && !hover(MAIN_X + fw + 12, y + 26, 118, fh)) ui->rom_focus = -1; }
         if (!ui->installing && button(MAIN_X + fw + 12, y + 26, 118, fh, T("Procurar...", "Browse..."), 0)) { ui->action = UI_ROM_BROWSE; ui->rom_act = i; }
         switch (ui->rom[i].state) {
-        case 1: dot(MAIN_X + 6, y + 84, C_GREEN, 0); text(F_REG, 13, MAIN_X + 20, y + 89, C_GREEN, 0, T("Disco reconhecido", "Disc recognized")); break;
-        case 2: dot(MAIN_X + 6, y + 84, C_RED, 0); text(F_REG, 13, MAIN_X + 20, y + 89, C_RED, 0, T("Não consegui abrir este arquivo", "Could not open this file")); break;
+        case 1: dot(sx + 6, y + st - 5, C_GREEN, 0); text(F_REG, 13, sx + 20, y + st, C_GREEN, 0, T("Disco reconhecido", "Disc recognized")); break;
+        case 2: dot(sx + 6, y + st - 5, C_RED, 0); text(F_REG, 13, sx + 20, y + st, C_RED, 0, T("Não consegui abrir este arquivo", "Could not open this file")); break;
         case 3: snprintf(s, sizeof s, T("Este não é o disco certo (precisa ser o americano, %s)", "This is not the right disc (it must be the US one, %s)"), ui->rom[i].serial);
-                dot(MAIN_X + 6, y + 84, C_RED, 0); text(F_REG, 13, MAIN_X + 20, y + 89, C_RED, 0, s); break;
-        default: dot(MAIN_X + 6, y + 84, C_MUTED, 1); text(F_REG, 13, MAIN_X + 20, y + 89, C_MUTED, 0, T("Aguardando o caminho", "Waiting for the path")); break;
+                dot(sx + 6, y + st - 5, C_RED, 0); text(F_REG, 13, sx + 20, y + st, C_RED, 0, s); break;
+        default: dot(sx + 6, y + st - 5, C_MUTED, 1); text(F_REG, 13, sx + 20, y + st, C_MUTED, 0, T("Aguardando o caminho", "Waiting for the path")); break;
         }
-        y += 112;
+        y += ui->nrom > 2 ? 78 : 112;
     }
     if (!ui->data_ok && (ui->installing || ui->inst_err)) {
         float bw = MAIN_W;

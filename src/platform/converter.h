@@ -2,7 +2,7 @@
 #define DW_CONVERTER_H
 #include <stddef.h>
 /* New species built from the discs of the player (converter.c, converter/). */
-enum { DW_DISC_DW1, DW_DISC_RA, DW_DISC_DCB, DW_N_DISCS };
+enum { DW_DISC_DW1, DW_DISC_RA, DW_DISC_DCB, DW_DISC_DW2, DW_N_DISCS };
 typedef struct { const char *title, *serial, *exe, *sha1; } DwDiscInfo;
 extern const DwDiscInfo dw_discs[DW_N_DISCS];                      /* install.c */
 int dw_disc_check(int which, const char *path);                    /* 0 = right, 2 = cannot open, 3 = another disc */

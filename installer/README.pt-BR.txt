@@ -10,8 +10,9 @@ JOGAR
 MODOS DE JOGO
   Original: so os Digimon do disco de Digimon World.
   Expandido: tambem Digimon novos, feitos dos seus proprios discos de Digimon Rumble Arena
-  (EUA) e Digimon Digital Card Battle (EUA). O menu pede os dois uma vez so. Este modo tem o
-  proprio memory card, Saves\card1_expanded.mcd, que comeca como uma copia do card1.mcd.
+  (EUA), Digimon Digital Card Battle (EUA) e Digimon World 2 (EUA). O menu pede os tres uma vez
+  so. Este modo tem o proprio memory card, Saves\card1_expanded.mcd, que comeca como uma copia
+  do card1.mcd.
 
 CONTROLES
   Controle (gamepad): botoes pela posicao do controle de PlayStation; pode conectar com o

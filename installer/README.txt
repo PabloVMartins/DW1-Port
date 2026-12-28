@@ -9,9 +9,10 @@ PLAYING
 
 GAME MODES
   Original: only the Digimon of the Digimon World disc.
-  Expanded: also new Digimon, built from your own discs of Digimon Rumble Arena (USA) and
-  Digimon Digital Card Battle (USA). The launcher asks for them once. This mode has its own
-  memory card, Saves\card1_expanded.mcd, which starts as a copy of card1.mcd.
+  Expanded: also new Digimon, built from your own discs of Digimon Rumble Arena (USA),
+  Digimon Digital Card Battle (USA) and Digimon World 2 (USA). The launcher asks for them once.
+  This mode has its own memory card, Saves\card1_expanded.mcd, which starts as a copy of
+  card1.mcd.
 
 CONTROLS
   Controller (gamepad): buttons follow the PlayStation controller layout; it can be connected

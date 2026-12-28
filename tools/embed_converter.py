@@ -15,5 +15,5 @@ files = [('%d_%s' % (s['number'], s['name']), f, h) for s in species for f, h in
 out.append('const char dw_conv_id[] = "%s";' % hashlib.sha1(''.join('/'.join(f) + '\n' for f in files).encode()).hexdigest())
 out.append('const char *const dw_conv_files[] = {%s, 0};' % ', '.join('"%s/%s"' % f[:2] for f in files))
 need = {d for s in species for d in s['discs']}
-out.append('const int dw_conv_needs[DW_N_DISCS] = {1, %d, %d};' % ('ra' in need, 'dcb' in need))
+out.append('const int dw_conv_needs[DW_N_DISCS] = {1, %d, %d, %d};' % ('ra' in need, 'dcb' in need, 'dw2' in need))
 pathlib.Path(sys.argv[1]).write_text('\n'.join(out) + '\n')

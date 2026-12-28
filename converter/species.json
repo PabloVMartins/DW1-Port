@@ -72,8 +72,24 @@
       "CHIBIMON.TIM": "d77091ecdf24e5b99255390c10aed18db626a7fd",
       "CHIBIMON_skeleton.bin": "f35ec6941bf53f95c83ed9aa4bf7255448eb7f76",
       "CHIBIMON_daily.VHB": "24e83d9bc6d6d15794dfc6b60671d986c048ce6d",
-      "icon.tim": "77a195de22a633e62ddd0981068d0b947e0ad668",
+      "icon.tim": "49fd0b53800fd71c3e542d6fb6b04e183d4cce5c",
       "digimon.txt": "597c03871948c5a5f608a429f537ab94f140e33e"
+    }
+  },
+  {
+    "number": 185,
+    "name": "Garudamon",
+    "recipe": "garudamon",
+    "discs": [
+      "dcb",
+      "dw2"
+    ],
+    "files": {
+      "GARUDAMON.MMD": "6dd0af05229c8e8ed2b43fce397b62c8fc380f6b",
+      "GARUDAMON.TIM": "e963472e33f4fc5fa3074e731950795ac96ffdbd",
+      "GARUDAMON_skeleton.bin": "4012811eabd7a3ae74528e1f4805638d9df816a2",
+      "icon.tim": "48f7a5c8b6e30ea9b4f5b7db36fcbdda960615ea",
+      "digimon.txt": "f3eb2e9e66e3757b551674e556d7c4b06fbeb37d"
     }
   }
 ]
