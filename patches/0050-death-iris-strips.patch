@@ -1,0 +1,95 @@
+# port: death scenes: the four strips of the black iris are drawn in every tick, or the 60 fps interpolation leaves a light vertical bar when it closes
+--- a/src/dooa/dooa.c
++++ b/src/dooa/dooa.c
+@@ -916,7 +916,10 @@
+ 	lx = left - (sl + 0xa0);
+ 	ly = top - (st + 0x78);
+ 	lw = (sl + 0xa0) + thickness;
+-	if (lw > 0) {
++	/* port: the four strips are always drawn, even off the screen or without width: the
++	   60 fps interpolation needs each one in both ticks. Without it a light bar as tall as the screen
++	   shows when the iris closes (the top and bottom strips end one tick before the side ones) */
++	{
+ 		lh = 0xf0;
+ 		SetPolyFT4(prim);
+ 		SetSemiTrans(prim, 2);
+@@ -931,7 +934,7 @@
+ 	rx = right - thickness;
+ 	ry = top - (st + 0x78L);
+ 	rw = (0xa0 - sr) + thickness;
+-	if (rw > 0) {
++	{
+ 		rh = 0xf0;
+ 		SetPolyFT4(prim);
+ 		prim->r0 = prim->g0 = prim->b0 = 0x80;
+@@ -946,9 +949,9 @@
+ 	tx = left;
+ 	ty = top - ((int32_t)st + 0x78);
+ 	tw = right - left;
+-	if (tw > 0) {
++	{
+ 		th = ((int32_t)st + 0x78) + thickness;
+-		if (th > 0) {
++		{
+ 			SetPolyFT4(prim);
+ 			prim->r0 = prim->g0 = prim->b0 = 0x80;
+ 			SetSemiTrans(prim, 2);
+@@ -963,9 +966,9 @@
+ 	bx = left;
+ 	by = bottom - thickness;
+ 	bw = (int32_t)right - left;
+-	if (bw > 0) {
++	{
+ 		bh = (0x78 - sb) + thickness;
+-		if (bh > 0) {
++		{
+ 			SetPolyFT4(prim);
+ 			prim->r0 = prim->g0 = prim->b0 = 0x80;
+ 			SetSemiTrans(prim, 2);
+--- a/src/murd/murd.c
++++ b/src/murd/murd.c
+@@ -637,7 +637,10 @@
+ 	lx = left - (sl + 0xa0);
+ 	ly = top - (st + 0x78);
+ 	lw = (sl + 0xa0) + thickness;
+-	if (lw > 0) {
++	/* port: the four strips are always drawn, even off the screen or without width: the
++	   60 fps interpolation needs each one in both ticks. Without it a light bar as tall as the screen
++	   shows when the iris closes (the top and bottom strips end one tick before the side ones) */
++	{
+ 		lh = 0xf0;
+ 		SetPolyFT4(prim);
+ 		SetSemiTrans(prim, 2);
+@@ -652,7 +655,7 @@
+ 	rx = right - thickness;
+ 	ry = top - (st + 0x78L);
+ 	rw = (0xa0 - sr) + thickness;
+-	if (rw > 0) {
++	{
+ 		rh = 0xf0;
+ 		SetPolyFT4(prim);
+ 		prim->r0 = prim->g0 = prim->b0 = 0x80;
+@@ -667,9 +670,9 @@
+ 	tx = left;
+ 	ty = top - ((int32_t)st + 0x78);
+ 	tw = right - left;
+-	if (tw > 0) {
++	{
+ 		th = ((int32_t)st + 0x78) + thickness;
+-		if (th > 0) {
++		{
+ 			SetPolyFT4(prim);
+ 			prim->r0 = prim->g0 = prim->b0 = 0x80;
+ 			SetSemiTrans(prim, 2);
+@@ -684,9 +687,9 @@
+ 	bx = left;
+ 	by = bottom - thickness;
+ 	bw = (int32_t)right - left;
+-	if (bw > 0) {
++	{
+ 		bh = (0x78 - sb) + thickness;
+-		if (bh > 0) {
++		{
+ 			SetPolyFT4(prim);
+ 			prim->r0 = prim->g0 = prim->b0 = 0x80;
+ 			SetSemiTrans(prim, 2);

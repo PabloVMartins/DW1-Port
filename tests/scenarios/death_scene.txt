@@ -1,5 +1,5 @@
 # The black iris of the death scene must cover the widescreen margins and the black screen after
-# it must not flicker (patch 0029).
+# it must not flicker (patch 0029). No light bars beside the bottom strip when it appears (patch 0050).
 set videos 0
 set widescreen 1
 do 850 death
@@ -16,6 +16,8 @@ do 850 death
 204 40
 black 890 0 50 20 65
 black 920 0 50 20 65
+black 941 341 236 6 4
+black 942 341 233 6 7
 black 950 0 50 20 65
 expect 1000 tamer=17
 black 1236 195 20 18 75

@@ -1,5 +1,6 @@
 # The black iris of a natural death (the end of the life span) must cover the widescreen margins on both sides. It is not the
 # iris of death_scene.txt: this death has its own copy of the code. Without patch 0049 the margins stay lit until it closes.
+# Nor may a light vertical bar, as tall as the screen, show when it finishes closing (patch 0050).
 set videos 0
 set widescreen 1
 38 800
@@ -25,4 +26,8 @@ black 1188 0 50 20 65
 black 1188 376 50 20 65
 black 1192 0 50 20 65
 black 1192 376 50 20 65
+black 1204 200 130 24 105
+black 1205 200 130 24 105
+black 1206 200 130 24 105
+black 1207 200 130 24 105
 end 1260
