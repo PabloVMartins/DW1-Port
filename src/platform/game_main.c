@@ -54,7 +54,7 @@ static void save_ppm(const char *path)
 }
 
 /* test scenarios: percentage of this area (in 1x pixels, margins included) that is not black */
-int dw_screen_lit(int x, int y, int w, int h, char *got, int n)
+int dw_screen_lit(int x, int y, int w, int h, int limit, char *got, int n)
 {
     uint32_t *px = malloc((size_t)4096 * 2048 * 4);
     int pw, ph, i, j, lit = 0, all = 0, max = 0;
@@ -69,7 +69,7 @@ int dw_screen_lit(int x, int y, int w, int h, char *got, int n)
                 if (g > m) m = g;
                 if (b > m) m = b;
                 all++;
-                if (m > 8) lit++;
+                if (m > limit) lit++;
                 if (m > max) max = m;
             }
     }

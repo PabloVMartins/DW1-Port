@@ -1,5 +1,6 @@
 # The icon of a new species under the cursor of the chart moves, as the ones of the disc: Veemon crouches one pixel, so the
-# first row of the icon (black outline) becomes the gray of the box half of the time. It used to stay still.
+# first row of the icon (dark outline) becomes the gray of the box half of the time. It used to stay still.
+# The outline has the dark brown of the icons of the disc (32, 16, 8): lit with the limit of black, dark with 48.
 set videos 0
 set widescreen 1
 set expanded 1
@@ -30,9 +31,10 @@ do 900 teleport 1 0
 1346 0
 1400 40
 1406 0
-black 1436 147 174 5 1
-lit 1452 147 174 5 1
-black 1467 147 174 5 1
-lit 1482 147 174 5 1
-black 1494 147 174 5 1
+lit 1436 147 174 5 1
+black 1436 147 174 5 1 48
+lit 1452 147 174 5 1 48
+black 1467 147 174 5 1 48
+lit 1482 147 174 5 1 48
+black 1494 147 174 5 1 48
 end 1500
