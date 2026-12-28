@@ -45,6 +45,31 @@ function hops(M, K, g) {
   return [c, want];
 }
 
+// The neck is a hole that the big head covers: when it leans more than about 35 degrees from the body, the hole shows
+function neck(c) {
+  const free = 12, room = 30, deg = 180 / Math.PI, Q = [], unit = (q) => { const h = Math.hypot(...q); return q.map((x) => x / h); };
+  let far = 0;
+  for (let f = 1; f <= c.N; f++) {
+    const lean = Math.acos(Math.max(-1, Math.min(1, A.mul(A.rot(c.r[f][2]), A.rot(c.r[f][3]))[4]))) * deg, d = lean - free;
+    const k = d > 0 ? (free + d / (1 + d / room)) / lean : 1;
+    far = Math.max(far, lean);
+    Q[f] = [2, 3].map((b) => {
+      let q = A.quat(c.r[f][b]);
+      if (q[3] < 0) q = q.map((x) => -x);
+      const a = Math.acos(Math.min(1, q[3])), z = a > 1e-4 ? Math.sin(a * k) / Math.sin(a) : k;
+      return [q[0] * z, q[1] * z, q[2] * z, Math.cos(a * k)];
+    });
+  }
+  if (far <= free) return c;
+  // when he rolls on the ground the head passes from one side to the other: a few frames to do it
+  const near = far > 120 ? 3 : 0;
+  for (let f = 1; f <= c.N; f++) [2, 3].forEach((b, i) => {
+    const sum = [0, 0, 0, 0];
+    for (let n = -near; n <= near; n++) Q[Math.max(1, Math.min(c.N, f + n))][i].forEach((x, j) => { sum[j] += x * (near + 1 - Math.abs(n)); });
+    c.r[f][b] = A.angles(A.qm(unit(sum)), f > 1 ? c.r[f - 1][b] : [0, 0, 0]);
+  });
+  return c;
+}
 // Short legs, quick steps: he covers the same ground as Agumon in each frame
 function walk(c, k, g) {
   const o = A.resample(null, c, WALKS[k]), z = (g.l[g.N][0][2] - g.l[1][0][2]) / (g.N - 1);
@@ -59,7 +84,7 @@ export async function build({ dw1 }, step) {
   step(0.4);
   for (const k of Object.keys(G.clips).map(Number)) {
     if (k > LAST) continue;
-    const g = G.clips[k], own = K.clips[k], hop = HOPS.includes(k), [raw, want] = hop ? hops(M, K, own) : [A.transfer(M, G, MAP, g, SIZE)];
+    const g = G.clips[k], own = K.clips[k], hop = HOPS.includes(k), [raw, want] = hop ? hops(M, K, own) : [neck(A.transfer(M, G, MAP, g, SIZE))];
     // Agumon goes into the ground when he lies down, and with a head this big it would show
     const all = Array.from({ length: raw.N }, (_, i) => i + 1);
     level(want || all.map((i) => Math.min(2, SIZE * (low(G, g, i) - floor))), all.map((i) => low(solid, raw, i)), raw.loops, hop ? 40 : 5).forEach((y, i) => { raw.l[i + 1][1][1] += y; });
