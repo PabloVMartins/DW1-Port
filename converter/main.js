@@ -1,7 +1,7 @@
 // Builds the new species from the discs of the player. Runs inside the port (src/platform/converter.c), which provides:
 //   rd(disc, position, size)  bytes of a disc image (0 = Digimon World, 1 = Rumble Arena, 2 = Digital Card Battle)
 //   sizes                     size of each image (0 = not given)
-//   sha1(buffer), save(folder, file, buffer), progress(0..1), done(), fail(message)
+//   sha1(buffer), save(folder, file, buffer), drop(folder, file), progress(0..1), done(), fail(message)
 //   SPECIES                   species.json
 import { Disc } from "./lib/disc.js";
 import * as dw1 from "./lib/dw1.js";
@@ -10,10 +10,10 @@ import * as dcb from "./lib/dcb.js";
 import * as veemon from "./species/veemon.js";
 import * as veedramon from "./species/veedramon.js";
 import * as aeroveedramon from "./species/aeroveedramon.js";
-import * as chibomon from "./species/chibomon.js";
+import * as chicomon from "./species/chicomon.js";
 import * as chibimon from "./species/chibimon.js";
 
-const RECIPES = { veemon, veedramon, aeroveedramon, chibomon, chibimon }, READERS = { dw1, ra, dcb }, ORDER = ["dw1", "ra", "dcb"];
+const RECIPES = { veemon, veedramon, aeroveedramon, chicomon, chibimon }, READERS = { dw1, ra, dcb }, ORDER = ["dw1", "ra", "dcb"];
 
 class Image {
   constructor(disc, from, to) { this.disc = disc; this.from = from; this.to = to; this.size = to - from; }
@@ -44,5 +44,9 @@ async function run() {
     step(1);
   }
   for (const f of ready) save(...f);      // only after everything is right
+  // a species that had another name: its old folder has the same number and would be read instead of the new one
+  for (const s of all.filter((s) => s.was)) {
+    for (const f of Object.keys(s.files)) drop(`${s.number}_${s.was}`, f.replace(s.name.toUpperCase(), s.was.toUpperCase()));
+  }
 }
 run().then(done, (e) => fail(`${e}\n${e.stack || ""}`));

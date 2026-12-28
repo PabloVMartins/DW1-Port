@@ -12,10 +12,13 @@
 #ifdef _WIN32
 #include <direct.h>
 #define make_dir(p) _mkdir(p)
+#define remove_dir(p) _rmdir(p)
 #define seek64 _fseeki64
 #define tell64 _ftelli64
 #else
+#include <unistd.h>
 #define make_dir(p) mkdir(p, 0755)
+#define remove_dir(p) rmdir(p)
 #define seek64 fseeko
 #define tell64 ftello
 #endif
@@ -72,6 +75,21 @@ static JSValue js_save(JSContext *c, JSValueConst self, int n, JSValueConst *a)
     return JS_ThrowInternalError(c, "could not write in %s", job.folder);
 }
 
+/* removes a file made by an earlier version, and its folder once nothing else is in it */
+static JSValue js_drop(JSContext *c, JSValueConst self, int n, JSValueConst *a)
+{
+    const char *dir = JS_ToCString(c, a[0]), *name = JS_ToCString(c, a[1]);
+    char path[1400];
+    if (dir && name) {
+        snprintf(path, sizeof path, "%s/%s/%s", job.folder, dir, name);
+        remove(path);
+        snprintf(path, sizeof path, "%s/%s", job.folder, dir);
+        remove_dir(path);
+    }
+    JS_FreeCString(c, dir); JS_FreeCString(c, name);
+    return JS_UNDEFINED;
+}
+
 static JSValue js_progress(JSContext *c, JSValueConst self, int n, JSValueConst *a)
 {
     double p = 0;
@@ -123,7 +141,7 @@ static JSModuleDef *load_module(JSContext *c, const char *name, void *u)
 static int run_scripts(const double size[DW_N_DISCS])
 {
     static const struct { const char *name; JSCFunction *f; int n; } fn[] = {
-        { "rd", js_read, 3 }, { "sha1", js_sha1, 1 }, { "save", js_save, 3 }, { "progress", js_progress, 1 }, { "done", js_done, 0 }, { "fail", js_fail, 1 },
+        { "rd", js_read, 3 }, { "sha1", js_sha1, 1 }, { "save", js_save, 3 }, { "drop", js_drop, 2 }, { "progress", js_progress, 1 }, { "done", js_done, 0 }, { "fail", js_fail, 1 },
     };
     const ConverterModule *m;
     JSRuntime *rt = JS_NewRuntime();

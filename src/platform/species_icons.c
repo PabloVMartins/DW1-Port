@@ -78,7 +78,7 @@ const uint16_t *dw_icon_palette(int palette)
    sum (FNV-1a) of their 128 bytes: another icon in the folder of the species goes to crouch(). One digit is one pixel,
    the color of its palette; a dot is transparent */
 static const struct { uint32_t sum; char rows[16][17]; } DRAWN[] = {
-	/* Chibomon: as Punimon, flat and wider at the base */
+	/* Chicomon: as Punimon, flat and wider at the base */
 	{ 0x699a8d90, {
 		"................",
 		"................",

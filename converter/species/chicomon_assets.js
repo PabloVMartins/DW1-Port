@@ -1,4 +1,4 @@
-// Chibomon: model and texture drawn by Pablo Martins (zlib, in hexadecimal). The movements come from the disc of the player.
+// Chicomon: model and texture drawn by Pablo Martins (zlib, in hexadecimal). The movements come from the disc of the player.
 export const MODEL = "78da6d9a7f6c5bd515c74fd224fe95d86d5da785625c68cbc0981f356d6880e202193ff6a30bfd6799d80631d5b42913ac8c685a353a047fa0218d02" +
   "da566d0c269890d88480750c1850c1c4ca808d52217e768c41bb5653a12cb193d8717edc9def3df7f85ddbc955fbf2dee79cfbee39f7bd7bbf3ef125" +
   "243f1dfcefdcc5445fe0e3ad4be5f83dfe77b7e3d7ad245a85e349723cb08ce822c7c656cbb5b135ce261db0bb4f278ae39733e438b696688563912e" +

@@ -49,16 +49,17 @@
   },
   {
     "number": 183,
-    "name": "Chibomon",
-    "recipe": "chibomon",
+    "name": "Chicomon",
+    "was": "Chibomon",
+    "recipe": "chicomon",
     "discs": [],
     "files": {
-      "CHIBOMON.MMD": "8a66b971fa482c90aaaa4593ccdaafa2adf0ca76",
-      "CHIBOMON.TIM": "c593460e5cb084ef3e9f21d6dbafde29ec405a48",
-      "CHIBOMON_skeleton.bin": "7b3d66040ec5e355e9d2625fd8f567eae4770118",
-      "CHIBOMON_daily.VHB": "24e83d9bc6d6d15794dfc6b60671d986c048ce6d",
+      "CHICOMON.MMD": "8a66b971fa482c90aaaa4593ccdaafa2adf0ca76",
+      "CHICOMON.TIM": "c593460e5cb084ef3e9f21d6dbafde29ec405a48",
+      "CHICOMON_skeleton.bin": "7b3d66040ec5e355e9d2625fd8f567eae4770118",
+      "CHICOMON_daily.VHB": "24e83d9bc6d6d15794dfc6b60671d986c048ce6d",
       "icon.tim": "1be5796c4c2e771cff094fc9aee0275c1e0d60bd",
-      "digimon.txt": "3b518bcdfdb61439c7037c6671d3b15aae94f7ee"
+      "digimon.txt": "96c888fea5989f003ad69041a0257ae52ed6bba5"
     }
   },
   {
