@@ -11,10 +11,12 @@ DW_ICON="$ICON" "$ROOT/tools/build_game.sh" "$DECOMP" auto "$WORK/DigimonWorld_f
 mkdir -p "$WORK/stage"
 cp "$WORK/DigimonWorld_full.exe" "$WORK/stage/DigimonWorld.exe"
 i686-w64-mingw32-strip "$WORK/stage/DigimonWorld.exe"
-mkdir -p "$WORK/stage/translations"
+mkdir -p "$WORK/stage/translations" "$WORK/stage/Licenses"
 cp "$ROOT"/translations/pt-BR/*.txt "$WORK/stage/translations/"
-cp "$ROOT/installer/README.pt-BR.txt" "$ROOT/installer/README.txt" "$ROOT/installer/LICENSE-dw1horizon.txt" "$WORK/stage/"
-{ cat "$ROOT/converter/CREDITS.txt"; printf '\n---- quickjs-ng ----\n'; cat "$ROOT/src/third_party/quickjs/LICENSE"; printf '\n---- fflate ----\n'; cat "$ROOT/converter/lib/LICENSE-fflate.txt"; } > "$WORK/stage/LICENSE-converter.txt"
+cp "$ROOT/installer/README.pt-BR.txt" "$ROOT/installer/README.txt" "$WORK/stage/"
+cp "$ROOT/installer/LICENSE-dw1horizon.txt" "$WORK/stage/Licenses/"
+{ cat "$ROOT/converter/CREDITS.txt"; printf '\n---- quickjs-ng ----\n'; cat "$ROOT/src/third_party/quickjs/LICENSE"; printf '\n---- fflate ----\n'; cat "$ROOT/converter/lib/LICENSE-fflate.txt"; } > "$WORK/stage/Licenses/LICENSE-converter.txt"
+{ printf -- '---- Archivo Black ----\n'; cat "$ROOT/assets/fonts/OFL-ArchivoBlack.txt"; printf '\n---- Poppins ----\n'; cat "$ROOT/assets/fonts/OFL-Poppins.txt"; } > "$WORK/stage/Licenses/LICENSE-fonts.txt"
 if [ -n "$ICON" ]; then
   makensis -V2 -DVERSION_NUM="$VNUM" -DSOURCE="$WORK/stage" -DICON="$ICON" -DOUT="$OUT" "$ROOT/installer/DigimonWorld.nsi"
 else
