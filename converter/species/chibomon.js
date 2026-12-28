@@ -5,6 +5,7 @@ import { start, file, sizes, world, level, swing, faces, unpack, bytes, voice } 
 import { MODEL, TEXTURE, SKELETON, REST, EYES, MOUTHS, TALK } from "./chibomon_assets.js";
 
 const BOTAMON = 1, HORN = [2, 3, 4], HAPPY = [11, 42];
+const STEPS = [2, 3, 4, 27, 35, 36];      // walks and runs: the body hops, and the horn must not stand up at each step
 // eyes and mouth of Botamon (place of the piece of texture) -> ours
 const EYE = { 0x2a: 0, 0x12: 1, 0x1e: 1, 0x18: 1, 0x24: 2, 0x0c: 2 }, MOUTH = { 0x0c: 0, 0x12: 1, 0x18: 2, 0x1e: 3 };
 const BY_HAND = (k) => k < 37 && ![11, 33].includes(k) && TALK[k];      // the mouth was timed for these
@@ -24,7 +25,7 @@ export async function build({ dw1 }, step) {
       now.push(low(M, c, f));
     }
     level(want, now, c.loops).forEach((y, i) => { c.l[i + 1][1][1] += y; });
-    swing(M, c, HORN);
+    swing(M, c, HORN, STEPS.includes(k) ? { gain: 0.002, most: 0.08 } : { gain: 0.006, most: 0.2 });
     let eyes = g.tex.filter((t) => t.b[0] === 0).map((t) => [t.f, EYE[t.b[1]]]);
     if (k === 0) eyes = [[1, 0], [19, 2], [21, 0]];
     if (HAPPY.includes(k)) eyes = eyes.map(([f, e]) => [f, e === 2 ? 3 : e]);
