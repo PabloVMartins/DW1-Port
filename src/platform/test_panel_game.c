@@ -416,6 +416,11 @@ int dwc_command(const char *name, int a, int b)
 	}
 	if (!strcmp(name, "money")) { MONEY = clampi(a, 0, 999999); return 1; }
 	if (!strcmp(name, "item")) return item_ok(a) && giveItem((ItemId)a, (uint8_t)clampi(b, 1, 99)) ? 1 : -1;
+	if (!strcmp(name, "playtime")) {   /* the frames of the played time, that move the icons of the chart */
+		if (a < 0 || a > 1199) return -1;
+		PLAYTIME_FRAMES = a;
+		return 1;
+	}
 	if (!strcmp(name, "check_half_turn")) {   /* turns of exactly 180 degrees must end, in both directions */
 		extern int32_t rotateEntity(SVECTOR *, int16_t *, int16_t *, int16_t *, int16_t);
 		int k, n;

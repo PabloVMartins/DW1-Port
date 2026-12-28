@@ -15,6 +15,7 @@ One item per line; `#` starts a comment. Frames are emulated vblanks (60 per sec
 | `panel FRAME KIND GROUP ROW A B` | change made in the test panel (`a` adjust, `n` typed number, `c` list choice) |
 | `do FRAME ACTION [A] [B]` | scenario action; runs from this frame on, in file order, as soon as the game can take it |
 | `expect FRAME NAME=VALUE ...` | the game state must have these values at this frame (the names of a `state` line, and `discipline`, `happiness`, `animation` and `figure` of the partner: -1 = 3D, 0 and 1 = standing, 2 = attacking, 3 = hit; and `scenery`, the 2D pictures of the map that became 3D models) |
+| `within FROM TO NAME=VALUE ...` | the same, but true at some frame from FROM to TO is enough: for what depends on chance or on how long a battle takes |
 | `black FRAME X Y W H` | this area of the picture must be black (320x240 pixels, or 426x240 in widescreen) |
 | `lit FRAME X Y W H` | this area must not have black parts (at least 98% of it is lit) |
 | `end FRAME` | where the scenario ends (`--frames 0` runs up to here, or to the last checkpoint) |
@@ -43,6 +44,7 @@ Actions:
 | `finishers [1]` | in a battle, fills the enemies' finisher bars (1 = the partner's) |
 | `flatten N` | in a battle, fighter N (0 = the partner) becomes a 2D picture |
 | `use_finisher` | in a battle, the partner uses its finisher |
+| `playtime N` | frames of the played time (0-1199); the icons of the chart move with it |
 | `check_half_turn` | checks that turns of exactly 180 degrees end |
 | `flag N 0/1`, `item ID AMOUNT`, `money AMOUNT` | changes values |
 
@@ -57,7 +59,8 @@ do 1200 talk 0
 ```
 
 The save must be loaded first, so a scenario also needs the controls that go through the title
-screen (copy them from a recording) and a memory card.
+screen (copy them from a recording) and a memory card. Any memory card must do: set in the scenario all it depends on
+(flags of scenes already seen, every stat an evolution looks at) and use `within` in battles.
 
 - The replay plays on a copy of the card (`FILE.card.mcd`). It uses `--card`, or the
   `card1_start.mcd` next to the file, or the normal card.

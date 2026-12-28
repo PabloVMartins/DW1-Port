@@ -20,6 +20,8 @@ panel 1100 n 0 0 4500 0
 panel 1100 n 0 2 480 0
 panel 1100 n 0 4 450 0
 panel 1100 n 0 5 1 0
+panel 1100 n 0 1 1000 0
+panel 1100 n 0 3 100 0
 panel 1100 n 0 12 0 0
 panel 1100 n 0 9 95 0
 panel 1100 n 0 7 20 0
@@ -32,6 +34,9 @@ do 3210 become 7
 panel 3240 n 0 0 4500 0
 panel 3240 n 0 2 520 0
 panel 3240 n 0 4 450 0
+panel 3240 n 0 1 1000 0
+panel 3240 n 0 3 100 0
+panel 3240 n 0 5 100 0
 panel 3240 n 0 12 20 0
 panel 3240 n 0 7 55 0
 panel 3240 n 0 13 40 0

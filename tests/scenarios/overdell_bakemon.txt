@@ -2,10 +2,12 @@
 # game read past its table and crashed (patch 0033).
 set videos 0
 set widescreen 1
+do 840 flag 237 0    # Bakemon is not in the city yet
+do 845 become 3
 do 850 teleport 35 0
-do 990 mash 1
-do 1000 weak
-do 1000 talk 1
+do 860 weak
+do 860 talk 1        # at once: a wild one may attack first
+do 870 mash 1
 38 800
 47 0
 117 4000
@@ -18,5 +20,5 @@ do 1000 talk 1
 186 0
 204 40
 985 0
-expect 2700 map=35 game=1
+within 910 2700 map=35 game=1
 end 2710

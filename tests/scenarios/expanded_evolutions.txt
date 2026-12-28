@@ -18,6 +18,11 @@ do 850 teleport 1 0
 do 1000 become 44
 panel 1050 n 0 7 26 0
 panel 1050 n 0 0 3000 0
+panel 1050 n 0 1 500 0
+panel 1050 n 0 2 50 0
+panel 1050 n 0 3 50 0
+panel 1050 n 0 4 50 0
+panel 1050 n 0 5 50 0
 do 1060 partner_age 30
 expect 2700 digimon=111 game=0
 do 2710 become 40
