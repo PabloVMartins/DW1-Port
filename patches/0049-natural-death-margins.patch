@@ -1,0 +1,41 @@
+# port: natural death (the end of the life span): its iris has its own copy of the code of the battle death (patch 0029) and covers the widescreen margins too
+--- a/src/dooa/dooa.c
++++ b/src/dooa/dooa.c
+@@ -93,6 +93,9 @@
+ 	int16_t v[32];
+ } DissolveScaleCurve;
+ 
++extern void dw_hud_begin(int side);
++extern void dw_hud_end(void);
++extern int dw_ws_margin_px(void);
+ extern int32_t VIEWPORT_DISTANCE;
+ extern GsRVIEW2 GS_VIEWPOINT;
+ extern int32_t ACTIVE_FRAMEBUFFER;
+@@ -890,6 +893,7 @@
+ 	flash.colorScale = 0x80;
+ 	flash.scale = radius;
+ 	flash.depth = layer;
++	dw_hud_begin(2); /* port: the flash and the iris rectangles may extend into the widescreen margins */
+ 	renderParticleFlash(&flash);
+ 	prim = (POLY_FT4 *)GsGetWorkBase();
+ 	scale = radius;
+@@ -902,6 +906,11 @@
+ 	sr = right - (0xa0 - DRAWING_OFFSET_X);
+ 	st = top - (0x78 - DRAWING_OFFSET_Y);
+ 	sb = bottom - (0x78 - DRAWING_OFFSET_Y);
++	{ /* port: the side rectangles must reach the far end of the widescreen margins; the iris square can end inside them */
++		int m = dw_ws_margin_px();
++		sl += m;
++		sr -= m;
++	}
+ 	thickness = lerp(4, 1, 0x1860, 0, radius);
+ 
+ 	lx = left - (sl + 0xa0);
+@@ -969,6 +978,7 @@
+ 	}
+ 
+ 	GsSetWorkBase((PACKET *)prim);
++	dw_hud_end();
+ 
+ 	return visible;
+ }
