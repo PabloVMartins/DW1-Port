@@ -240,7 +240,7 @@ static void check(int ok, long frame, const char *what, const char *got)
 static void run_checks(long frame)
 {
     extern int dw_screen_lit(int x, int y, int w, int h, int limit, char *got, int n);
-    char s[260], what[260];
+    char s[400], what[260];
     size_t k;
     while (i_ex < n_ex && exps[i_ex].f <= frame) {
         const State *e = &exps[i_ex++];

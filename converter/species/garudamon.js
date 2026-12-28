@@ -158,7 +158,7 @@ async function shape({ dw2, dcb, dw1 }) {
   return { M, G, r, out };
 }
 
-// discs: { dw1, dw2, dcb: {disc, list} }. Returns { file name: bytes }. The voice is the one of Leomon (`body`).
+// discs: { dw1, dw2, dcb: {disc, list} }. Returns { file name: bytes }. The voice is the one of Birdramon (`voice` in digimon.txt).
 export async function build(discs, step) {
   const { M, r, out } = await shape(discs), T = r.tim;
   step(0.7);
