@@ -19,6 +19,7 @@
  *              animations, eating distance, camera. Required
  *   care       original species (1..62) that lends the raising data: hunger, sleep, stat
  *              gains, evolution and 2D icon. Required
+ *   voice      original species (1..65) that lends the voice, in battle and outside; without it, `body`
  *   radius, height, type, level (1..6), special (up to 3), weight
  *   moves      up to 16 techniques; the first uses animation 46, the second 47...
  *   finisher, finisher_effect, finisher_power, finisher_reach   its own finisher (finishers.c); 200 in `moves` stands for it
@@ -305,7 +306,10 @@ static void load_one(const char *root, const char *folder, int t)
 		n = numbers(val, v, 64, !strcmp(k, "req") ? -1 : 0xff);
 		if (dw_finisher_key(t, k, val, v, n)) continue;
 		if (n < 1) continue;
-		if (!strcmp(k, "radius")) p->radius = (int16_t)v[0];
+		if (!strcmp(k, "voice") && v[0] > 0 && v[0] < NUM_PARTNER_DIGIMON) {
+			DIGIMON_VLALL_SOUND_ID[t] = DIGIMON_VLALL_SOUND_ID[v[0]];
+			DIGIMON_VBALL_SOUND_ID[t] = DIGIMON_VBALL_SOUND_ID[v[0]];
+		} else if (!strcmp(k, "radius")) p->radius = (int16_t)v[0];
 		else if (!strcmp(k, "height")) p->height = (int16_t)(v[0] > 0 ? v[0] : 1);
 		else if (!strcmp(k, "type")) p->type = (uint8_t)v[0];
 		else if (!strcmp(k, "level")) p->level = (uint8_t)(v[0] < 1 ? 1 : v[0] > 6 ? 6 : v[0]);

@@ -1,4 +1,4 @@
-# Offense training with Garudamon: its attack is the one of her own file (`training`)
+# Offense training with Garudamon: the attack (`training`) and the voice (`voice`: Birdramon) are the ones of her own file
 set videos 0
 set expanded 1
 38 800
@@ -22,5 +22,5 @@ do 1050 become 185
 1324 1000
 1330 0
 do 1340 mash 1
-expect 1590 digimon=185 tamer=8 animation=47
+expect 1590 digimon=185 tamer=8 animation=47 voice=12848 voice_daily=27728
 end 1600

@@ -15,9 +15,10 @@ export const ICON = "10000000080000002c00000000000000100001000000448406c129a510c
   "0000000000040010000000004094020000001111c11c0011001086662501006101616816511a006101616681c2151061166156555cb111" +
   "5516511111551117111610b17b11171117150010111c1b6651350010cc1a115111750011ac51151116511056115611651171101b1111b1" +
   "b7155010516155b1b1010031b11711131113001111111011111100";
-export const TEXT = `# Garudamon, from Digimon World 2, with a skeleton of her own; everyday movements and voice of Leomon
+export const TEXT = `# Garudamon, from Digimon World 2, with a skeleton of her own; everyday movements of Leomon and voice of Birdramon
 name = Garudamon
 body = 48
+voice = 21
 care = 12
 radius = 240
 height = 440

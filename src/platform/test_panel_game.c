@@ -578,8 +578,9 @@ void dwc_state(char *out, int n)
 void dwc_care_state(char *out, int n)
 {
 	extern int32_t dwSpriteNpcCount(void);
-	snprintf(out, (size_t)n, " scenery=%d discipline=%d happiness=%d animation=%d figure=%d", (int)dwSpriteNpcCount(), (int)PARTNER_PARA.discipline, (int)PARTNER_PARA.happiness,
-	         (int)PARTNER_ENTITY.digimonEntity.entity.anim.animId, (int)PARTNER_ENTITY.digimonEntity.entity.flatSprite);
+	extern uint8_t VHB_HEADER_VLALL[], VHB_HEADER_VBALL_0[];   /* the size of a voice is at 12; it tells one from another */
+	snprintf(out, (size_t)n, " scenery=%d discipline=%d happiness=%d animation=%d figure=%d voice=%d voice_daily=%d", (int)dwSpriteNpcCount(), (int)PARTNER_PARA.discipline, (int)PARTNER_PARA.happiness,
+	         (int)PARTNER_ENTITY.digimonEntity.entity.anim.animId, (int)PARTNER_ENTITY.digimonEntity.entity.flatSprite, *(int32_t *)(VHB_HEADER_VBALL_0 + 12), *(int32_t *)(VHB_HEADER_VLALL + 12));
 }
 
 /* test hook: DW_TEST_PANEL_TEST="frame:group:item:dir[:big];..." runs actions at given frames */
