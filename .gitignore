@@ -27,3 +27,7 @@ translation_log.txt
 *.TIM
 *_skeleton.bin
 New Digimon/
+# local development tools
+devTools/
+/Veemon bot/
+/game/

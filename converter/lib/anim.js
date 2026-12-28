@@ -328,6 +328,7 @@ const hash = (b) => {
   return (h >>> 0).toString(16).padStart(8, "0") + b.length.toString(16);
 };
 export {
+  resample,
   qm,
   angles,
   apply,

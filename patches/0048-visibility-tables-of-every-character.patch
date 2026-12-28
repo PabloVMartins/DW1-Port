@@ -1,0 +1,88 @@
+# port: the overlays that hide the other characters (dooa, evl, eab, murd) keep one byte for each of the ENTITY_MAX characters; with tables for 12, the death of a Fresh stopped the game
+--- a/include/dw/eab.h
++++ b/include/dw/eab.h
+@@ -35,7 +35,7 @@
+ extern EabState EAB_D_800617E8;
+ extern EfeFlashBuffer EAB_D_80061800;
+ extern GsRVIEW2 EAB_D_800619E4;
+-extern int8_t EAB_D_80061A04[12];
++extern int8_t EAB_D_80061A04[ENTITY_MAX];
+ extern EabParticle EAB_D_80061A10[];
+ 
+ extern char *BOSS_EFE_TMD;
+--- a/src/dooa/dooa_bss_us.c
++++ b/src/dooa/dooa_bss_us.c
+@@ -3,6 +3,7 @@
+ 
+ #include <dw/dooa.h>
+ #include <dw/efe.h>
++#include <dw/entity.h>
+ #include <dw/types.h>
+ 
+ // clang-format off
+@@ -1021,7 +1022,7 @@
+ 	},
+ };
+ 
+-int8_t DOOA_SAVED_ENTITY_VISIBILITY[12] = {
++int8_t DOOA_SAVED_ENTITY_VISIBILITY[ENTITY_MAX] = {
+ 	0x00, 0x00, 0x00, 0x0f, 0x00, 0x00, 0x07, 0x92,
+ 	0x00, 0x00, 0x18, 0x0f,
+ };
+--- a/src/eab/eab_bss_us.c
++++ b/src/eab/eab_bss_us.c
+@@ -2,6 +2,7 @@
+ 
+ #include <dw/eab.h>
+ #include <dw/efe.h>
++#include <dw/entity.h>
+ #include <dw/types.h>
+ 
+ // clang-format off
+@@ -239,7 +240,7 @@
+ 	(GsCOORDINATE2 *)0x04c06d8a,
+ };
+ 
+-int8_t EAB_D_80061A04[12] = {
++int8_t EAB_D_80061A04[ENTITY_MAX] = {
+ 	0x00, 0x00, 0x0d, 0xc0, 0x00, 0x00, 0x51, 0xb9,
+ 	0xc0, 0x00, 0x00, 0x66,
+ };
+--- a/src/evl/evl_bss_us.c
++++ b/src/evl/evl_bss_us.c
+@@ -3,6 +3,7 @@
+ 
+ #include <dw/efe.h>
+ #include <dw/evl.h>
++#include <dw/entity.h>
+ #include <dw/types.h>
+ 
+ // clang-format off
+@@ -1859,7 +1860,7 @@
+ 	(GsCOORDINATE2 *)0x000001cc,
+ };
+ 
+-int8_t EVL_D_80068938[12] = {
++int8_t EVL_D_80068938[ENTITY_MAX] = {
+ 	0x06, 0x01, 0xb6, 0x12, 0x00, 0x00, 0x43, 0x20,
+ 	0x0c, 0x00, 0x02, 0x1d,
+ };
+--- a/src/murd/murd_bss_us.c
++++ b/src/murd/murd_bss_us.c
+@@ -1,6 +1,7 @@
+ #include <libgs.h>
+ 
+ #include <dw/murd.h>
++#include <dw/entity.h>
+ #include <dw/types.h>
+ 
+ // clang-format off
+@@ -302,7 +303,7 @@
+ };
+ 
+ /* Real size is 10 bytes, padded to 16 bytes to match overlay .bss */
+-int8_t MURD_ENTITY_VISIBILITY[16] = {
++int8_t MURD_ENTITY_VISIBILITY[ENTITY_MAX] = {
+ 	0x1b, 0x00, 0x00, 0x00, 0x86, 0x26, 0xc0, 0x04,
+ 	0x00, 0x00, 0x6d, 0xc0, 0x00, 0x00, 0x00, 0x00,
+ };

@@ -10,8 +10,10 @@ import * as dcb from "./lib/dcb.js";
 import * as veemon from "./species/veemon.js";
 import * as veedramon from "./species/veedramon.js";
 import * as aeroveedramon from "./species/aeroveedramon.js";
+import * as chibomon from "./species/chibomon.js";
+import * as chibimon from "./species/chibimon.js";
 
-const RECIPES = { veemon, veedramon, aeroveedramon }, READERS = { dw1, ra, dcb }, ORDER = ["dw1", "ra", "dcb"];
+const RECIPES = { veemon, veedramon, aeroveedramon, chibomon, chibimon }, READERS = { dw1, ra, dcb }, ORDER = ["dw1", "ra", "dcb"];
 
 class Image {
   constructor(disc, from, to) { this.disc = disc; this.from = from; this.to = to; this.size = to - from; }
