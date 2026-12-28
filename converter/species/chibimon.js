@@ -2,8 +2,8 @@
 // moved to his short body; he runs and is happy in hops, with the rhythm of Koromon, who also gives him the voice and the
 // steps. The ears and the tail swing by themselves.
 import * as A from "../lib/anim.js";
-import { start, file, world, level, swing, faces, unpack, bytes, voice } from "../lib/soft.js";
-import { MODEL, TEXTURE, SKELETON, REST, EYES, MOUTHS, TALK } from "./chibimon_assets.js";
+import { start, file, world, level, swing, faces, unpack, bytes, voice, picture } from "../lib/soft.js";
+import { MODEL, TEXTURE, SKELETON, REST, EYES, MOUTHS, TALK, FIGURES, PALETTE, ICON } from "./chibimon_assets.js";
 
 // bones: 1 body, 2 chest, 3 head, 4-6 and 7-9 ears, 10 and 11 arms, 12-14 and 15-17 legs, 18-20 tail
 const KOROMON = 2, AGUMON = 3, MAP = [1, 3, 4, 0, 0, 0, 0, 0, 0, 6, 10, 15, 16, 17, 19, 20, 21, 0, 0, 0], JAW = 5;
@@ -103,7 +103,7 @@ export async function build({ dw1 }, step) {
     if (HAPPY.includes(k)) eyes = eyes.map(([f, e]) => [f, e === 2 ? 3 : e]);
     out[k] = faces(c, eyes, BY_HAND(k) || (hop ? [[1, 0], ...c.sounds.filter((x) => x.s === 817).flatMap((x) => [[x.f, 3], [x.f + 9, 0]])] : jaw(G, g)), EYES, MOUTHS);
   }
-  return { "CHIBIMON.MMD": file(model, out, M.n), "CHIBIMON.TIM": unpack(TEXTURE), "CHIBIMON_skeleton.bin": sk, "CHIBIMON_daily.VHB": await voice(dw1.disc), "digimon.txt": Uint8Array.from(TEXT, (c) => c.charCodeAt(0)) };
+  return { "CHIBIMON.MMD": file(model, out, M.n), "CHIBIMON.TIM": picture(unpack(TEXTURE), bytes(FIGURES), bytes(PALETTE)), "CHIBIMON_skeleton.bin": sk, "CHIBIMON_daily.VHB": await voice(dw1.disc), "icon.tim": bytes(ICON), "digimon.txt": Uint8Array.from(TEXT, (c) => c.charCodeAt(0)) };
 }
 const TEXT = `# Chibimon (DemiVeemon), from the model of Pablo Martins; movements of Agumon and hops of Koromon, sounds of Koromon
 name = Chibimon

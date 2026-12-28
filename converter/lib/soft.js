@@ -7,6 +7,12 @@ const U = 2048 / Math.PI, s16 = (x) => x << 16 >> 16, round = (x) => Math.round(
 export const unpack = (h) => unzlibSync(Uint8Array.from(h.match(/../g), (x) => parseInt(x, 16)));
 export const bytes = (h) => Uint8Array.from(h.match(/../g), (x) => parseInt(x, 16));
 
+// the 2D picture goes in the free corner of the texture, with the last palette
+export function picture(tim, px, palette) {
+  for (let y = 0; y < 32; y++) tim.set(px.subarray(y * 16, y * 16 + 16), 544 + (96 + y) * 128 + 112);
+  tim.set(palette, 500);
+  return tim;
+}
 // the voice of the little ones outside battles: the first set of the disc
 export async function voice(disc) { return (await disc.read(disc.find(/VLALL\.VHB$/).lba, 30720)).slice(); }
 

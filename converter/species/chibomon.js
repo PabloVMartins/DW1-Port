@@ -1,8 +1,8 @@
 // Chibomon: model and texture of our own. The movements are the ones of Botamon, from the disc of Digimon World, on a body
 // with a horn of three pieces that swings by itself.
 import * as A from "../lib/anim.js";
-import { start, file, sizes, world, level, swing, faces, unpack, bytes, voice } from "../lib/soft.js";
-import { MODEL, TEXTURE, SKELETON, REST, EYES, MOUTHS, TALK } from "./chibomon_assets.js";
+import { start, file, sizes, world, level, swing, faces, unpack, bytes, voice, picture } from "../lib/soft.js";
+import { MODEL, TEXTURE, SKELETON, REST, EYES, MOUTHS, TALK, FIGURES, PALETTE, ICON } from "./chibomon_assets.js";
 
 const BOTAMON = 1, HORN = [2, 3, 4], HAPPY = [11, 42], CRIES = [4, 13, 31];     // Botamon is happy in silence
 const STEPS = [2, 3, 4, 27, 35, 36];      // walks and runs: the body hops, and the horn must not stand up at each step
@@ -31,7 +31,7 @@ export async function build({ dw1 }, step) {
     if (HAPPY.includes(k)) eyes = eyes.map(([f, e]) => [f, e === 2 ? 3 : e]);
     out[k] = faces(c, eyes, BY_HAND(k) || g.tex.filter((t) => t.b[0] === 16).map((t) => [t.f, MOUTH[t.b[1]]]), EYES, MOUTHS);
   }
-  return { "CHIBOMON.MMD": file(model, out, M.n), "CHIBOMON.TIM": unpack(TEXTURE), "CHIBOMON_skeleton.bin": sk, "CHIBOMON_daily.VHB": await voice(dw1.disc), "digimon.txt": Uint8Array.from(TEXT, (c) => c.charCodeAt(0)) };
+  return { "CHIBOMON.MMD": file(model, out, M.n), "CHIBOMON.TIM": picture(unpack(TEXTURE), bytes(FIGURES), bytes(PALETTE)), "CHIBOMON_skeleton.bin": sk, "CHIBOMON_daily.VHB": await voice(dw1.disc), "icon.tim": bytes(ICON), "digimon.txt": Uint8Array.from(TEXT, (c) => c.charCodeAt(0)) };
 }
 const TEXT = `# Chibomon, from the model of Pablo Martins; movements and sounds of Botamon
 name = Chibomon
