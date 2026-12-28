@@ -27,6 +27,7 @@ extern uint8_t CURRENT_EXIT;
 extern uint8_t PREVIOUS_EXIT;
 extern char *MAP_NAME_PTR[];
 extern char *MOVE_NAMES[];
+extern Entity *ENTITY_TABLE[];
 void unsetCameraFollowPlayer(void);
 void tamerSetState(int32_t state);
 int32_t hasMove(int32_t move);
@@ -97,9 +98,30 @@ enum {
 	D_HP, D_MP, D_OFF, D_DEF, D_SPD, D_BRA, D_RESTORE, D_WEIGHT, D_HAPPY, D_DISC, D_TIRED,
 	D_LIFE, D_MISTAKES, D_BATTLES, D_CURE, D_N
 };
-enum { E_NOW, E_SEL, E_EVOLVE, E_MSEL, E_LEARN, E_FORGET, E_LEARNALL, E_CHART, E_N };   /* new rows go to the end: recordings name them by number */
+enum { E_NOW, E_SEL, E_EVOLVE, E_MSEL, E_LEARN, E_FORGET, E_LEARNALL, E_CHART, E_FINISHER, E_N };   /* new rows go to the end: recordings name them by number */
 enum { T_NOW, T_MAP, T_EXIT, T_GO, T_HOUR, T_MIN, T_DAY, T_YEAR, T_TRIG, T_SET, T_CLEAR, T_N };
 enum { I_MONEY, I_SEL, I_QTY, I_GIVE, I_N };
+
+static int finisher_always;   /* the partner's finisher bar is always full */
+
+/* the same condition the game has to fill the bar: without a finisher, the button would order a move that does not exist */
+static int has_finisher(const DigimonEntity *e)
+{
+	extern int32_t entityGetTechFromAnim(Entity *entity, int32_t anim);
+	int32_t move;
+	if (!e || e->stats.base.moves[3] == 0xFF) return 0;
+	move = entityGetTechFromAnim((Entity *)&e->entity, e->stats.base.moves[3]);
+	return DW_IS_FINISHER(move);
+}
+
+static void fill_finisher(void)
+{
+	extern int32_t NO_AI_FLAG;   /* a finisher is being used: the bar fills again when it ends */
+	FighterData *f;
+	if (!finisher_always || !dw_game_running || (GAME_STATE != 1 && GAME_STATE != 4) || !COMBAT_DATA_PTR || NO_AI_FLAG) return;
+	f = &COMBAT_DATA_PTR->fighter[0];
+	if (has_finisher((DigimonEntity *)ENTITY_TABLE[1])) f->finisherProgress = f->finisherGoal;
+}
 
 int dwc_nitems(int g)
 {
@@ -157,6 +179,8 @@ int dwc_item(int g, int i, char *l, int ln, char *v, int vn)
 	case E_FORGET: L("Esquecer técnica", "Forget move"); return 1;
 	case E_LEARNALL: L("Aprender todas", "Learn all moves"); return 1;
 	case E_CHART: L("Quadro completo", "Full chart"); snprintf(v, (size_t)vn, "%s", dw_chart_full ? S("ligado", "on") : S("desligado", "off")); return 1;
+	case E_FINISHER: L("Golpe final sempre pronto", "Finisher always ready");
+		snprintf(v, (size_t)vn, "%s", finisher_always ? S("ligado", "on") : S("desligado", "off")); return 1;
 	}
 	if (g == G_TELE) switch (i) {
 	case T_NOW: L("Mapa atual", "Current map");
@@ -239,6 +263,12 @@ void dwc_adjust(int g, int i, int dir, int big)
 		dw_chart_full = !dw_chart_full;
 		say(dw_chart_full ? S("O quadro mostra todos os Digimon. O save não muda.", "The chart shows every Digimon. The save does not change.")
 		                  : S("O quadro mostra só os que você já criou.", "The chart shows only the ones you raised."));
+		return;
+	case E_FINISHER:
+		finisher_always = !finisher_always;
+		say(!finisher_always ? S("A barra do golpe final volta ao normal.", "The finisher bar works as usual again.")
+		    : has_finisher(&PARTNER_ENTITY.digimonEntity) ? S("Nas batalhas, a barra do golpe final fica sempre cheia.", "In battles, the finisher bar is always full.")
+		    : S("Ligado, mas o parceiro atual não tem golpe final.", "On, but the current partner has no finisher."));
 		return;
 	}
 	if (g == G_TELE) switch (i) {
@@ -387,7 +417,6 @@ void dwc_choice_set(int g, int i, int idx)
 extern int32_t IS_SCRIPT_PAUSED;
 extern uint16_t CURRENT_SCRIPT_ID;
 extern int8_t TALKED_TO_ENTITY;
-extern Entity *ENTITY_TABLE[];
 
 static void run_tournament(int32_t i)
 {
@@ -587,6 +616,7 @@ void dwc_frame(long frame)
 {
 	static const char *spec;
 	static int init;
+	fill_finisher();
 	if (!init) { init = 1; spec = getenv("DW_TEST_PANEL_TEST"); }
 	if (!spec) return;
 	{
