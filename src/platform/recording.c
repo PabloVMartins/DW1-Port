@@ -22,7 +22,7 @@ typedef struct { long f; char kind; int v[4]; } Panel;
 typedef struct { long f; char name[24]; int a, b; } Action;
 typedef struct { long f; int k, v; } Change;
 typedef struct { long f; char text[200]; } State;   /* also the expectations */
-typedef struct { long f; int x, y, w, h, lit; } Black;
+typedef struct { long f; int x, y, w, h, lit, limit; } Black;
 typedef struct { long from, to; char text[200]; int done; } Within;
 static Pad *pads; static size_t n_pad, i_pad;
 static Panel *pans; static size_t n_pan, i_pan;
@@ -137,8 +137,8 @@ int rec_load(const char *path)
                 }
             } else if (!strcmp(w, "black") || !strcmp(w, "lit")) {
                 Black b;
-                b.lit = w[0] == 'l';
-                if (sscanf(line, "%*s %ld %d %d %d %d", &b.f, &b.x, &b.y, &b.w, &b.h) == 5) {
+                b.lit = w[0] == 'l'; b.limit = 8;
+                if (sscanf(line, "%*s %ld %d %d %d %d %d", &b.f, &b.x, &b.y, &b.w, &b.h, &b.limit) >= 5) {
                     blks = grow(blks, n_bl, sizeof *blks); blks[n_bl++] = b; ok = 1;
                 }
             } else if (!strcmp(w, "end")) ok = sscanf(line, "end %ld", &end_frame) == 1;
@@ -239,7 +239,7 @@ static void check(int ok, long frame, const char *what, const char *got)
 
 static void run_checks(long frame)
 {
-    extern int dw_screen_lit(int x, int y, int w, int h, char *got, int n);
+    extern int dw_screen_lit(int x, int y, int w, int h, int limit, char *got, int n);
     char s[260], what[260];
     size_t k;
     while (i_ex < n_ex && exps[i_ex].f <= frame) {
@@ -263,9 +263,9 @@ static void run_checks(long frame)
     }
     while (i_bl < n_bl && blks[i_bl].f <= frame) {
         const Black *b = &blks[i_bl++];
-        int lit = dw_screen_lit(b->x, b->y, b->w, b->h, s, sizeof s);
+        int lit = dw_screen_lit(b->x, b->y, b->w, b->h, b->limit, s, sizeof s);
         int ok = b->lit ? lit >= 98 : lit == 0;
-        snprintf(what, sizeof what, "expected a %s area at %d,%d %dx%d", b->lit ? "lit" : "black", b->x, b->y, b->w, b->h);
+        snprintf(what, sizeof what, "expected a %s area at %d,%d %dx%d (limit %d)", b->lit ? "lit" : "black", b->x, b->y, b->w, b->h, b->limit);
         check(ok, frame, what, s);
     }
 }

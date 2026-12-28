@@ -18,6 +18,7 @@ One item per line; `#` starts a comment. Frames are emulated vblanks (60 per sec
 | `within FROM TO NAME=VALUE ...` | the same, but true at some frame from FROM to TO is enough: for what depends on chance or on how long a battle takes |
 | `black FRAME X Y W H` | this area of the picture must be black (320x240 pixels, or 426x240 in widescreen) |
 | `lit FRAME X Y W H` | this area must not have black parts (at least 98% of it is lit) |
+| `black` / `lit` `FRAME X Y W H LIMIT` | the same with another limit: a pixel is lit when its brightest channel is above LIMIT (0-255; 8 without it) |
 | `end FRAME` | where the scenario ends (`--frames 0` runs up to here, or to the last checkpoint) |
 | `state FRAME ...` | checkpoint of the game state (one a second), compared during the replay |
 
