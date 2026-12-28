@@ -5,7 +5,8 @@
  * WaruSeadramon, and Meteormon has none: those two take the picture of the species with the same body
  * and get colors of their own here.
  *
- * A new species brings its icon in icon.tim (new_digimon.c); without it, it borrows one.
+ * A new species brings its icon in icon.tim (new_digimon.c); without it, it borrows one. The file has one
+ * picture; the second one of the movement is made here (second_picture).
  *
  * Compiled with the decomp (see tools/build_game.sh). */
 #include <stdio.h>
@@ -73,13 +74,93 @@ const uint16_t *dw_icon_palette(int palette)
 	return own ? own : palettes[palette];
 }
 
+/* second pictures drawn for the port. The babies of the disc do more than crouch, and their icons are recognized by the
+   sum (FNV-1a) of their 128 bytes: another icon in the folder of the species goes to crouch(). One digit is one pixel,
+   the color of its palette; a dot is transparent */
+static const struct { uint32_t sum; char rows[16][17]; } DRAWN[] = {
+	/* Chibomon: as Punimon, flat and wider at the base */
+	{ 0x699a8d90, {
+		"................",
+		"................",
+		"................",
+		"................",
+		"...........34...",
+		".........334....",
+		"........342.....",
+		".......345......",
+		"...3344445......",
+		"..3444444445....",
+		"..4414444145....",
+		"..6444444465....",
+		"...25555552.....",
+		"................",
+		"................",
+		"................",
+	} },
+	/* Chibimon: as Tokomon, the ears to the other side and the feet apart */
+	{ 0x9a6f7eaa, {
+		"................",
+		"................",
+		"..111....111....",
+		"111441...141....",
+		".12224111241....",
+		"..1122222221....",
+		"..14222222231...",
+		"..12822288231...",
+		"..18688868831...",
+		"..18188818831.11",
+		"..17881887531121",
+		"...1888885311321",
+		"..1111111112231.",
+		".14221881422311.",
+		".1111111111111..",
+		"................",
+	} },
+};
+
+/* second picture of an icon that has only one, as the ones of the disc move: the feet stay and the rest goes
+   down one pixel. The row that disappears, in the lower half, is the one that looks most like its neighbors and
+   takes the fewest details with it (an eye may be only one pixel high) */
+static int px(const uint8_t *a, int x, int y) { return a[y * 8 + x / 2] >> (x & 1) * 4 & 15; }
+static void crouch(const uint8_t *in, uint8_t *out)
+{
+	int x, y, top = 0, bottom = 15, row = 0, best = 1 << 30;
+	memcpy(out, in, 16 * 8);
+	while (top < 16 && !rd32(in + top * 8) && !rd32(in + top * 8 + 4)) top++;
+	while (bottom > top && !rd32(in + bottom * 8) && !rd32(in + bottom * 8 + 4)) bottom--;
+	if (bottom - top < 3) return;
+	for (y = (top + bottom + 1) / 2; y < bottom; y++) {
+		int cost = 0;
+		for (x = 0; x < 16; x++) {
+			int up = px(in, x, y) != px(in, x, y - 1), down = px(in, x, y) != px(in, x, y + 1);
+			cost += up + down + (up && down ? 4 : 0);
+		}
+		if (cost < best) { best = cost; row = y; }
+	}
+	memcpy(out + (top + 1) * 8, in + top * 8, (row - top) * 8);
+	memset(out + top * 8, 0, 8);
+}
+static void second_picture(const uint8_t *in, uint8_t *out)
+{
+	uint32_t sum = 0x811c9dc5;
+	int k, x, y;
+	for (k = 0; k < 16 * 8; k++) sum = (sum ^ in[k]) * 0x01000193;
+	for (k = 0; k < (int)(sizeof DRAWN / sizeof DRAWN[0]); k++) if (DRAWN[k].sum == sum) {
+		memset(out, 0, 16 * 8);
+		for (y = 0; y < 16; y++) for (x = 0; x < 16; x++)
+			if (DRAWN[k].rows[y][x] != '.') out[y * 8 + x / 2] |= (DRAWN[k].rows[y][x] - '0') << (x & 1) * 4;
+		return;
+	}
+	crouch(in, out);
+}
+
 int dw_species_icon(int type, int frame, uint8_t out[16][8])
 {
 	int k, y, palette = 0;
 	const uint8_t *pixels;
 	load();
 	if (dw_new_species_icon(type, &pixels)) {
-		memcpy(out, pixels, 16 * 8);
+		if (frame & 1) second_picture(pixels, out[0]); else memcpy(out, pixels, 16 * 8);
 		return NEW_PALETTES + type - NUM_DIGIMON_ORIG;
 	}
 	memset(out, 0, 16 * 8);
@@ -98,15 +179,17 @@ void dwBracketIcons(void)
 	load();
 	int k, type = PARTNER_ENTITY.digimonEntity.entity.type;
 	const uint8_t *pixels;
+	static uint8_t second[16 * 8];
 	const uint16_t *colors = dw_new_species_icon(type, &pixels);
 	setRECT(&r, 288, 480 + DISC_PALETTES, 16, NEW_PALETTES - DISC_PALETTES);
 	LoadImage(&r, (u_long *)palettes[DISC_PALETTES]);
 	if (colors) {
 		setRECT(&r, 288, NEW_PALETTE_Y, 16, 1);
 		LoadImage(&r, (u_long *)colors);
+		second_picture(pixels, second);
 		for (k = 0; k < 4; k++) {               /* the four pictures of the bracket */
 			setRECT(&r, 0x3C0 + ((NEW_PICTURE - 1) % 8 * 32 + (k & 1) * 16) / 4, (NEW_PICTURE - 1) % 64 / 8 * 32 + (k >> 1) * 16, 4, 16);
-			LoadImage(&r, (u_long *)pixels);
+			LoadImage(&r, (u_long *)(k & 1 ? second : pixels));
 		}
 	}
 	DrawSync(0);

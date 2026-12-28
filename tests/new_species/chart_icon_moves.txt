@@ -1,0 +1,37 @@
+# The icon of a new species under the cursor of the chart moves, as the ones of the disc: Veemon crouches one pixel, so the
+# first row of the icon (black outline) becomes the gray of the box half of the time. It used to stay still.
+set videos 0
+set widescreen 1
+set expanded 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+985 0
+do 850 become 180
+do 900 teleport 1 0
+1100 10
+1106 0
+1160 2000
+1166 0
+1220 2000
+1226 0
+1280 40
+1286 0
+1340 2000
+1346 0
+1400 40
+1406 0
+black 1436 147 174 5 1
+lit 1452 147 174 5 1
+black 1467 147 174 5 1
+lit 1482 147 174 5 1
+black 1494 147 174 5 1
+end 1500
