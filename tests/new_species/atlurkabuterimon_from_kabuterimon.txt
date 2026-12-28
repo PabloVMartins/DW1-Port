@@ -1,0 +1,30 @@
+# Kabuterimon becomes AtlurKabuterimon, who has the place that HerculesKabuterimon left as a Mega: coming from Kabuterimon
+# is the bonus (the weight is out of the range, so it decides)
+set videos 0
+set expanded 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+985 0
+do 850 teleport 1 0
+do 1000 become 19
+panel 1050 n 0 0 5000 0
+panel 1050 n 0 1 1000 0
+panel 1050 n 0 2 450 0
+panel 1050 n 0 3 550 0
+panel 1050 n 0 4 100 0
+panel 1050 n 0 5 100 0
+panel 1050 n 0 7 60 0
+panel 1050 n 0 12 0 0
+panel 1050 n 0 13 0 0
+do 1060 partner_age 150
+expect 3000 digimon=186
+end 3010

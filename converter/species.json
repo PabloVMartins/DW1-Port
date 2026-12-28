@@ -91,5 +91,21 @@
       "icon.tim": "a1ca319eb5f0d168c30d3ff69d27978d704d42fd",
       "digimon.txt": "f3eb2e9e66e3757b551674e556d7c4b06fbeb37d"
     }
+  },
+  {
+    "number": 186,
+    "name": "AtlurKabuterimon",
+    "recipe": "atlurkabuterimon",
+    "discs": [
+      "dcb",
+      "dw2"
+    ],
+    "files": {
+      "ATLURKABUTERIMON.MMD": "715cf9f814e2e858846af58f23bf5e2af491fd5f",
+      "ATLURKABUTERIMON.TIM": "d47f72bde49a3d3b7145584c8d38bc5b9f94feba",
+      "ATLURKABUTERIMON_skeleton.bin": "f81244b1d1e90be30cdae1ca435ddf057b11d7c4",
+      "icon.tim": "42c4353fe5c68e43431d920e3556ae65b270add2",
+      "digimon.txt": "c0167628512423ea11d03625f4f11670b0fa0f8e"
+    }
   }
 ]

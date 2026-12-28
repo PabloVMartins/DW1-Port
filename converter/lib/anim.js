@@ -1,12 +1,16 @@
 // Reads, changes and writes the animations of an MMD, with the same arithmetic as the game and as care_anims.c.
 const U = Math.PI / 2048, dv = (b) => new DataView(b.buffer, b.byteOffset, b.byteLength);
 const rot = (r) => {
-  const [sx, sy, sz] = r.map((a) => Math.sin(a * U)), [cx, cy, cz] = r.map((a) => Math.cos(a * U));
+  const x = r[0] * U, y = r[1] * U, z = r[2] * U, sx = Math.sin(x), sy = Math.sin(y), sz = Math.sin(z), cx = Math.cos(x), cy = Math.cos(y), cz = Math.cos(z);
   return [cz * cy, -sz * cy, sy, sz * cx + cz * sy * sx, cz * cx - sz * sy * sx, -cy * sx, sz * sx - cz * sy * cx, cz * sx + sz * sy * cx, cy * cx];
 };
-const mul = (a, b) => [0, 3, 6].flatMap((i) => [0, 1, 2].map((j) => a[i] * b[j] + a[i + 1] * b[j + 3] + a[i + 2] * b[j + 6]));
+// written out: the recipes call these two millions of times, in a slow interpreter
+const mul = (a, b) => [
+  a[0] * b[0] + a[1] * b[3] + a[2] * b[6], a[0] * b[1] + a[1] * b[4] + a[2] * b[7], a[0] * b[2] + a[1] * b[5] + a[2] * b[8],
+  a[3] * b[0] + a[4] * b[3] + a[5] * b[6], a[3] * b[1] + a[4] * b[4] + a[5] * b[7], a[3] * b[2] + a[4] * b[5] + a[5] * b[8],
+  a[6] * b[0] + a[7] * b[3] + a[8] * b[6], a[6] * b[1] + a[7] * b[4] + a[8] * b[7], a[6] * b[2] + a[7] * b[5] + a[8] * b[8]];
 const tr = (a) => [a[0], a[3], a[6], a[1], a[4], a[7], a[2], a[5], a[8]];
-const ap = (m, v) => [0, 3, 6].map((i) => m[i] * v[0] + m[i + 1] * v[1] + m[i + 2] * v[2]);
+const ap = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
 const even = (x) => {
   const r = Math.round(x);
   return Math.abs(x % 1) === 0.5 && r % 2 ? r - 1 : r;
@@ -182,8 +186,9 @@ function save(M, clips) {
 function world(M, r, l) {
   const W = [{ M: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 0] }];
   for (let b = 1; b < M.n; b++) {
-    const p = W[M.par[b]];
-    W[b] = { M: mul(p.M, rot(r[b])), t: ap(p.M, l[b]).map((x, i) => x + p.t[i]) };
+    const p = W[M.par[b]], t = ap(p.M, l[b]);
+    t[0] += p.t[0]; t[1] += p.t[1]; t[2] += p.t[2];
+    W[b] = { M: mul(p.M, rot(r[b])), t };
   }
   return W;
 }
@@ -328,6 +333,7 @@ const hash = (b) => {
   return (h >>> 0).toString(16).padStart(8, "0") + b.length.toString(16);
 };
 export {
+  ap,
   resample,
   qm,
   angles,
