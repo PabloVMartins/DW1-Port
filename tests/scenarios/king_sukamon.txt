@@ -4,6 +4,7 @@ set videos 0
 set widescreen 1
 set smooth_60 1
 set run 1
+do 840 flag 362 0    # the first meeting was not seen yet
 do 850 teleport 165 0
 38 800
 47 0

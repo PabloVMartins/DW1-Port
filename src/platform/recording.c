@@ -23,6 +23,7 @@ typedef struct { long f; char name[24]; int a, b; } Action;
 typedef struct { long f; int k, v; } Change;
 typedef struct { long f; char text[200]; } State;   /* also the expectations */
 typedef struct { long f; int x, y, w, h, lit; } Black;
+typedef struct { long from, to; char text[200]; int done; } Within;
 static Pad *pads; static size_t n_pad, i_pad;
 static Panel *pans; static size_t n_pan, i_pan;
 static Change *chgs; static size_t n_ch, i_ch;
@@ -30,6 +31,7 @@ static Action *acts; static size_t n_act, i_act;
 static State *sts; static size_t n_st, i_st;
 static State *exps; static size_t n_ex, i_ex;
 static Black *blks; static size_t n_bl, i_bl;
+static Within *wths; static size_t n_wi;
 static long end_frame = -1;
 static uint32_t cur_pad;
 static int loaded, in_action, bad;
@@ -125,6 +127,13 @@ int rec_load(const char *path)
                 if (sscanf(line, "expect %ld %n", &s.f, &at) >= 1 && at && strchr(line + at, '=')) {
                     snprintf(s.text, sizeof s.text, "%s", line + at);
                     exps = grow(exps, n_ex, sizeof *exps); exps[n_ex++] = s; ok = 1;
+                }
+            } else if (!strcmp(w, "within")) {
+                Within s; int at = 0;
+                if (sscanf(line, "within %ld %ld %n", &s.from, &s.to, &at) >= 2 && at && s.from <= s.to && strchr(line + at, '=')) {
+                    snprintf(s.text, sizeof s.text, "%s", line + at);
+                    s.done = 0;
+                    wths = grow(wths, n_wi, sizeof *wths); wths[n_wi++] = s; ok = 1;
                 }
             } else if (!strcmp(w, "black") || !strcmp(w, "lit")) {
                 Black b;
@@ -231,13 +240,26 @@ static void check(int ok, long frame, const char *what, const char *got)
 static void run_checks(long frame)
 {
     extern int dw_screen_lit(int x, int y, int w, int h, char *got, int n);
-    char s[260], what[240];
+    char s[260], what[260];
+    size_t k;
     while (i_ex < n_ex && exps[i_ex].f <= frame) {
         const State *e = &exps[i_ex++];
         dwc_state(s, sizeof s);
         dwc_care_state(s + strlen(s), (int)(sizeof s - strlen(s)));
         snprintf(what, sizeof what, "expected %s", e->text);
         check(state_has(s, e->text), frame, what, s);
+    }
+    for (k = 0; k < n_wi; k++) {   /* true at some frame of the interval is enough */
+        Within *t = &wths[k];
+        int ok;
+        if (t->done || frame < t->from) continue;
+        dwc_state(s, sizeof s);
+        dwc_care_state(s + strlen(s), (int)(sizeof s - strlen(s)));
+        ok = state_has(s, t->text);
+        if (!ok && frame < t->to) continue;
+        t->done = 1;
+        snprintf(what, sizeof what, "expected since frame %ld: %s", t->from, t->text);
+        check(ok, frame, what, s);
     }
     while (i_bl < n_bl && blks[i_bl].f <= frame) {
         const Black *b = &blks[i_bl++];
@@ -278,9 +300,11 @@ void rec_frame_end(long frame, uint32_t pad)
 
 int rec_finish(void)
 {
+    size_t k;
     if (!loaded) return 0;
     for (; i_act < n_act; i_act++) { bad = 1; fprintf(stderr, "[replay] action never ran: %s (frame %ld)\n", acts[i_act].name, acts[i_act].f); }
     for (; i_ex < n_ex; i_ex++) { bad = 1; fprintf(stderr, "[replay] check never ran: frame %ld\n", exps[i_ex].f); }
+    for (k = 0; k < n_wi; k++) if (!wths[k].done) { bad = 1; fprintf(stderr, "[replay] never happened: %s (frames %ld to %ld)\n", wths[k].text, wths[k].from, wths[k].to); }
     for (; i_bl < n_bl; i_bl++) { bad = 1; fprintf(stderr, "[replay] check never ran: frame %ld\n", blks[i_bl].f); }
     if (first_bad >= 0) { fprintf(stderr, "[replay] RESULT: diverged at frame %ld\n", first_bad); return 3; }
     fprintf(stderr, "[replay] RESULT: %s, %ld checks\n", bad ? "FAILED" : "ok", checked);

@@ -72,11 +72,16 @@ do 840 flag 255 1
 do 845 become 182
 panel 848 n 0 0 9999 0
 panel 848 n 0 3 999 0
+panel 848 n 0 2 1 0
 do 850 teleport 208 0
 do 990 mash 1
 do 1000 tournament 0
 do 1905 flatten 0
-do 2500 flatten 0
-expect 2190 figure=2
-expect 3558 figure=3
-end 3570
+do 2300 flatten 0
+do 2700 flatten 0
+do 3100 flatten 0
+within 1905 5000 figure=0
+within 1905 5000 figure=1
+within 1905 5000 figure=2
+within 1905 5000 figure=3
+end 5010

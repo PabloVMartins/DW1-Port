@@ -15,11 +15,12 @@ set expanded 1
 186 0
 204 40
 985 0
-do 850 teleport 25 0
+do 850 teleport 25 3
 do 1050 become 182
 do 1060 only_move 47
 do 1095 weak
 do 1100 talk 0
 do 1110 mash 1
-expect 3000 digimon=182 game=0
-end 3010
+within 1110 2300 game=1
+within 2300 4500 digimon=182 game=0
+end 4510

@@ -15,6 +15,7 @@ set expanded 1
 186 0
 204 40
 985 0
+do 840 playtime 0
 do 850 become 180
 do 900 teleport 1 0
 1100 10
