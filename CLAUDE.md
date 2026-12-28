@@ -31,7 +31,7 @@ While working on a fix or a feature, run only the scenarios of the area it touch
 `DW_BASE=0x1400000` build, before a release, and when a change reaches shared code (`src/gpu`, `src/gte`, timing, memory, saves).
 Build once with `DW_BASE=0x1400000` before `tools/build_game.sh` too: the data then lies above 16 MB, as on Windows, and
 code that keeps only 24 bits of an address fails there (scenario `mega_evolutions`: the voice after an evolution).
-The converter: `<linux build> --install-species <dw1> <rumble arena> <card battle> <folder>` (checks its own result).
+The converter: `<linux build> --install-species <dw1> <rumble arena> <card battle> <world 2> <folder>` (checks its own result).
 See `docs/RECORDINGS.md` for recordings, replays and scenarios. A bug fix should come with a scenario
 that fails without it. Useful variables: `DW_SNAP=N`, `DW_SNAP_FROM=F` (a picture every N frames),
 `DW_TRANSLATION=<folder>`. Sound, controllers, the graphics card and the installer need a test on Windows.

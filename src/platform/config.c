@@ -36,7 +36,7 @@ DwConfig dw_cfg = {
     1,   /* mod_sprite_npcs */
     0,   /* mod_test_panel */
     0,   /* new_species */
-    { "", "" }, /* disc_path */
+    { "", "", "" }, /* disc_path */
     1,   /* check_updates */
     -1   /* language: auto */
 };
@@ -120,7 +120,7 @@ void dw_config_save(const char *path)
                "; controller buttons: south, east, west, north (position, as on the PlayStation),\n"
                "; lb, rb, lt, rt, l3, r3, start, select, dpup, dpdown, dpleft, dpright\n");
     for (i = 0; i < DW_NBUTTONS; i++) fprintf(f, "%s = %s\n", dw_cfg_button_names[i], dw_cfg.pad[i]);
-    fprintf(f, "\n[discs]\n; last place of the images used by the expanded mode\nrumble_arena = %s\ndigital_card_battle = %s\n", dw_cfg.disc_path[0], dw_cfg.disc_path[1]);
+    fprintf(f, "\n[discs]\n; last place of the images used by the expanded mode\nrumble_arena = %s\ndigital_card_battle = %s\ndigimon_world_2 = %s\n", dw_cfg.disc_path[0], dw_cfg.disc_path[1], dw_cfg.disc_path[2]);
     fclose(f);
 }
 
@@ -171,6 +171,7 @@ void dw_config_load(const char *path)
         } else if (!strcmp(sec, "discs")) {
             if (!strcmp(k, "rumble_arena")) snprintf(dw_cfg.disc_path[0], sizeof dw_cfg.disc_path[0], "%s", v);
             else if (!strcmp(k, "digital_card_battle")) snprintf(dw_cfg.disc_path[1], sizeof dw_cfg.disc_path[1], "%s", v);
+            else if (!strcmp(k, "digimon_world_2")) snprintf(dw_cfg.disc_path[2], sizeof dw_cfg.disc_path[2], "%s", v);
         } else if (!strcmp(sec, "videos")) {
             if (!strcmp(k, "show")) dw_cfg.videos = n != 0;
         } else if (!strcmp(sec, "keyboard") || !strcmp(sec, "controller")) {

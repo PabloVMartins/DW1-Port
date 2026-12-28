@@ -3,5 +3,7 @@ The formats of the games were studied in these projects, all under the MIT licen
   ReGame-Labs/dtbe_decomp
   ReGame-Labs/dcb_decomp
   SDCaFlo/dcb_model_viewer
+  jype0/dw2_model_converter
+  emrah1818/dw2-mod-studio
 lib/inflate.js comes from fflate, MIT, (c) 2023 Arjun Barrett.
 The JavaScript engine is quickjs-ng (src/third_party/quickjs), MIT, (c) Fabrice Bellard, Charlie Gordon and others.

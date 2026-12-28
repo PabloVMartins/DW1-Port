@@ -77,11 +77,13 @@ static int project(P3 p, DVECTOR *s)
 	z = worldPosToScreenPos(&v, s);
 	return z >> 4;
 }
-/* light added over the picture; z = place in the drawing list */
+/* light added over the picture; z = place in the drawing list. With `shade` it is taken away instead, just behind the light */
+static int shade;
 static void quad2(const DVECTOR *s, const Col *c, int z)
 {
 	POLY_G4 *p = (POLY_G4 *)GsGetWorkBase();
 	DR_TPAGE *m;
+	if (shade) z += 3;
 	if (z < 2 || z > 4090) return;
 	setPolyG4(p); setSemiTrans(p, 1);
 	setXY4(p, s[0].vx, s[0].vy, s[1].vx, s[1].vy, s[2].vx, s[2].vy, s[3].vx, s[3].vy);
@@ -89,7 +91,7 @@ static void quad2(const DVECTOR *s, const Col *c, int z)
 	setRGB2(p, c[2].r, c[2].g, c[2].b); setRGB3(p, c[3].r, c[3].g, c[3].b);
 	addPrim(&ACTIVE_ORDERING_TABLE->org[z], p);
 	m = (DR_TPAGE *)(p + 1);
-	setDrawTPage(m, 1, 1, getTPage(0, 1, 0, 0));
+	setDrawTPage(m, 1, 1, getTPage(0, shade ? 2 : 1, 0, 0));
 	addPrim(&ACTIVE_ORDERING_TABLE->org[z], m);
 	GsSetWorkBase((PACKET *)(m + 1));
 }
@@ -473,11 +475,148 @@ static void draw_wing_blade(float t, float after)
 	}
 }
 
+/* ---- 4: a bird of shadow and fire. She rises from a pool of shadow with her wings burning, they throw a bird that flies
+ * to the target, and a column of dark fire swallows it while black feathers fall ---- */
+#define GARUDA_WING_X 272.0f                 /* tip of the wing of Garudamon, from its second bone */
+#define GARUDA_WING_Y -36.0f
+#define GARUDA_WING_Z -47.0f
+static const Col NIGHT = { 230, 230, 230 }, BLOOD = { 190, 14, 0 }, EMBER = { 255, 96, 24 };    /* NIGHT: how much the shadow takes away */
+
+/* flat disc, strong in the middle */
+static void disc(P3 p, P3 u, P3 v, float r, Col c)
+{
+	int i;
+	for (i = 0; i < 16; i++) {
+		float a = i * 0.3926991f, b = a + 0.3926991f;
+		P3 q = add(add(p, u, cosf(a) * r), v, sinf(a) * r);
+		P3 s = add(add(p, u, cosf(b) * r), v, sinf(b) * r);
+		quad3(p, q, s, s, c, BLACK, BLACK, BLACK);
+	}
+}
+/* leaf of light from p along d, widest near its base */
+static void leaf(P3 p, P3 d, P3 wide, float len, float w, Col c)
+{
+	P3 m = add(p, d, len * 0.32f);
+	quad3(p, add(m, wide, w), add(m, wide, -w), add(p, d, len), c, dim(c, 0.45f), dim(c, 0.45f), BLACK);
+	quad3(p, m, add(m, wide, w * 0.5f), add(p, d, len), c, c, dim(c, 0.5f), BLACK);
+}
+/* feather or flame: black outside, red inside, the core burning */
+static void plume(P3 p, P3 d, P3 wide, float len, float w, float k)
+{
+	shade = 1;
+	leaf(add(p, d, -0.10f * len), d, wide, len * 1.25f, w * 1.9f, dim(NIGHT, k));
+	shade = 0;
+	leaf(p, d, wide, len, w, dim(BLOOD, k));
+	leaf(p, d, wide, len * 0.55f, w * 0.4f, dim(EMBER, 0.8f * k));
+}
+/* the bird: w = where it flies to, s = length of a wing, flap = -1..1 */
+static void fire_bird(P3 p, P3 w, P3 side, P3 up, float s, float flap, float k)
+{
+	int i, j;
+	P3 back = v3(-w.x, -w.y, -w.z), head = add(add(p, w, 0.62f * s), up, 0.06f * s);
+	for (j = -1; j <= 1; j += 2) {
+		P3 last = add(p, w, 0.15f * s);
+		for (i = 0; i < 8; i++) {                             /* the arm of the wing is an arch, its feathers open like a fan */
+			float a = i / 7.0f, out = 0.25f + 0.75f * a, l = 1 / sqrtf(out * out + (1 - 0.75f * a) * (1 - 0.75f * a));
+			P3 q = add(add(add(p, side, j * (0.08f + 0.92f * a) * s), up, flap * 0.55f * s * a * a + 0.16f * s * sinf(a * 3.14f)), w, (0.15f + 0.30f * sinf(a * 2.6f)) * s);
+			P3 f = add(v3(back.x * (1 - 0.75f * a) * l, back.y * (1 - 0.75f * a) * l, back.z * (1 - 0.75f * a) * l), side, j * out * l);
+			P3 broad = v3(w.x * out * l + side.x * j * (1 - 0.75f * a) * l, w.y * out * l, w.z * out * l + side.z * j * (1 - 0.75f * a) * l);
+			plume(q, f, broad, (0.55f + 0.20f * a) * s, 0.13f * s, k);
+			streak(last, q, 0.07f * s, dim(EMBER, 0.7f * k), dim(EMBER, 0.7f * k));
+			last = q;
+		}
+	}
+	plume(head, back, side, 1.05f * s, 0.15f * s, k);         /* body, also seen from the side */
+	plume(head, back, up, 1.05f * s, 0.13f * s, k);
+	for (i = -1; i <= 1; i++) plume(add(p, back, 0.25f * s), add(back, side, 0.22f * i), side, 0.95f * s, 0.07f * s, k);
+	leaf(head, w, side, 0.24f * s, 0.05f * s, dim(EMBER, k)); /* beak */
+	glow(head, 0.16f * s, dim(EMBER, k));
+}
+static void draw_shadow_wing(float t, float after)
+{
+	P3 d = fx.dir, side = v3(-d.z, 0, d.x), up = v3(0, -1, 0), chest = bone_pos(fx.src, fx.e->bone);
+	P3 feet = v3(fx.src->posData->location.vx, fx.src->posData->location.vy - 6, fx.src->posData->location.vz);
+	float fire = fx.e->leap_frame, flight = fx.e->hit_frame - fx.e->leap_frame;
+	int i, k;
+
+	if (after < 0 && t >= 4) {                                /* pool of shadow that she rises from */
+		float g = clamp01((t - 4) / 10), out = clamp01((fire + 6 - t) / 6);
+		shade = 1;
+		disc(feet, d, side, 130 + 240 * g, dim(NIGHT, g * out));
+		shade = 0;
+		ring(feet, d, side, 110 + 220 * g + 10 * sinf(t * 0.9f), 60, dim(BLOOD, 0.8f * g * out));
+		for (i = 0; i < 16; i++) {                            /* sparks that leave it */
+			float ph = t / 11 + noise(i, 1), f = ph - floorf(ph), a = noise(i, 2) * 6.2832f + 0.9f * f, r = 90 + 220 * noise(i, 3) * (1 - 0.5f * f);
+			P3 q = add(add(add(feet, d, cosf(a) * r), side, sinf(a) * r), up, 430 * f);
+			streak(q, add(q, up, 26 + 40 * (1 - f)), 7, dim(EMBER, (1 - f) * g * out), dim(BLOOD, (1 - f) * g * out));
+		}
+	}
+	if (after < 0 && t >= 12 && t < fire + 4) {               /* the wings burn, more and more */
+		float g = clamp01((t - 12) / (fire - 16)), out = clamp01((fire + 4 - t) / 4);
+		for (k = 0; k < 2; k++) {
+			P3 r = bone_point(fx.src, k ? 23 : 21, 0, 0, 0), m = bone_point(fx.src, k ? 24 : 22, 0, 0, 0);
+			P3 e = bone_point(fx.src, k ? 24 : 22, k ? GARUDA_WING_X : -GARUDA_WING_X, GARUDA_WING_Y, GARUDA_WING_Z);
+			float w = 10 + 22 * g;
+			for (i = 0; i < 9; i++) {
+				float a = i / 8.0f, h = a < 0.4f ? a / 0.4f : (a - 0.4f) / 0.6f, wave = 0.5f + 0.5f * sinf(t * 1.3f + i * 2.1f + k);
+				P3 q = a < 0.4f ? add(r, v3(m.x - r.x, m.y - r.y, m.z - r.z), h) : add(m, v3(e.x - m.x, e.y - m.y, e.z - m.z), h);
+				P3 f = v3(-0.45f * d.x, -0.85f + 0.25f * wave, -0.45f * d.z);
+				plume(q, f, side, (50 + 150 * g) * (0.65f + 0.5f * wave) * (0.6f + 0.4f * a), 16 + 14 * g, g * out);
+			}
+			streak(m, r, w, dim(EMBER, 0.8f * g * out), dim(BLOOD, 0.4f * g * out));
+			streak(m, e, w, dim(EMBER, 0.8f * g * out), dim(EMBER, g * out));
+			glow(e, 30 + 60 * g, dim(BLOOD, g * out));
+		}
+	}
+	if (t >= fire && after < 0) {                             /* the bird */
+		P3 to = v3(fx.dst->posData->location.vx, fx.dst->posData->location.vy - DIGIMON_DATA[fx.dst->type].height / 2, fx.dst->posData->location.vz);
+		P3 way = v3(to.x - chest.x, to.y - chest.y, to.z - chest.z);
+		float q = clamp01((t - fire) / flight), len = sqrtf(way.x * way.x + way.y * way.y + way.z * way.z);
+		P3 w = v3(way.x / (len + 1), way.y / (len + 1), way.z / (len + 1));
+		for (i = 2; i >= 0; i--) {                            /* with two ghosts behind it */
+			float at = q - 0.11f * i;
+			if (at < 0) continue;
+			fire_bird(add(chest, way, at), w, side, up, 230 + 150 * at, 1.0f * cosf((t - i) * 0.85f), i ? 0.40f - 0.12f * i : 1);
+		}
+		for (i = 0; i < 18; i++) {                            /* sparks in its wake */
+			float at = len * q * (0.2f + 0.7f * noise(i, 6));
+			P3 p = add(add(add(chest, w, at), side, 300 * (noise(i, 5) - 0.5f)), up, 130 * (noise(i, 4) - 0.5f));
+			streak(p, add(p, w, -60 - 110 * noise(i, 7)), 7, dim(i % 3 ? BLOOD : EMBER, 0.9f), BLACK);
+		}
+	}
+	if (after >= 0) {                                         /* the column of dark fire */
+		P3 p = fx.target, ground = v3(p.x, fx.dst->posData->location.vy - 6, p.z), ex = v3(1, 0, 0), ez = v3(0, 0, 1);
+		float a = after, grow = 1 - (1 - clamp01(a / 6)) * (1 - clamp01(a / 6)), out = 1 - clamp01((a - 9) / (AFTER - 9));
+		if (a < 4) {                                          /* the light goes out for an instant */
+			shade = 1;
+			flash(dim(NIGHT, 0.35f * (1 - a / 4)));
+			shade = 0;
+		}
+		shade = 1;
+		disc(ground, ex, ez, 160 + 260 * grow, dim(NIGHT, out));
+		shade = 0;
+		if (a < 12) ring(ground, ex, ez, 60 + 480 * grow, 90, dim(BLOOD, 1 - a / 12));
+		if (a < 6) glow(p, 170 + 35 * a, dim(EMBER, 0.8f * (1 - a / 6)));
+		for (i = 0; i < 26; i++) {
+			float an = i * 2.39996f + 0.10f * a, r = 170 * sqrtf((i + 0.5f) / 26) * (0.55f + 0.45f * grow), wave = 0.5f + 0.5f * sinf(a * 1.5f + i * 1.7f);
+			float high = (680 - 1.7f * r) * grow * (0.70f + 0.30f * wave) * (0.75f + 0.5f * noise(i, 8));
+			P3 q = add(add(ground, ex, cosf(an) * r), ez, sinf(an) * r);
+			plume(q, v3(-0.10f * cosf(an), -1, -0.10f * sinf(an)), side, high * (0.4f + 0.6f * out), 34 + 16 * wave, out);
+		}
+		for (i = 0; i < 14; i++) {                            /* feathers thrown up, that fall swinging */
+			float an = noise(i, 9) * 6.2832f, b = a - 1 - 2 * noise(i, 10), r = 60 + 26 * b * (0.5f + noise(i, 11)), sway = sinf(b * 0.6f + i);
+			P3 q = add(add(add(ground, ex, cosf(an) * r), ez, sinf(an) * r), up, 160 + 46 * b - 2.6f * b * b + 90 * noise(i, 12));
+			if (b > 0) plume(q, v3(cosf(an) * 0.8f, 0.6f * sway, sinf(an) * 0.8f), up, 85, 15, clamp01(b) * out);
+		}
+	}
+}
+
 static const Effect EFFECTS[] = {
 	{ 0, 0, 0, 0, -1, -1, { -1, -1 }, NULL },
 	{ 21, 3, 1, 14, 1, 2, { 29, 7 }, draw_headbutt },
 	{ 44, 5, 0, 37, 1, 2, { 29, 7 }, draw_v_blast },
 	{ 48, 2, 0, 39, 1, 2, { 29, 7 }, draw_wing_blade },
+	{ 48, 2, 0, 39, 1, 2, { 29, 7 }, draw_shadow_wing },
 };
 #define NUM_EFFECTS ((int)(sizeof EFFECTS / sizeof EFFECTS[0]))
 

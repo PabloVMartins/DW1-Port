@@ -221,11 +221,11 @@ int dw_species_install(const char *const image[DW_N_DISCS], const char *folder)
     return rc;
 }
 
-/* --install-species <Digimon World> <Rumble Arena> <Digital Card Battle> <New Digimon folder> */
+/* --install-species <Digimon World> <Rumble Arena> <Digital Card Battle> <Digimon World 2> <New Digimon folder> */
 int dw_species_install_cli(int argc, char **argv)
 {
-    if (argc < 6) { printf("usage: --install-species <Digimon World> <Rumble Arena> <Digital Card Battle> <folder>\n"); return 1; }
-    return dw_species_install((const char *const *)(argv + 2), argv[5]);
+    if (argc < 7) { printf("usage: --install-species <Digimon World> <Rumble Arena> <Digital Card Battle> <Digimon World 2> <folder>\n"); return 1; }
+    return dw_species_install((const char *const *)(argv + 2), argv[6]);
 }
 
 /* ---- memory card of each mode ---- */

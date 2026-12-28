@@ -98,7 +98,7 @@ static const struct { uint32_t sum; char rows[16][17]; } DRAWN[] = {
 		"................",
 	} },
 	/* Chibimon: as Tokomon, the ears to the other side and the feet apart */
-	{ 0x9a6f7eaa, {
+	{ 0xc0fa506a, {
 		"................",
 		"................",
 		"..111....111....",

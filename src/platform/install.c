@@ -15,6 +15,7 @@ const DwDiscInfo dw_discs[DW_N_DISCS] = {
     { "Digimon World", "SLUS-01032", "SLUS_010.32", "31ec666b987d5b007dec40eecc4092d27ed9085b" },
     { "Digimon Rumble Arena", "SLUS-01404", "SLUS_014.04", "179a3f7ae84762f9f60dc1ba97994eb7e673582e" },
     { "Digimon Digital Card Battle", "SLUS-01328", "SLUS_013.28", "fa4e03b5e0671dce399a35f2747080ced492d2c3" },
+    { "Digimon World 2", "SLUS-01193", "SLUS_011.93", "e55ed5bf354def07f0cbf4e1fb7fb5f99204f220" },
 };
 
 /* ---------- SHA-1 ---------- */
