@@ -1,0 +1,21 @@
+# Map narrower than the 16:9 screen (exit of the Lava Cave): the wing beyond the edge of the scenery is behind the black side.
+set videos 0
+set widescreen 1
+set expanded 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+985 0
+do 850 become 182
+do 855 teleport 32 0
+expect 1100 map=32 digimon=182
+black 1100 408 70 16 110
+end 1110

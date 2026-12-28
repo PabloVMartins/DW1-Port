@@ -1,0 +1,15 @@
+# port: the pile of dirt of the Drill Tunnel follows the loads already carried (they are in the save), instead of coming
+# back whole every time the game is opened
+--- a/src/main/map_object.c
++++ b/src/main/map_object.c
+@@ -1157,6 +1157,10 @@ void loadDirtPileModel(void)
+ 	SVECTOR rotation;
+ 	int16_t scaleValue;
+ 
++	/* port: the size of the pile was only kept in memory, and a pile already carried away came back after the game was
++	      closed. It loses one part for each box taken from it: the loads delivered and the one on the way. */
++	DIRT_PILE_SIZE_COUNTER = 15 - (readPStat(0x12) < 10 ? readPStat(0x12) : 10) - (readPStat(0x11) == 3 || readPStat(0x11) == 4);
++
+ 	translation = DIRT_PILE_LOCATION;
+ 	rotation = DIRT_PILE_ROTATION;
+ 

@@ -1,0 +1,296 @@
+# port: what happens at the edges of the 4:3 picture is in sight in 16:9. The black sides of maps narrower than the screen
+# cover the characters; who leaves a scene walks until it is out of the wide picture; Digimon in the margins run away when a
+# battle starts instead of vanishing; Meramon's circle covers the whole screen
+--- a/src/btl/battle_setup.c
++++ b/src/btl/battle_setup.c
+@@ -204,6 +204,8 @@ void BTL_initializeCombat(void)
+ 	BTL_initializeCommandMenu();
+ }
+ 
++extern int dw_ws_margin_px(void); /* port: they run until they leave the wide screen */
++
+ void BTL_handleBattleIntro(void)
+ {
+ 	int32_t i;
+@@ -287,7 +289,7 @@ void BTL_handleBattleIntro(void)
+ 		}
+ 		timer++;
+ 		for (i = 0; i < count; i++) {
+-			if (entityIsOffScreen(ENTITY_TABLE[found[i]], 0x140, 0xf0) == 0) {
++			if (entityIsOffScreen(ENTITY_TABLE[found[i]], timer < 400 ? 0x140 + 2 * dw_ws_margin_px() : 0x140, 0xf0) == 0) {
+ 				break;
+ 			}
+ 		}
+--- a/src/main/btl.c
++++ b/src/main/btl.c
+@@ -154,6 +154,21 @@ void handleBattleIdle(entity, stats, flags)
+ 	}
+ }
+ 
++/* port: who only shows in the widescreen margins does not join the battle, as in 4:3, but runs away in sight like the
++      others instead of vanishing */
++static int32_t dwInWideMargin(Entity *entity)
++{
++	extern int dw_ws_margin_px(void);
++	extern int32_t entityIsOffScreen(Entity *entity, int32_t width, int32_t height);
++	int32_t m = dw_ws_margin_px();
++
++	if (m == 0 || entity->isOnMap == 0 || entityIsOffScreen(entity, 320 + 2 * m, 240)) {
++		return 0;
++	}
++	entity->isOnScreen = 1;
++	return 1;
++}
++
+ GARBAGE(setFleeBubble, 9);
+ 
+ void setFleeBubble(int16_t id, int16_t v)
+@@ -231,7 +246,7 @@ int32_t handleBattleStart(id)
+ 			if (j != 3) {
+ 				continue;
+ 			}
+-			if (ENTITY_TABLE[i]->isOnScreen == 0) {
++			if (ENTITY_TABLE[i]->isOnScreen == 0 && !dwInWideMargin(ENTITY_TABLE[i])) {
+ 				ENTITY_TABLE[i]->isOnMap = 0;
+ 			}
+ 			if (isInvisible(ENTITY_TABLE[i])) {
+@@ -257,6 +272,10 @@ int32_t handleBattleStart(id)
+ 			continue;
+ 		}
+ 		if (NPC_ENTITIES[i - 2].digimonEntity.entity.isOnScreen == 0) {
++			if (dwInWideMargin(ENTITY_TABLE[i])) {
++				setFleeBubble(i, 1);
++				continue;
++			}
+ 			NPC_ENTITIES[i - 2].digimonEntity.entity.isOnMap = 0;
+ 			continue;
+ 		}
+@@ -526,11 +545,16 @@ void renderFleeBubble(int32_t instanceId)
+ 
+ 	sx = (int16_t)screen.vx - (0xa0 - DRAWING_OFFSET_X);
+ 	sy = screen.vy - (0x78 - DRAWING_OFFSET_Y);
+-	if (sx < -0x8c) {
+-		sx = -0x8c;
+-	}
+-	if (sx >= 0x8d) {
+-		sx = 0x8c;
++	{
++		extern int dw_ws_margin_px(void); /* port: up to the edges of the wide screen */
++		int32_t m = dw_ws_margin_px();
++
++		if (sx < -0x8c - m) {
++			sx = -0x8c - m;
++		}
++		if (sx > 0x8c + m) {
++			sx = 0x8c + m;
++		}
+ 	}
+ 	if (sy < -0x64) {
+ 		sy = -0x64;
+--- a/src/main/map.c
++++ b/src/main/map.c
+@@ -114,6 +114,7 @@ void cleanupGame(void);
+ void collisionGrace(Entity *a, Entity *entity, int32_t c, int32_t d);
+ void createCameraMovement(VECTOR *target, int32_t instanceId);
+ void createMeramonShake(void);
++static void dwRenderMapSides(void);
+ int16_t entityCheckCollision(Entity *a, Entity *entity, int32_t c, int32_t d);
+ int32_t entityCheckCombatArea(Entity *entity, VECTOR *target, int32_t w, int32_t h);
+ int32_t entityCheckEntityCollision(Entity *entity, Entity *other, int32_t diffX, int32_t diffZ);
+@@ -4246,6 +4247,41 @@ void renderMap(int32_t arg0)
+ 
+ 	renderMapOverlays(MAP_TILE_DATA.objects,
+ 			  MAP_TILE_DATA.cameraX, MAP_TILE_DATA.cameraY);
++	dwRenderMapSides();
++}
++
++/* port: a map narrower than the wide screen leaves black sides; they cover the characters, that leave the picture
++      there as they left the screen of the console (in front of the world and behind the interface) */
++static void dwRenderMapSides(void)
++{
++	extern int dw_ws_margin_px(void);
++	extern void dw_hud_begin(int side);
++	extern void dw_hud_end(void);
++	int32_t m = dw_ws_margin_px();
++	int32_t i, x0, x1;
++	int32_t left = -DRAWING_OFFSET_X - m, right = -DRAWING_OFFSET_X + 320 + m, top = -DRAWING_OFFSET_Y;
++	int32_t start = MAP_TILE_DATA.tiles[0].posX - 160 - (MAP_TILE_DATA.cameraX - (160 - DRAWING_OFFSET_X));
++	POLY_F4 *prim;
++
++	if (m == 0 || MAP_TILE_DATA.width * 128 >= 320 + 2 * m) {
++		return;
++	}
++	for (i = 0; i < 2; i++) {
++		x0 = i == 0 ? left : start + MAP_TILE_DATA.width * 128;
++		x1 = i == 0 ? start : right;
++		if (x0 >= x1) {
++			continue;
++		}
++		dw_hud_begin(2);
++		prim = (POLY_F4 *)GsGetWorkBase();
++		SetPolyF4(prim);
++		setRGB0(prim, 0, 0, 0);
++		setXY4(prim, x0, top, x1, top, x0, top + 240, x1, top + 240);
++		AddPrim(&ACTIVE_ORDERING_TABLE->org[0x18], prim);
++		prim++;
++		GsSetWorkBase((PACKET *)prim);
++		dw_hud_end();
++	}
+ }
+ 
+ void loadMap(int16_t mapId)
+@@ -5894,12 +5930,17 @@ void tickMeramonShake(int32_t arg0)
+ 		MERAMON_SHAKE_POS_X -= MERAMON_SHAKE_OFFSET;
+ 		MERAMON_SHAKE_POS_Y -= MERAMON_SHAKE_OFFSET;
+ 
+-		if (MERAMON_SHAKE_POS_X < -200) {
+-			MERAMON_SHAKE_POS_X = -200;
+-		}
++		{
++			extern int dw_ws_margin_px(void); /* port: the circle grows until it covers the wide screen too */
++			int32_t most = dw_ws_margin_px() == 0 ? -200 : -212 - dw_ws_margin_px();
++
++			if (MERAMON_SHAKE_POS_X < most) {
++				MERAMON_SHAKE_POS_X = most;
++			}
+ 
+-		if (MERAMON_SHAKE_POS_Y < -200) {
+-			MERAMON_SHAKE_POS_Y = -200;
++			if (MERAMON_SHAKE_POS_Y < most) {
++				MERAMON_SHAKE_POS_Y = most;
++			}
+ 		}
+ 
+ 		MERAMON_SHAKE_WIDTH = -MERAMON_SHAKE_POS_X * 2;
+--- a/src/main/script_interp.c
++++ b/src/main/script_interp.c
+@@ -2,6 +2,7 @@
+ 
+ #include <libcd.h>
+ 
++#include <inline_n.h>
+ #include <dw/clock.h>
+ #include <dw/doo2.h>
+ #include <dw/eab.h>
+@@ -1244,6 +1245,105 @@ void scriptInstruction28to3F(op)
+ 	longjmp(SCRIPT_JMP_BUF, 1);
+ }
+ 
++/* port: does the script take this character away right after the walk, without moving it or the camera again? */
++static int32_t dwWalksAway(uint8_t scriptId)
++{
++	uint8_t *p = SCRIPT_POINTER;
++	int32_t i;
++
++	for (i = 0; i < 24; i++) {
++		switch (*p) {
++		case SCRIPT_OP_UNLOAD_ENTITY:
++			if (p[1] == scriptId) {
++				return 1;
++			}
++			p += 2;
++			break;
++		case SCRIPT_OP_WAIT_FOR_ENTITY:
++			p += 2;
++			break;
++		case SCRIPT_OP_PLAY_ANIMATION:
++		case SCRIPT_OP_ENTITY_LOOK_AT_ENTITY:
++			if (p[2] == scriptId) {
++				return 0;
++			}
++			/* fall through */
++		case SCRIPT_OP_JUMP_TO:
++		case SCRIPT_OP_SET_PSTAT:
++		case SCRIPT_OP_ADD_TO_PSTAT:
++		case SCRIPT_OP_REDUCE_PSTAT:
++		case SCRIPT_OP_PLAY_SOUND:
++		case SCRIPT_OP_DELAY:
++			p += 4;
++			break;
++		case SCRIPT_OP_IF:
++			/* only the simple conditions (triggers and values), of 4 bytes each */
++			for (p += 2; *p != SCRIPT_OP_IF; p += 4) {
++				if ((*p & 0x38) > (3 << 3)) {
++					return 0;
++				}
++			}
++			p += 2;
++			break;
++		default:
++			return 0;
++		}
++	}
++	return 0;
++}
++
++/* port: who leaves walks to a place just out of the 4:3 picture, which is still inside the wide one: there it would stand
++      in sight until the script removes it. It goes on in the same direction until it is out of the wide picture. */
++static void dwLeaveWideScreen(uint8_t scriptId, int32_t entityId, int16_t *x, int16_t *z)
++{
++	extern int dw_ws_margin_px(void);
++	extern MATRIX GsWSMATRIX;
++	extern int32_t DRAWING_OFFSET_X, DRAWING_OFFSET_Y;
++	static int16_t from[4], to[2]; /* map, entity, x, z: some scripts give the same order again and again */
++	int32_t m = dw_ws_margin_px(), dx, dz, len, k, side;
++	SVECTOR p;
++	DVECTOR s;
++	VECTOR *at;
++
++	if (m == 0 || entityId < 2 || entityId >= 10 || !dwWalksAway(scriptId)) {
++		return;
++	}
++	if (from[0] == CURRENT_SCREEN_ID && from[1] == entityId && from[2] == *x && from[3] == *z) {
++		*x = to[0];
++		*z = to[1];
++		return;
++	}
++	at = &ENTITY_TABLE[entityId]->posData->location;
++	dx = *x - at->vx;
++	dz = *z - at->vz;
++	len = SquareRoot0(dx * dx + dz * dz);
++	if (len < 100) {
++		return;
++	}
++	from[0] = CURRENT_SCREEN_ID;
++	from[1] = entityId;
++	from[2] = to[0] = *x;
++	from[3] = to[1] = *z;
++	GsSetLsMatrix(&GsWSMATRIX);
++	for (k = 0; k <= 1500; k += 50) {
++		p.vx = *x + dx * k / len;
++		p.vy = at->vy;
++		p.vz = *z + dz * k / len;
++		gte_ldv0(&p);
++		gte_rtps();
++		gte_stsxy((long *)&s);
++		side = s.vx + DRAWING_OFFSET_X - 160;
++		if (k == 0 && (side > -140 && side < 140 || s.vy + DRAWING_OFFSET_Y < 0 || s.vy + DRAWING_OFFSET_Y > 300)) {
++			return; /* it ends in sight, or leaves by the top or the bottom */
++		}
++		if (side < -(160 + m + 50) || side > 160 + m + 50) {
++			*x = to[0] = p.vx;
++			*z = to[1] = p.vz;
++			return;
++		}
++	}
++}
++
+ // clang-format off
+ void scriptInstruction46to58(op)
+ 	uint8_t op;
+@@ -1399,6 +1499,7 @@ wait_for_entity_end:
+ 		b = &SCRIPT_MOVEMENT[entityId];
+ 		b->type = 2;
+ 		b->entityId = byteArg1;
++		dwLeaveWideScreen(byteArg1, entityId, &posX, &posY);
+ 		b->posX = posX;
+ 		b->posY = posY;
+ 		break;
+@@ -1962,6 +2063,7 @@ void scriptInstruction64to7E(op)
+ 			b->type = 8;
+ 			b->entityId = byteArg1;
+ 			b->speed = byteArg2;
++			dwLeaveWideScreen(byteArg1, entityId, &posX, &posY);
+ 			b->posX = posX;
+ 			b->posY = posY;
+ 		}
