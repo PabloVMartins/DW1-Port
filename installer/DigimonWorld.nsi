@@ -131,8 +131,13 @@ Section "$(SecGame)" SecGame
   File "${SOURCE}\DigimonWorld.exe"
   File "${SOURCE}\README.pt-BR.txt"
   File "${SOURCE}\README.txt"
-  File "${SOURCE}\LICENSE-dw1horizon.txt"
-  File "${SOURCE}\LICENSE-converter.txt"
+  SetOutPath "$INSTDIR\Licenses"
+  File "${SOURCE}\Licenses\LICENSE-dw1horizon.txt"
+  File "${SOURCE}\Licenses\LICENSE-converter.txt"
+  File "${SOURCE}\Licenses\LICENSE-fonts.txt"
+  ; up to 0.9.64 they were next to the .exe
+  Delete "$INSTDIR\LICENSE-dw1horizon.txt"
+  Delete "$INSTDIR\LICENSE-converter.txt"
 
   ; The Brazilian Portuguese translation is always installed, so it can be picked later in the
   ; launcher; it is only used when the game language is Portuguese (English never applies it)
@@ -200,8 +205,10 @@ Section "Uninstall"
   Delete "$INSTDIR\DigimonWorld.dat.tmp"
   Delete "$INSTDIR\README.pt-BR.txt"
   Delete "$INSTDIR\README.txt"
-  Delete "$INSTDIR\LICENSE-dw1horizon.txt"
-  Delete "$INSTDIR\LICENSE-converter.txt"
+  Delete "$INSTDIR\Licenses\LICENSE-dw1horizon.txt"
+  Delete "$INSTDIR\Licenses\LICENSE-converter.txt"
+  Delete "$INSTDIR\Licenses\LICENSE-fonts.txt"
+  RMDir "$INSTDIR\Licenses"
   Delete "$INSTDIR\DigimonWorld.ini"
   Delete "$INSTDIR\Translation\dialogues_bundled_pt-BR.txt"
   Delete "$INSTDIR\Translation\menus_bundled_pt-BR.txt"
