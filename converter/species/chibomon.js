@@ -4,7 +4,7 @@ import * as A from "../lib/anim.js";
 import { start, file, sizes, world, level, swing, faces, unpack, bytes, voice } from "../lib/soft.js";
 import { MODEL, TEXTURE, SKELETON, REST, EYES, MOUTHS, TALK } from "./chibomon_assets.js";
 
-const BOTAMON = 1, HORN = [2, 3, 4], HAPPY = [11, 42];
+const BOTAMON = 1, HORN = [2, 3, 4], HAPPY = [11, 42], CRIES = [4, 13, 31];     // Botamon is happy in silence
 const STEPS = [2, 3, 4, 27, 35, 36];      // walks and runs: the body hops, and the horn must not stand up at each step
 // eyes and mouth of Botamon (place of the piece of texture) -> ours
 const EYE = { 0x2a: 0, 0x12: 1, 0x1e: 1, 0x18: 1, 0x24: 2, 0x0c: 2 }, MOUTH = { 0x0c: 0, 0x12: 1, 0x18: 2, 0x1e: 3 };
@@ -15,7 +15,7 @@ export async function build({ dw1 }, step) {
   const low = (D, c, f) => A.low(D, world(D, c.r[f], c.l[f], c.s[f])), rest = G.clips[0], floor = low(G, rest, 1);
   step(0.5);
   for (const k of Object.keys(G.clips).map(Number)) {
-    const g = G.clips[k], c = { N: g.N, r: [], l: [], s: [], loops: g.loops, sounds: g.sounds }, want = [], now = [];
+    const g = G.clips[k], c = { N: g.N, r: [], l: [], s: [], loops: g.loops, sounds: HAPPY.includes(k) ? [...CRIES.map((f) => ({ f, s: 817 })), ...g.sounds].sort((a, b) => a.f - b.f) : g.sounds }, want = [], now = [];
     for (let f = 1; f <= g.N; f++) {
       c.r[f] = REST.map((_, b) => b < 2 ? g.r[f][b].slice() : [0, 0, 0]);
       // Botamon is one ball: its first bone moves and turns it, and two bones give it its size
