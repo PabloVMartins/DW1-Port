@@ -1,0 +1,53 @@
+# port: help of the techniques with a translated text: the picture goes after the line, and the word of the box is not cut (src/platform/menu_pages.c)
+--- a/src/main/game_menu.c
++++ b/src/main/game_menu.c
+@@ -1680,6 +1680,9 @@
+ void dwMenuPartBegin(int32_t move);
+ void dwMenuPartEnd(void);
+ void dwMenuModelBegin(int32_t which);
++int32_t dwHelpTranslated(int32_t line);
++int32_t dwHelpWidth(int32_t line);
++int32_t dwHelpPicture(int32_t line, int32_t x);
+ 
+ void tickPlayerMenu(void)
+ {
+@@ -2474,7 +2477,7 @@
+ 			                  icon->texY + 0x80, 5, 0x7b06, 5, 0);
+ 		}
+ 		renderString(0, -0x87, 0x20, 0x30, 0xc, 0x3c, 0, 5, 1);
+-		renderString(0, -0x81, 0x2e, 0x24, 0xc, 0, 0x6c, 5, 1);
++		renderString(0, -0x81, 0x2e, 0x2e, 0xc, 0, 0x6c, 5, 1); /* port: room for a longer word */
+ #if !VERSION_IS(US)
+ 		renderString(0x10, -0x80, 0x4c, 0xc, 0xc, 0x24, 0x6c, 5, 1);
+ 		renderString(0, -0x74, 0x4c, 0x18, 0xc, 0x30, 0x6c, 5, 1);
+@@ -2530,6 +2533,12 @@
+ 		renderString(0xe, -0x2a, -0x13, 0xc, 0xc, 0xcc, 0x30, 5, 1);
+ 		for (i = 0; i < 0xc; i++) {
+ 			sr = &MOVES_VIEW_STRING_SPRITES[i];
++			if (i < 2 && dwHelpTranslated(0)) { /* port: the first line in one piece */
++				if (i == 0) {
++					renderString(0, sr->posX, sr->posY + 1, dwHelpWidth(0), 0xc, sr->uvX, sr->uvY, 5, 1);
++				}
++				continue;
++			}
+ 			renderString(0, sr->posX,
+ 			             sr->posY + 1,
+ 			             sr->uvWidth, 0xc,
+@@ -2546,7 +2555,7 @@
+ #if VERSION_IS(US)
+ 			if (i != 2) {
+ #endif
+-				renderRectPolyFT4(icon->posX, icon->posY, icon->width, icon->height,
++				renderRectPolyFT4(i < 2 ? dwHelpPicture(i, icon->posX) : icon->posX, icon->posY, icon->width, icon->height,
+ 				                  icon->texX, icon->texY + 0x80, 5,
+ 				                  (i == 5) ? getClut(96, 489) : getClut(96, 488), 5, 0x80);
+ #if VERSION_IS(US)
+@@ -2556,7 +2565,7 @@
+ #if !VERSION_IS(US)
+ 		renderBox(-0x18, -0x22, 0xc, 0xc, 200, 0, 0x28, 0x81, 4);
+ #else
+-		renderBox(0x52, -0x22, 0xc, 0xc, 200, 0, 0x28, 0x81, 4);
++		renderBox(dwHelpPicture(1, 0x52), -0x22, 0xc, 0xc, 200, 0, 0x28, 0x81, 4);
+ #endif
+ 		renderBox(-0x78, 2, 0xc, 0xc, 200, 0, 0x28, 0x81, 4);
+ 		renderBox(-0x78, 0x22, 0xc, 0xc, 0x4e, 0x60, 0x6e, 0x80, 4);

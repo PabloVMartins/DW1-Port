@@ -1,20 +1,19 @@
 # port: chart with all the partners of the expanded evolutions, icons for them in the tournament (src/platform/evolution_chart.c, src/platform/species_icons.c); finer depth in the status screen
 --- a/src/main/game_menu.c
 +++ b/src/main/game_menu.c
-@@ -1658,6 +1658,12 @@
+@@ -1658,6 +1658,11 @@
  	return 0;
  }
  
 +int32_t dwChartOn(void); /* port: src/platform/evolution_chart.c */
 +void dwChartTick(void);
 +void dwChartRender(void);
-+void dwChartBox(int32_t chart);
 +int32_t dwChartRaised(int32_t type);
 +
  void tickPlayerMenu(void)
  {
  	RECT finalPos;
-@@ -1710,7 +1716,9 @@
+@@ -1710,7 +1715,9 @@
  			CHART_SELECTED_DIGIMON = -1;
  		}
  
@@ -25,7 +24,7 @@
  			if (MENU_STATE == 2) {
  				previousRow = CHART_SELECTED_COLUMN;
  				previousColumn = CHART_SELECTED_ROW;
-@@ -1787,7 +1795,7 @@
+@@ -1787,7 +1794,7 @@
  				}
  				CHART_SELECTED_DIGIMON = i + 1;
  				if (isKeyDown(CONFIRM_BUTTON) != 0) {
@@ -34,13 +33,7 @@
  						    (uint16_t)CHART_SELECTED_DIGIMON) != 0) {
  						if (CHART_SELECTED_COLUMN < 3) {
  							selectorX =
-@@ -1934,12 +1942,17 @@
- 	PlayerTabs tabs;
- 
- 	tabs = MAIN_D_801342A4;
-+	dwChartBox(PLAYER_MENU_STATE == 1); /* port */
- 	switch (PLAYER_MENU_STATE) {
- 	case 0:
+@@ -1939,7 +1946,11 @@
  		renderPlayerInfoView();
  		break;
  	case 1:
@@ -53,7 +46,7 @@
  		break;
  	case 2:
  		renderMedalView();
-@@ -2932,7 +2945,7 @@
+@@ -2932,7 +2943,7 @@
  		/* fall through */
  	case 1:
  		for (i = 0; i < NUM_EVO_CHART_DIGIMON; i++) {
@@ -62,7 +55,7 @@
  				shift = 0;
  				if ((i + 1 == CHART_SELECTED_DIGIMON) && (1 < MENU_STATE) &&
  				    ((PLAYTIME_FRAMES % 10) < 5)) {
-@@ -3115,7 +3128,7 @@
+@@ -3115,7 +3126,7 @@
  	for (j = 0; j < fromCount; j++) {
  		id = EVOLUTION_PATHS[CHART_SELECTED_DIGIMON - 1].from[j];
  		if (id > 0) {
@@ -71,7 +64,7 @@
  				renderRectPolyFT4(fromSprites->posX, fromSprites->posY,
  				                  0x10, 0x10,
  				                  EVO_CHART_BOXES[id - 1].u,
-@@ -3133,7 +3146,7 @@
+@@ -3133,7 +3144,7 @@
  	for (j = 0; j < toCount; j++) {
  		id = EVOLUTION_PATHS[CHART_SELECTED_DIGIMON - 1].to[j];
  		if (id > 0) {
@@ -80,7 +73,7 @@
  				renderRectPolyFT4(toSprites->posX, toSprites->posY,
  				                  0x10, 0x10,
  				                  EVO_CHART_BOXES[id - 1].u,
-@@ -3462,11 +3475,14 @@
+@@ -3462,11 +3473,14 @@
  	int32_t count;
  	int32_t i;
  	uint8_t anim;
@@ -100,7 +93,7 @@
  
  	GsSetProjection(0x200);
  	GsSetRefView2(&DIGIVICE_ENTITY_VIEW);
-@@ -3511,7 +3527,7 @@
+@@ -3511,7 +3525,7 @@
  			GsSetLightMatrix(&m);
  			GsGetLs(pos->obj.coord2, &m);
  			GsSetLsMatrix(&m);
@@ -111,49 +104,59 @@
  	}
 --- a/src/main/ui.c
 +++ b/src/main/ui.c
-@@ -104,8 +104,28 @@
+@@ -104,6 +104,11 @@
  	}
  }
  
 +/* port: a box wider than the screen of the PS1 may use the widescreen margins */
-+int32_t dwChartWide(int32_t box);
++int32_t dwBoxWide(int32_t box);
 +void dw_hud_begin(int side);
 +void dw_hud_end(void);
 +
-+static void dwBoxStatic(int16_t instanceId);
  void renderUIBoxStatic(instanceId)
  	int16_t instanceId;
-+{
+ {
+@@ -116,12 +121,17 @@
+ 	int16_t h25;
+ 	int16_t rowHeight;
+ 	int16_t barTop;
 +	int32_t wide;
-+
-+	wide = dwChartWide(instanceId);
+ 
+ 	data = &UI_BOX_DATA[instanceId];
+ 	rect = &data->finalPos;
+ 	if (data->render != NULL) {
+ 		data->render(instanceId);
+ 	}
++	wide = dwBoxWide(instanceId); /* port: after the page, which sets the size */
 +	if (wide) {
 +		dw_hud_begin(4);
 +	}
-+	dwBoxStatic(instanceId);
+ 	renderUIBoxBorder(rect, 6 - instanceId);
+ 	color1 = 0x20202;
+ 	drawLine2P(color1, rect->x + 3, rect->y + 3, rect->x + 3, rect->y + rect->h - 3, 6 - instanceId, 0);
+@@ -176,6 +186,9 @@
+ 	box.y = rect->y + 3;
+ 	setWH(&box, rect->w - 8, rect->h - 3);
+ 	GsSortBoxFill(&box, ACTIVE_ORDERING_TABLE, 6 - instanceId);
 +	if (wide) {
 +		dw_hud_end();
 +	}
-+}
-+
-+static void dwBoxStatic(int16_t instanceId)
- {
- 	RECT *rect;
- 	POLY_F4 *p;
-@@ -365,6 +385,12 @@
+ }
+ 
+ void createStaticUIBox(int32_t id, uint8_t color, uint8_t features, RECT *pos,
+@@ -365,6 +378,12 @@
  		x2 = x1;
  		y2 = (start->y + start->h) + fr * ((final->y + final->h) - (start->y + start->h)) / (4 * 4096);
  	}
-+	if (dwChartWide(instanceId)) {
++	if (dwBoxWide(instanceId)) {
 +		dw_hud_begin(4);
 +	}
  	drawLine3P(0x808080, x0, y0, x1, y1, x2, y2, 6 - instanceId, 0);
  	drawLine3P(0x808080, x2, y2, x0, y2, x0, y0, 6 - instanceId, 0);
--}
-+	if (dwChartWide(instanceId)) {
++	if (dwBoxWide(instanceId)) {
 +		dw_hud_end();
 +	}
-+}
+ }
 --- a/src/std/std_main.c
 +++ b/src/std/std_main.c
 @@ -3058,6 +3058,9 @@

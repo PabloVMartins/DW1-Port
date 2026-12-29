@@ -28,12 +28,12 @@ panel 1040 n 0 13 9999 0
 1220 40
 1226 0
 # care mistakes and battles, lifetime and evolution
-lit 1360 212 88 25 9 120
-lit 1360 269 88 40 9 120
-lit 1360 320 154 18 9 120
-lit 1360 308 188 38 9 120
+lit 1360 215 88 25 9 120
+lit 1360 286 88 40 9 120
+lit 1360 336 154 18 9 120
+lit 1360 324 188 38 9 120
 # full bars of the tiredness and of the discipline, empty one of the virus
-lit 1360 136 158 22 3 120
-lit 1360 136 188 22 3 120
-black 1360 136 203 22 3 110
+lit 1360 122 158 22 3 120
+lit 1360 122 188 22 3 120
+black 1360 122 203 22 3 110
 end 1370
