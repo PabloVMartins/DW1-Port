@@ -9,6 +9,11 @@ Native PC port of Digimon World (PS1, USA). The game code comes from the jype0/d
 - Code, comments, documentation and commit messages in English. `README.pt-BR.md` follows `README.md`.
 - Work on `fix/...` or `feat/...` branches; `main` only changes through pull requests.
 - Change `DW_VERSION` (`src/platform/version.h` and `installer/DigimonWorld.nsi`) only for a release.
+- Once a task is merged, delete everything that was used only to test it: builds and their `.obj` folders, worktrees,
+  test installs, generated species, screenshots, logs. Keep what other work still uses (toolchain, `base`, test card,
+  scripts), and the player's own game and saves. Check first that no uncommitted work is lost.
+- Do not back up the executable of `game/`: git can rebuild any version. Replace `DigimonWorld.exe` directly; keep a second
+  one there only while two tasks are being worked on at the same time and both need a test, and delete it afterwards.
 
 ## Where a change goes
 - `src/`: the port itself (`gpu`, `gte`, `gs`, `spu`, `disc`, `platform`, `ui`).
