@@ -707,6 +707,62 @@ static void draw_horn_buster(float t, float after)
 	}
 }
 
+/* ---- 6: a howl. Light gathers in the collar, then rings of sound leave the mouth one after the other, grow on their way and
+ * close around the target ---- */
+static void draw_howl(float t, float after)
+{
+	static const Col ROSE = { 255, 120, 190 };
+	P3 d = fx.dir, side = v3(-d.z, 0, d.x), up = v3(0, -1, 0);
+	float fire = (float)fx.e->leap_frame, end = (float)fx.e->hit_frame;
+	int i;
+
+	if (after < 0) {
+		P3 mouth = bone_point(fx.src, fx.e->bone, 0, 14, -78), neck = bone_point(fx.src, fx.e->bone, 0, 2, 9);
+		P3 to = v3((float)fx.dst->posData->location.vx, (float)(fx.dst->posData->location.vy - DIGIMON_DATA[fx.dst->type].height / 2), (float)fx.dst->posData->location.vz);
+		P3 way = v3(to.x - mouth.x, to.y - mouth.y, to.z - mouth.z), w, high;
+		float len = sqrtf(way.x * way.x + way.y * way.y + way.z * way.z) + 1;
+		w = v3(way.x / len, way.y / len, way.z / len);
+		high = v3(-w.y * d.x, -(w.x * d.x + w.z * d.z), -w.y * d.z);
+		if (t >= 5 && t < fire + 3) {                         /* the breath */
+			float k = clamp01((t - 5) / (fire - 7)), out = clamp01((fire + 3 - t) / 3);
+			for (i = 0; i < 18; i++) {
+				float ph = t / 8.0f + noise(i, 1), f = ph - floorf(ph), r = 260 * (1 - f) + 20, a = noise(i, 2) * 6.2832f, b = noise(i, 3) * 2.4f - 0.7f;
+				P3 dir = v3(cosf(a) * cosf(b), -sinf(b), sinf(a) * cosf(b));
+				streak(add(neck, dir, r), add(neck, dir, r + 90 * (1 - f) + 20), 9, dim(i % 3 ? GOLD : ROSE, (0.3f + 0.6f * f) * out), BLACK);
+			}
+			glow(neck, 60 + 70 * k, dim(GOLD, (0.2f + 0.4f * k) * out));
+		}
+		if (t >= fire) {
+			float near = clamp01((end - t) / 3 + 0.4f);
+			glow(mouth, 55 + 14 * sinf(t * 2.6f), dim(WHITE, 0.7f * near));
+			for (i = 0; i < 9; i++) {                         /* each ring takes 9 frames to arrive; the last ones leave to be there at the hit */
+				float f = (t - fire - i * 2.0f) / 9.0f, o, r;
+				P3 p;
+				if (f <= 0 || f >= 1) continue;
+				p = add(mouth, way, f); o = clamp01(f * 5) * clamp01((1 - f) * 4 + 0.3f); r = 26 + 130 * f;
+				ring(p, side, high, r, 30 + 26 * f, dim(i % 3 == 2 ? ROSE : i & 1 ? GOLD : SKY, 0.95f * o));
+				ring(p, side, high, r * 0.62f, 16 + 12 * f, dim(WHITE, 0.55f * o));
+			}
+		}
+	} else {                                                  /* hit */
+		P3 p = fx.target, ground = v3(p.x, (float)fx.dst->posData->location.vy - 6, p.z), ex = v3(1, 0, 0), ez = v3(0, 0, 1);
+		float a = after, f = 1 - (1 - clamp01(a / 12)) * (1 - clamp01(a / 12)), out = 1 - clamp01((a - 9) / (AFTER - 9));
+		if (a < 3) flash(dim(WHITE, 0.3f * (1 - a / 3)));
+		for (i = 0; i < 4; i++) {                             /* the sound goes on shaking around it */
+			float b = a - 2.5f * i, g = clamp01(b / 6);
+			if (b < 0 || b >= 6) continue;
+			ring(p, side, up, 230 - 180 * g, 60, dim(i % 3 == 2 ? ROSE : i & 1 ? GOLD : SKY, sinf(3.1416f * g)));
+		}
+		if (a < 13) ring(ground, ex, ez, 60 + 460 * f, 130, dim(GOLD, 0.9f * (1 - a / 13)));
+		if (a < 7) star(p, 220 + 45 * a, 0.12f, 12, 0.2f, dim(WHITE, 1 - a / 7));
+		glow(p, 170 + 60 * f, dim(GOLD, 0.6f * out));
+		for (i = 0; i < 14; i++) {                            /* sparks that float up */
+			float an = noise(i, 7) * 6.2832f, r = 70 + 130 * noise(i, 8), rise = (6 + 12 * noise(i, 9)) * a;
+			star(add(add(add(p, ex, cosf(an) * r), ez, sinf(an) * r), up, rise - 60), 34 + 16 * sinf(a + i), 0.2f, 4, 0, dim(i % 3 ? WHITE : ROSE, out));
+		}
+	}
+}
+
 static const Effect EFFECTS[] = {
 	{ 0, 0, 0, 0, -1, -1, { -1, -1 }, NULL },
 	{ 21, 3, 1, 14, 1, 2, { 29, 7 }, draw_headbutt },
@@ -714,6 +770,7 @@ static const Effect EFFECTS[] = {
 	{ 48, 2, 0, 39, 1, 2, { 29, 7 }, draw_wing_blade },
 	{ 48, 2, 0, 39, 1, 2, { 29, 7 }, draw_shadow_wing },
 	{ 48, 3, 0, 39, 1, 2, { 29, 7 }, draw_horn_buster },
+	{ 46, 3, 0, 22, 1, 2, { 29, 7 }, draw_howl },
 };
 #define NUM_EFFECTS ((int)(sizeof EFFECTS / sizeof EFFECTS[0]))
 

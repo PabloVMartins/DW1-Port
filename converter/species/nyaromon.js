@@ -141,8 +141,7 @@ care = 2
 type = 1
 level = 2
 from = 187
-# Agumon and Gabumon, as Koromon
-to = 3 17
+to = 189
 bubble = 2 0 -113 0
 mouth = 2 0 24 -86
 loose = 3 11

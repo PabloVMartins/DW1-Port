@@ -22,6 +22,7 @@
  *   care       original species (1..62) that lends the raising data: hunger, sleep, stat
  *              gains, evolution and 2D icon. Required
  *   voice      original species (1..65) that lends the voice, in battle and outside; without it, `body`
+ *              (the ones with the set 0 of VLALL.VHB, as Koromon, only in battle: the daily one must come in a file)
  *   radius, height, type, level (1..6), special (up to 3), weight
  *   moves      up to 16 techniques; the first uses animation 46, the second 47...
  *   finisher, finisher_effect, finisher_power, finisher_reach   its own finisher (finishers.c); 200 in `moves` stands for it
