@@ -1,0 +1,21 @@
+# port: status page with the values that the game kept hidden (src/platform/status_screen.c)
+--- a/src/main/game_menu.c
++++ b/src/main/game_menu.c
+@@ -1626,6 +1626,8 @@
+ 	PARTNER_ENTITY.digimonEntity.entity.isOnScreen = 0;
+ }
+ 
++void dwStatusRender(void); /* port: src/platform/status_screen.c */
++
+ void renderDigimonMenu(void)
+ {
+ 	DigimonTabs tabs;
+@@ -1633,7 +1635,7 @@
+ 	tabs = DIGIMON_MENU_VIEWS;
+ 	switch (DIGIMON_MENU_STATE) {
+ 	case 0:
+-		renderDigimonStatsView();
++		dwStatusRender(); /* port */
+ 		break;
+ 	case 1:
+ 		renderDigimonMovesView();

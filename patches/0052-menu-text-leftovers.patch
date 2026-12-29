@@ -1,0 +1,38 @@
+# port: remains of the evolution chart and of other texts next to the played time and the year and day of the menu
+--- a/src/main/game_menu.c
++++ b/src/main/game_menu.c
+@@ -371,7 +371,8 @@
+ 
+ TriangleCursorOffsetData SELECTION_CURSOR_HEIGHT = { { 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x16, 0x16 } };
+ 
+-RECT MENU_TEXT_AREA = { 0, 232, 24, 12 };
++/* port: all that the menu shows of the year and the day (it cleared 24 pixels of the 64, and not the first line) */
++RECT MENU_TEXT_AREA = { 0, 231, 64, 13 };
+ 
+ YEAR_DAY_TEXT
+ 
+@@ -387,7 +388,9 @@
+ 
+ RECT MAIN_D_801342F0 = { 0, 24, 256, 200 };
+ 
+-RECT PLAYER_INFO_TEXT_AREA = { 0, 12, 256, 200 };
++/* port: the pages of the player clear down to the end of the text area, where the played time and the buttons are:
++ * the chart (src/platform/evolution_chart.c) leaves its icons and palettes there */
++RECT PLAYER_INFO_TEXT_AREA = { 0, 12, 256, 244 };
+ 
+ #if VERSION_IS(US)
+ char FMT_PLAYTIME[8] = "%d : %d";
+@@ -397,11 +400,11 @@
+ 
+ RECT EVO_CHART_NAME_AREA = { 0, 48, 120, 12 };
+ 
+-RECT MEDAL_VIEW_TEXT_AREA = { 0, 12, 256, 200 };
++RECT MEDAL_VIEW_TEXT_AREA = { 0, 12, 256, 244 };
+ 
+ RECT MEDAL_DETAIL_AREA = { 0, 24, 252, 48 };
+ 
+-RECT CARD_VIEW_TEXT_AREA = { 0, 12, 256, 200 };
++RECT CARD_VIEW_TEXT_AREA = { 0, 12, 256, 244 };
+ 
+ EvoClutTable EVO_CHART_VIEW_COLORS = { {
+ 	0x7a07, 0x7a47, 0x7a87, 0x7ac7, 0x7b07,

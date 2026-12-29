@@ -1,0 +1,88 @@
+# port: selector of the menu with a gap at the sides and wrong right corners (a bug of the original game)
+--- a/src/main/game_menu.c
++++ b/src/main/game_menu.c
+@@ -1388,48 +1388,46 @@
+ }
+ #endif
+ 
+-void renderTriangleCursor(int8_t selection, int16_t yOffset)
++/* port: one point of the picture of the selector, over an area of the screen */
++static void dwCursorPart(int32_t x, int32_t y, int32_t w, int32_t h, uint8_t u, uint8_t v)
+ {
+-	TriangleCursorUVData u0;
+-	TriangleCursorUVData u1;
+-	TriangleCursorUVData v0;
+-	TriangleCursorUVData v1;
+-	TriangleCursorOffsetData xOffset;
+-	TriangleCursorOffsetData yOffsetData;
+-	TriangleCursorOffsetData width;
+-	TriangleCursorOffsetData height;
+ 	POLY_FT4 *prim;
+-	GsOT_TAG *tags;
+-	int16_t baseX;
+-	int16_t baseY;
++
++	prim = (POLY_FT4 *)GsGetWorkBase();
++	SetPolyFT4(prim);
++	setUV4(prim, u, v, u, v, u, v, u, v);
++	setPosDataPolyFT4(prim, x, y, w, h);
++	setRGB0(prim, 0x80, 0x80, 0x80);
++	prim->tpage = GetTPage(0, 0, 0x380, 0x1c0);
++	prim->clut = GetClut(0x100, 0x1fc);
++	AddPrim(&ACTIVE_ORDERING_TABLE->org[5], prim);
++	prim++;
++	GsSetWorkBase((PACKET *)prim);
++}
++
++/* port: the picture is at lines 252 to 255 (corner, edge and side, 4x4 each), but the original read 251 to 254 (a gap
++ * under the upper corners), mirrored it one point off and drew the edges over the right corners. Point by point it
++ * needs no coordinate past 255, and the mirrored corners are right in every resolution */
++void renderTriangleCursor(int8_t selection, int16_t yOffset)
++{
++	int32_t x;
++	int32_t y;
+ 	int32_t i;
++	int32_t j;
+ 
+-	u0 = SELECTION_CURSOR_U_MIN;
+-	u1 = SELECTION_CURSOR_U_MAX;
+-	v0 = SELECTION_CURSOR_V_MIN;
+-	v1 = SELECTION_CURSOR_V_MAX;
+-	xOffset = SELECTION_CURSOR_X;
+-	yOffsetData = SELECTION_CURSOR_Y;
+-	width = SELECTION_CURSOR_WIDTH;
+-	height = SELECTION_CURSOR_HEIGHT;
+-	baseX = MENU_OPTIONS[selection].x -
+-	        0x46;
+-	baseY = MENU_OPTIONS[selection].y -
+-	        0x53;
+-	tags = ACTIVE_ORDERING_TABLE->org;
+-	for (i = 0; i < 8; i++) {
+-		prim = (POLY_FT4 *)GsGetWorkBase();
+-		SetPolyFT4(prim);
+-		setUV4(prim, (uint8_t)u0.data[i], (uint8_t)v0.data[i], (uint8_t)u1.data[i], (uint8_t)v0.data[i], (uint8_t)u0.data[i], (uint8_t)v1.data[i], (uint8_t)u1.data[i], (uint8_t)v1.data[i]);
+-		setPosDataPolyFT4(prim, baseX + xOffset.data[i],
+-		                  yOffset + (baseY + yOffsetData.data[i]),
+-		                  width.data[i], height.data[i]);
+-		setRGB0(prim, 0x80, 0x80, 0x80);
+-		prim->tpage = GetTPage(0, 0, 0x380, 0x1c0);
+-		prim->clut = GetClut(0x100, 0x1fc);
+-		AddPrim(&tags[5], prim);
+-		prim++;
+-		GsSetWorkBase((PACKET *)prim);
++	x = MENU_OPTIONS[selection].x - 0x46;
++	y = MENU_OPTIONS[selection].y - 0x53 + yOffset;
++	for (i = 0; i < 4; i++) {
++		for (j = 0; j < 4; j++) {
++			dwCursorPart(x + j, y + i, 1, 1, j, 0xfc + i);
++			dwCursorPart(x + 0x1b - j, y + i, 1, 1, j, 0xfc + i);
++			dwCursorPart(x + j, y + 0x19 - i, 1, 1, j, 0xfc + i);
++			dwCursorPart(x + 0x1b - j, y + 0x19 - i, 1, 1, j, 0xfc + i);
++		}
++		dwCursorPart(x + 4, y + i, 0x14, 1, 4, 0xfc + i);
++		dwCursorPart(x + 4, y + 0x19 - i, 0x14, 1, 4, 0xfc + i);
++		dwCursorPart(x + i, y + 4, 1, 0x12, 8 + i, 0xfc);
++		dwCursorPart(x + 0x1b - i, y + 4, 1, 0x12, 8 + i, 0xfc);
+ 	}
+ }
+ 

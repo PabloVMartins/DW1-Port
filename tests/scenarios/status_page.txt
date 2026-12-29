@@ -1,0 +1,39 @@
+# Status page (patch 0054): the values that the game kept hidden are shown, with a percentage next to each bar.
+set videos 0
+set widescreen 1
+set expanded 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+985 0
+do 900 teleport 1 0
+panel 1040 n 0 8 -100 0
+panel 1040 n 0 9 100 0
+panel 1040 n 0 10 100 0
+panel 1040 n 0 11 999 0
+panel 1040 n 0 12 99 0
+panel 1040 n 0 13 9999 0
+1100 10
+1106 0
+1160 2000
+1166 0
+1220 40
+1226 0
+# care mistakes and battles, lifetime and evolution
+lit 1360 212 88 25 9 120
+lit 1360 269 88 40 9 120
+lit 1360 320 154 18 9 120
+lit 1360 308 188 38 9 120
+# full bars of the tiredness and of the discipline, empty one of the virus
+lit 1360 136 158 22 3 120
+lit 1360 136 188 22 3 120
+black 1360 136 203 22 3 110
+end 1370
