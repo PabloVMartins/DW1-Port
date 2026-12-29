@@ -98,7 +98,7 @@ static void layout(void)
 static int box_width(void)
 {
 	int m = dw_ws_margin_px(), max = m > 0 ? 320 + 2 * m - 12 : 300;
-	return content_w + 20 < 300 ? 300 : content_w + 20 < max ? content_w + 20 : max;
+	return content_w + 20 < (m > 0 ? 352 : 300) ? (m > 0 ? 352 : 300) : content_w + 20 < max ? content_w + 20 : max;
 }
 static int view_w(void) { return box_width() - 20; }
 
@@ -287,22 +287,20 @@ static void render_page(void)
 /* ---- hooks of the player menu (patch 0037) ---- */
 int32_t dwChartOn(void) { return dw_expanded; }
 
-/* the box of the menu (1) and the page (2) go into the margins only on the chart */
-static int wide;
-int32_t dwChartWide(int32_t box) { return wide && (box == 1 || box == 2); }
-void dwChartBox(int32_t chart)
+/* a box wider than the screen of the PS1 goes into the margins */
+int32_t dwBoxWide(int32_t box) { return UI_BOX_DATA[box].finalPos.w > 320; }
+
+/* width of the box of the chart, and of the other pages of the menus with it (src/platform/menu_pages.c) */
+int dwChartBoxWidth(void)
 {
-	RECT *r = &UI_BOX_DATA[1].finalPos;
 	int w = 300;
-	wide = 0;
-	if (chart && dw_expanded) {
+	if (dw_ws_margin_px() <= 0) return w;
+	if (dw_expanded) {
 		if (!n_cells) layout();
 		w = box_width();
-		wide = w > 300;
 	}
-	r->x = (int16_t)(-w / 2); r->w = (int16_t)w;
+	return w > 352 ? w : 352;
 }
-
 /* start of the small rectangle that opens into the page */
 static void cell_rect(RECT *r) { setRECT(r, -view_w() / 2 + cells[cursor].x - scroll + 3, cells[cursor].y + 3, 10, 10); }
 

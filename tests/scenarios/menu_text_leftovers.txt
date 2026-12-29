@@ -30,7 +30,7 @@ do 900 teleport 1 0
 1460 8000
 1466 0
 # after the played time: only the box
-black 1560 303 142 22 11 120
+black 1560 315 142 22 11 120
 1580 10
 1586 0
 # above the year, and between it and its number

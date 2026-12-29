@@ -32,7 +32,7 @@ typedef struct {
     uint32_t c[MAXV], t[MAXV], size;
 } Prim;
 
-typedef struct { int id, inst, nth, first, n; } Obj;
+typedef struct { int id, inst, nth, first, n, cut; } Obj;
 typedef struct { Prim *p; int n, cap; Obj o[MAX_OBJ]; int no; } Frame;
 
 int dw_tween_on;                    /* the current tick uses the capture pass */
@@ -44,7 +44,7 @@ static int prev_ok;
 static int *pair_prev;              /* for each primitive of this tick, its pair in the previous one (-1 = none) */
 static int pair_cap;
 static uint32_t *obj_start;
-static int obj_id, obj_inst;
+static int obj_id, obj_inst, obj_cut;
 static struct { int id, inst; } seen[MAX_OBJ];     /* objects already drawn in this frame */
 static int nseen;
 
@@ -76,7 +76,7 @@ void dw_tween_show(float a)
         int i, k;
         if (c->n > pair_cap) { pair_cap = c->n * 2; pair_prev = (int *)realloc(pair_prev, sizeof(int) * (size_t)pair_cap); }
         for (i = 0; i < c->no; i++) {
-            const Obj *o = &c->o[i], *q = prev_ok ? find(p, o) : NULL;
+            const Obj *o = &c->o[i], *q = prev_ok && !o->cut ? find(p, o) : NULL;
             if (q) {
                 match(c->p + o->first, o->n, p->p + q->first, q->n, pair_prev + o->first);
                 for (k = 0; k < o->n; k++) if (pair_prev[o->first + k] >= 0) pair_prev[o->first + k] += q->first;
@@ -235,7 +235,9 @@ static void put(Prim *o, const Prim *p, const Prim *c)       /* o: drawn now; p,
 }
 
 /* ---- called around the render of each object ---- */
-void dw_tween_begin(int id, int inst, void *packets) { obj_id = id; obj_inst = inst; obj_start = (uint32_t *)packets; }
+void dw_tween_begin(int id, int inst, void *packets) { obj_id = id; obj_inst = inst; obj_start = (uint32_t *)packets; obj_cut = 0; }
+/* called by an object while it is drawn: it shows something else in this tick, so nothing moves from the previous one */
+void dw_tween_cut(void) { obj_cut = 1; }
 
 void dw_tween_end(void *packets)
 {
@@ -250,7 +252,7 @@ void dw_tween_end(void *packets)
         for (i = 0; i < f->no; i++) if (f->o[i].id == key.id && f->o[i].inst == key.inst) key.nth++;
         o = &f->o[f->no++];
         *o = key;
-        o->first = f->n;
+        o->first = f->n; o->cut = obj_cut;
         read_object(f, obj_start, end);
         o->n = f->n - o->first;
         return;

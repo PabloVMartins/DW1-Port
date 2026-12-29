@@ -1,0 +1,44 @@
+# The same as menu_page_width with the 60 fps off: the first frame of the chart had the box across the whole screen.
+set smooth_60 0
+set videos 0
+set widescreen 1
+set expanded 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+985 0
+panel 840 a 1 7 0 0
+do 850 become 40
+do 900 teleport 1 0
+1100 10
+1106 0
+1160 2000
+1166 0
+1220 2000
+1226 0
+1280 40
+1286 0
+1340 2000
+1346 0
+1400 2000
+1406 0
+lit 1342 400 170 24 40 75
+lit 1343 400 170 24 40 75
+lit 1344 400 170 24 40 75
+lit 1345 400 170 24 40 75
+lit 1346 400 170 24 40 75
+lit 1347 400 170 24 40 75
+lit 1402 400 170 24 40 75
+lit 1403 400 170 24 40 75
+lit 1404 400 170 24 40 75
+lit 1405 400 170 24 40 75
+lit 1406 400 170 24 40 75
+end 1410
