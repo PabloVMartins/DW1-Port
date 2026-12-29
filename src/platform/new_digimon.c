@@ -8,6 +8,8 @@
  *   *_daily.VHB    optional: its voice outside battles, as one entry of VLALL.VHB (notes 48 sleep, 49 happy,
  *                  50 startled, 51 refusing, 52 effort)
  *   icon.tim       optional: icon of the chart and the tournament (16x16, 4 bits per pixel)
+ *   egg.tim        optional, with the key `egg`: its own egg, 128x80, 4 bits per pixel, 2 palettes. With the first one, the shell
+ *                  seen from the front (0..47) and from the back (48..95), and the column 0 transparent; with the second, the icon of the choice (32x32 at 96, 0)
  *   *skeleton.bin  pairs {object, parent}, one per bone
  * The tables of the game have NUM_DIGIMON_NEW spare rows; dw_new_digimon_load fills them once,
  * before the game starts. The model files are served as sectors past the end of the disc.
@@ -26,6 +28,8 @@
  *   gains      hp, mp, offense, defense, speed, brains gained when evolving into it
  *   mouth      bone, x, y, z: origin of the techniques that `body` has no entry for
  *   bubble     bone, x, y, z: where its balloons and signs (hungry, poisoned...) appear, in the axes of the bone
+ *   loose      first and last bone of its loose parts (tail, ears): when the animation changes, they go from one pose to the
+ *              other little by little
  *   training   animation, frame: attack of the offense training and when it hits; without them, the ones of `body`
  *   hit        move, bone, x, y, z: origin of one technique; one line for each. Bone 0 = the Digimon itself, that
  *              faces -z. Without it, the ones that touch hit 2.5 times the radius ahead
@@ -81,6 +85,8 @@ extern uint8_t STD_INTRO_DIGIMON_NAMES[][14], VS__INTRO_DIGIMON_NAMES[][14];
 #define DAILY_SECTOR 304
 #define DAILY_SIZE (15 * 2048)               /* one entry of VLALL.VHB */
 #define FIRST_MOVE_ANIM 0x2E
+#define MAX_LOOSE 16
+#define EGG_TIM_SIZE (96 + 128 / 2 * 80)     /* palettes at 20 and 52, pixels at 96 */
 
 typedef struct {
 	int used, care, body, has_icon;
@@ -97,10 +103,12 @@ typedef struct {
 	EfeTechBoneOffset mouth;
 	int has_bubble;
 	SVECTOR bubble;                          /* pad = bone */
+	int loose, loose_end;                    /* bones; 0 = none */
 	struct { int move; EfeTechBoneOffset at; } hits[16];
 	int n_hits;
 	int has_egg, egg_shape;
 	uint16_t egg_colors[5];
+	uint8_t *egg_tim;                        /* NULL = an egg of the disc with other colors */
 	int16_t birth[6];
 } NewDigimon;
 #define OWN_FINISHER 200                     /* in the list `moves` */
@@ -213,7 +221,7 @@ static void load_one(const char *root, const char *folder, int t)
 	while ((e = readdir(dir)) != NULL) {
 		if (strlen(e->d_name) >= sizeof mmd) continue;
 		if (ends(e->d_name, ".MMD")) strcpy(mmd, e->d_name);
-		else if (ends(e->d_name, ".TIM") && strcasecmp(e->d_name, "icon.tim")) strcpy(tim, e->d_name);
+		else if (ends(e->d_name, ".TIM") && strcasecmp(e->d_name, "icon.tim") && strcasecmp(e->d_name, "egg.tim")) strcpy(tim, e->d_name);
 		else if (ends(e->d_name, "_daily.VHB")) strcpy(daily, e->d_name);
 		else if (ends(e->d_name, ".VHB")) strcpy(vhb, e->d_name);
 		else if (ends(e->d_name, "skeleton.bin")) strcpy(skel, e->d_name);
@@ -267,6 +275,11 @@ static void load_one(const char *root, const char *folder, int t)
 		snprintf(path, sizeof path, "%s/%s/%s", root, folder, daily);
 		if (!(d->daily = read_voice(path, DAILY_SIZE, 0x7800))) problem(folder, "the _daily.VHB is not a daily voice (at most 30720 bytes)");
 		snprintf(d->daily_file, sizeof d->daily_file, "N%dD", t);
+	}
+	snprintf(path, sizeof path, "%s/%s/egg.tim", root, folder);
+	if ((d->egg_tim = read_all(path, EGG_TIM_SIZE, &sz)) != NULL && (sz != EGG_TIM_SIZE || d->egg_tim[4] != 8 || d->egg_tim[92] != 32 || d->egg_tim[94] != 80)) {
+		problem(folder, "egg.tim must be 128x80 with 2 palettes of 16 colors");
+		free(d->egg_tim); d->egg_tim = NULL;
 	}
 	snprintf(path, sizeof path, "%s/%s/icon.tim", root, folder);
 	if ((sk = read_all(path, 0x1000, &sz)) != NULL) {
@@ -344,6 +357,8 @@ static void load_one(const char *root, const char *folder, int t)
 		} else if (!strcmp(k, "bubble") && n == 4 && v[0] >= 0 && v[0] < bones) {
 			d->has_bubble = 1;
 			d->bubble.pad = (int16_t)v[0]; d->bubble.vx = (int16_t)v[1]; d->bubble.vy = (int16_t)v[2]; d->bubble.vz = (int16_t)v[3];
+		} else if (!strcmp(k, "loose") && n == 2 && v[0] > 0 && v[1] >= v[0] && v[1] < bones && v[1] - v[0] < MAX_LOOSE) {
+			d->loose = v[0]; d->loose_end = v[1];
 		} else if (!strcmp(k, "training") && n == 2 && v[0] < 0x71 && anim_exists(d, v[0])) {
 			TRN_TRAINING_ANIM_IDS[t][0] = TRN2_TRAINING_ANIM_IDS[t][0] = (int8_t)v[0];
 			TRN_TRAINING_ANIM_IDS[t][1] = TRN2_TRAINING_ANIM_IDS[t][1] = (int8_t)v[1];
@@ -447,6 +462,60 @@ uint8_t *dwStageModelBuffer(void) { static uint8_t *b; return big_buffer(&b); }
 /* where the balloons and the signs of poison, confusion... appear; the table of the disc follows the bones of each species */
 SVECTOR *dwBubblePlace(int32_t type, SVECTOR *disc) { const NewDigimon *d = get(type); return d && d->has_bubble ? (SVECTOR *)&d->bubble : disc; }
 
+/* ---- loose parts (patch 0051) ----
+ * An animation begins with the pose of all the bones, and then only adds to it. The rotations of the loose bones begin with
+ * what is missing to the pose they had, and lose it in about half a second: the time of the animation does not change. */
+#define LOOSE_KEPT 0.82f                     /* of the difference, in each tick */
+static struct { Entity *e; int type; int16_t was[MAX_LOOSE][3]; float off[MAX_LOOSE][3]; } loose[ENTITY_MAX];
+static int loose_slot(Entity *e, const NewDigimon **d)
+{
+	int i;
+	if (!(*d = get(e->type)) || !(*d)->loose) return -1;
+	for (i = 0; i < ENTITY_MAX && ENTITY_TABLE[i] != e; i++) ;
+	return i < ENTITY_MAX ? i : -1;
+}
+void dwLooseBonesKeep(void *entity)
+{
+	const NewDigimon *d;
+	Entity *e = entity;
+	int i = loose_slot(e, &d), b;
+	if (i >= 0) for (b = d->loose; b <= d->loose_end; b++) memcpy(loose[i].was[b - d->loose], &e->posData[b].rotation, 6);
+}
+void dwLooseBonesStart(void *entity)
+{
+	const NewDigimon *d;
+	Entity *e = entity;
+	int i = loose_slot(e, &d), b, j, same;
+	if (i < 0) return;
+	same = loose[i].e == e && loose[i].type == e->type;   /* else what was there is not a pose of this model */
+	loose[i].e = e; loose[i].type = e->type;
+	for (b = d->loose; b <= d->loose_end; b++) {
+		int16_t *r = &e->posData[b].rotation.vx;
+		for (j = 0; j < 3; j++) {
+			int off = same ? (int)((uint32_t)(loose[i].was[b - d->loose][j] - r[j]) << 20) >> 20 : 0;   /* the shortest way */
+			loose[i].off[b - d->loose][j] = (float)off;
+			r[j] = (int16_t)(r[j] + off);
+		}
+		setupModelMatrix(&e->posData[b]);
+	}
+}
+void dwLooseBonesTick(void *entity)
+{
+	const NewDigimon *d;
+	Entity *e = entity;
+	int i = loose_slot(e, &d), b, j;
+	if (i < 0 || loose[i].e != e || loose[i].type != e->type) return;
+	for (b = d->loose; b <= d->loose_end; b++) {
+		int16_t *r = &e->posData[b].rotation.vx;
+		for (j = 0; j < 3; j++) {
+			float *off = &loose[i].off[b - d->loose][j], left = *off * LOOSE_KEPT;
+			r[j] = (int16_t)(r[j] + (int)left - (int)*off);
+			*off = left;
+		}
+		setupModelMatrix(&e->posData[b]);
+	}
+}
+
 int32_t dwDigimonFigure(int32_t type)
 {
 	return type >= NUM_DIGIMON_ORIG && type < NUM_DIGIMON && slots ? slots[type - NUM_DIGIMON_ORIG].care : type;
@@ -473,7 +542,9 @@ int16_t *dwNewTechOrigin(int32_t type)
 
 /* ---- eggs (patch 0047) ----
  * TAMA.TIM keeps the palettes at x = 128: the 4 models in rows 488 to 491, their icons in 492 to 495 and the cursor in
- * 496; rows 497 to 503 are empty. A new egg is one of the 4 with other colors. */
+ * 496; rows 497 to 503 are empty. A new egg is one of the 4 with other colors, or brings its texture (egg.tim).
+ * The pixels are at 576, 256: the shells in the columns 0 to 95, the icons and the cursor up to 135 in the rows below them;
+ * from 136 on, the rows 40 to 71 are empty, with room for the icons of 3 new eggs. */
 #define EGG_X 128
 #define MAX_NEW_EGGS 4
 static const NewDigimon *new_egg(int slot, int *type)
@@ -495,6 +566,64 @@ int32_t dwEggCount(void)
 int32_t dwEggShape(int32_t slot) { const NewDigimon *d = new_egg(slot, NULL); return d ? d->egg_shape : slot & 3; }
 int32_t dwEggBaby(int32_t slot, int32_t disc) { int t = disc; new_egg(slot, &t); return t; }
 const int16_t *dwBirthStats(int32_t type) { const NewDigimon *d = get(type); return d ? d->birth : NULL; }
+
+static void egg_part(const NewDigimon *d, int from, int w, int h, int x, int y)   /* pixels; multiples of 4 */
+{
+	uint8_t part[96 / 2 * 80];
+	RECT r;
+	int i;
+	for (i = 0; i < h; i++) memcpy(part + i * w / 2, d->egg_tim + 96 + i * 64 + from / 2, (size_t)w / 2);
+	setRECT(&r, 576 + x / 4, 256 + y, w / 4, h);
+	LoadImage(&r, (u_long *)part);
+	DrawSync(0);
+}
+static void egg_palette(const NewDigimon *d, int which, int row)
+{
+	uint16_t c[16];
+	RECT r;
+	memcpy(c, d->egg_tim + 20 + which * 32, 32);
+	setRECT(&r, EGG_X, row, 16, 1);
+	LoadImage(&r, (u_long *)c);
+	DrawSync(0);
+}
+/* place of its own icon among the free ones; -1 = the icon of the disc */
+static int egg_icon(int slot)
+{
+	const NewDigimon *d = new_egg(slot, NULL);
+	int i, n = 0;
+	if (!d || !d->egg_tim) return -1;
+	for (i = 4; i < slot; i++) n += new_egg(i, NULL)->egg_tim != NULL;
+	return n < 3 ? n : -1;
+}
+void dwEggIconPlace(int32_t slot, uint8_t *u, uint8_t *v)
+{
+	int n = egg_icon(slot);
+	*v = n < 0 ? 0 : 40;
+	if (n >= 0) *u = (uint8_t)(136 + 32 * n);
+}
+/* The pieces of the disc take their colors from patches of a small texture: here each face takes the ones of the
+ * drawing in front of it, seen from the camera of the scene (between -x and -z). The egg is 184 wide and 193 high, with its
+ * base at 0. The faces inside the shell are on a transparent patch (from 80, 48 on), and stay so: the column 0 of egg.tim */
+static void egg_faces(int shape)
+{
+	extern u_long DOO2_D_80071EE4[];
+	int part, k, i;
+	for (part = 0; part < 6; part++) {
+		int32_t *o = (int32_t *)((uint8_t *)DOO2_D_80071EE4 + 12) + 7 * (shape * 6 + part);
+		const SVECTOR *vert = (const SVECTOR *)o[0];
+		uint8_t *p = (uint8_t *)o[4];
+		for (k = 0; k < o[5]; k++, p += 4 + p[1] * 4) {
+			int n = p[3] & 8 ? 4 : 3, z = 0, inside = 1;
+			const uint16_t *id = (const uint16_t *)(p + 4 + 4 * n);   /* normal, vertex */
+			for (i = 0; i < n; i++) { z += vert[id[2 * i + 1]].vx + vert[id[2 * i + 1]].vz; inside &= p[4 + 4 * i] >= 80 && p[5 + 4 * i] >= 48; }
+			for (i = 0; i < n; i++) {
+				const SVECTOR *q = &vert[id[2 * i + 1]];
+				p[4 + 4 * i] = (uint8_t)(inside ? 0 : (z < 0 ? 24 : 72) + (q->vx - q->vz) * 23 / 130);
+				p[5 + 4 * i] = (uint8_t)(79 + q->vy * 78 / 193);
+			}
+		}
+	}
+}
 
 static void egg_colors(const NewDigimon *d, int from, int to, int icon)
 {
@@ -518,13 +647,21 @@ void dwEggIconColors(void)
 {
 	const NewDigimon *d;
 	int i;
-	for (i = 4; i < dwEggCount(); i++) if ((d = new_egg(i, NULL)) != NULL) egg_colors(d, 492 + d->egg_shape, 493 + i, 1);
+	for (i = 4; i < dwEggCount(); i++) {
+		if ((d = new_egg(i, NULL)) == NULL) continue;
+		if (egg_icon(i) >= 0) { egg_palette(d, 1, 493 + i); egg_part(d, 96, 32, 32, 136 + 32 * egg_icon(i), 40); }
+		else egg_colors(d, 492 + d->egg_shape, 493 + i, 1);
+	}
 }
 /* the model names the palette of its shape: only the chosen egg is drawn, and the next death scene loads the texture again */
 void dwEggModelColors(int32_t slot)
 {
 	const NewDigimon *d = new_egg(slot, NULL);
-	if (d) egg_colors(d, 488 + d->egg_shape, 488 + d->egg_shape, 0);
+	if (d && d->egg_tim) {
+		egg_palette(d, 0, 488 + d->egg_shape);
+		egg_part(d, 0, 96, 80, 0, 0);
+		egg_faces(d->egg_shape);
+	} else if (d) egg_colors(d, 488 + d->egg_shape, 488 + d->egg_shape, 0);
 }
 
 /* `file` comes with ALLTIM.TIM, where each original species has 9 sectors */
