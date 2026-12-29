@@ -1,0 +1,39 @@
+# port: the loose parts of a new species (tail, ears) change little by little from one animation to the next (src/platform/new_digimon.c)
+--- a/include/dw/ids.h
++++ b/include/dw/ids.h
+@@ -25,6 +25,9 @@
+ void dwEggModelColors(int32_t slot);
+ const int16_t *dwBirthStats(int32_t type); /* port: stats of a new species that has just hatched; NULL = not one */
+ int32_t dwDigimonFigure(int32_t type); /* port: 2D icon of a species (new ones borrow it) */
++void dwLooseBonesKeep(void *entity); /* port: the tail of a new species, when the animation changes */
++void dwLooseBonesStart(void *entity);
++void dwLooseBonesTick(void *entity);
+ typedef int16_t ScreenId;  /* -1 = none */
+ typedef int16_t ItemId;    /* -1 = none (0xFF in the old u8 layouts) */
+ typedef uint16_t MoveId;
+--- a/src/main/anim.c
++++ b/src/main/anim.c
+@@ -199,6 +199,7 @@
+ 					   updateLoc);
+ 		}
+ 	}
++	dwLooseBonesTick(entity); /* port */
+ }
+ 
+ void startAnimation(entity, animId)
+@@ -231,6 +232,7 @@
+ 		return;
+ 
+ 	modInterpAnimStarted(entity); /* MOD (fps): a pose jump */
++	dwLooseBonesKeep(entity); /* port */
+ 	instrPtr = (int16_t *)((int32_t)animTable + animTable[animId]);
+ 	anim = &entity->anim;
+ 	boneCount = DIGIMON_DATA[entity->type].boneCount;
+@@ -283,6 +285,7 @@
+ 		resetMomentumData(momentum);
+ 		setupModelMatrix(posData);
+ 	}
++	dwLooseBonesStart(entity); /* port */
+ 
+ 	anim->animInstrPtr = instrPtr;
+ }

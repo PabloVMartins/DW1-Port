@@ -107,5 +107,34 @@
       "icon.tim": "42c4353fe5c68e43431d920e3556ae65b270add2",
       "digimon.txt": "c0167628512423ea11d03625f4f11670b0fa0f8e"
     }
+  },
+  {
+    "number": 187,
+    "name": "YukimiBotamon",
+    "recipe": "yukimibotamon",
+    "discs": [],
+    "files": {
+      "YUKIMIBOTAMON.MMD": "a1180015cf702921f89d61908feb060397fa1797",
+      "YUKIMIBOTAMON.TIM": "460c21338cc6656d2469e3060438da1e5f671859",
+      "YUKIMIBOTAMON_skeleton.bin": "ce105ab21506d740eaa9b1d37ee7a7cf416eaeaa",
+      "YUKIMIBOTAMON_daily.VHB": "24e83d9bc6d6d15794dfc6b60671d986c048ce6d",
+      "icon.tim": "22bc34954eb2fe7575792c1e9ade396c4aee6f3b",
+      "egg.tim": "825edd099d2c06cea2b507a8ee420495469ce143",
+      "digimon.txt": "5b849ec10d4a297bad0f91508722db13ed0cdb47"
+    }
+  },
+  {
+    "number": 188,
+    "name": "Nyaromon",
+    "recipe": "nyaromon",
+    "discs": [],
+    "files": {
+      "NYAROMON.MMD": "54cd2890c134b0741ce090ecd8c8762c6d70cf57",
+      "NYAROMON.TIM": "5cbe562b739d5f68f5e32e674cc98b9907371341",
+      "NYAROMON_skeleton.bin": "e9d1a4a629a81e104ae36755b70d58cb0145e34b",
+      "NYAROMON_daily.VHB": "24e83d9bc6d6d15794dfc6b60671d986c048ce6d",
+      "icon.tim": "63f19397d0654b3aa97feef0655a52b8a101b883",
+      "digimon.txt": "53457bbe102fb76ebb979569e00eb74afffaa9d5"
+    }
   }
 ]

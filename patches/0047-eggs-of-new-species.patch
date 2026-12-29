@@ -1,13 +1,14 @@
 # port: eggs of the new species in the choice after a death (src/platform/new_digimon.c), and their first evolution
 --- a/include/dw/ids.h
 +++ b/include/dw/ids.h
-@@ -17,6 +17,12 @@
+@@ -17,6 +17,13 @@
  int32_t dwDigimonTexture(int32_t type, char *file); /* port: first sector of its texture; a new species changes the file */
  uint8_t *dwPartnerModelBuffer(void); /* port: 256 KB outside the game memory (0x18800 on the PS1) */
  uint8_t *dwStageModelBuffer(void); /* port: same size; where a scene keeps the model of a new species */
 +int32_t dwEggCount(void); /* port: 4, and the eggs of the new species */
 +int32_t dwEggShape(int32_t slot); /* port: which of the 4 models and icons of the disc it has */
 +int32_t dwEggBaby(int32_t slot, int32_t disc); /* port: who hatches from it */
++void dwEggIconPlace(int32_t slot, uint8_t *u, uint8_t *v); /* port: an icon of its own, when it has one */
 +void dwEggIconColors(void); /* port: colors of the new icons, in the free rows below the ones of the disc */
 +void dwEggModelColors(int32_t slot);
 +const int16_t *dwBirthStats(int32_t type); /* port: stats of a new species that has just hatched; NULL = not one */
@@ -16,7 +17,7 @@
  typedef int16_t ItemId;    /* -1 = none (0xFF in the old u8 layouts) */
 --- a/src/doo2/doo2.c
 +++ b/src/doo2/doo2.c
-@@ -340,14 +340,14 @@
+@@ -340,14 +340,15 @@
  	int32_t i;
  
  	icons = EGG_ICONS;
@@ -27,6 +28,7 @@
 +	for (i = 0; i < dwEggCount(); i++) {
 +		DOO2_EGG_ICON_SPRITE.x = (i * 36) - 18 * (dwEggCount() - 1);
 +		DOO2_EGG_ICON_SPRITE.u = (icons.icon[dwEggShape(i)] * 32) + 96;
++		dwEggIconPlace(i, &DOO2_EGG_ICON_SPRITE.u, &DOO2_EGG_ICON_SPRITE.v);
 +		DOO2_EGG_ICON_SPRITE.cy = i < 4 ? i + 492 : i + 493; /* 496 is the cursor */
  		GsSortSprite(&DOO2_EGG_ICON_SPRITE, ACTIVE_ORDERING_TABLE, pri);
  	}
@@ -36,7 +38,7 @@
  	GsSortSprite(&DOO2_EGG_CURSOR_SPRITE, ACTIVE_ORDERING_TABLE, pri);
  }
  
-@@ -723,13 +723,18 @@
+@@ -723,13 +724,18 @@
  	DooaSequence *seq;
  	int32_t boxId;
  	RECT startPos;
@@ -56,7 +58,7 @@
  	                    (TickFunction)DOO2_tickEggBox,
  	                    (RenderFunction)DOO2_renderEggIcons);
  	stopSound();
-@@ -753,11 +758,11 @@
+@@ -753,11 +759,11 @@
  		return 1;
  	}
  	if ((POLLED_INPUT & ~POLLED_INPUT_PREVIOUS) & 0x2000) {
