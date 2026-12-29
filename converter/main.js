@@ -18,8 +18,9 @@ import * as garudamon from "./species/garudamon.js";
 import * as atlurkabuterimon from "./species/atlurkabuterimon.js";
 import * as yukimibotamon from "./species/yukimibotamon.js";
 import * as nyaromon from "./species/nyaromon.js";
+import * as salamon from "./species/salamon.js";
 
-const RECIPES = { veemon, veedramon, aeroveedramon, chicomon, chibimon, garudamon, atlurkabuterimon, yukimibotamon, nyaromon }, READERS = { dw1, ra, dcb, dw2 }, ORDER = ["dw1", "ra", "dcb", "dw2"];
+const RECIPES = { veemon, veedramon, aeroveedramon, chicomon, chibimon, garudamon, atlurkabuterimon, yukimibotamon, nyaromon, salamon }, READERS = { dw1, ra, dcb, dw2 }, ORDER = ["dw1", "ra", "dcb", "dw2"];
 
 class Image {
   constructor(disc, from, to) { this.disc = disc; this.from = from; this.to = to; this.size = to - from; }

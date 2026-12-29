@@ -1,4 +1,4 @@
-# The lilac egg, the last one of the choice: YukimiBotamon hatches, becomes Nyaromon and then a Gabumon
+# The lilac egg, the last one of the choice: YukimiBotamon hatches, becomes Nyaromon and then Salamon
 set videos 0
 set expanded 1
 set widescreen 1
@@ -39,5 +39,5 @@ do 7050 partner_age 24
 expect 3400 digimon=187
 expect 5000 digimon=187 game=0 tamer=0 partner=1
 expect 6950 digimon=188
-expect 8950 digimon=17
+expect 8950 digimon=189
 end 8960

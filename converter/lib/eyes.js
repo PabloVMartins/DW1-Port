@@ -1,8 +1,8 @@
 // Three versions of the eye (open, drooping, closed), made with the colors it already has, in the room left by the atlas.
 // They change at the same moments as in the animation of the other species that is being used.
 // box: the eye in its piece of texture; inside: its colors; line, skin, shade: colors of the eyelid; half, shut: height of the
-// eyelid across the eye (0 to 1); from: [animation here, animation there] of the attacks; kind: where the other one has its drooping (1) and closed (2) eyes
-export function eyes({ tim: T, eye }, out, G, { from: pairs, box: EYE, inside, line: LINE, skin: SKIN, shade: SHADE, half, shut: closed, kind: KIND = { 20: 1, 30: 2 } }) {
+// eyelid across the eye (0 to 1); smile: the same for a fourth version, closed upwards (kind 3); from: [animation here, animation there] of the attacks; kind: where the other one has its drooping (1) and closed (2) eyes
+export function eyes({ tim: T, eye }, out, G, { from: pairs, box: EYE, inside, line: LINE, skin: SKIN, shade: SHADE, half, shut: closed, smile = null, kind: KIND = { 20: 1, 30: 2 } }) {
   const [X, Y] = [eye[0][0] + EYE[0], eye[0][1] + EYE[1]], [, , W, H] = EYE, at = (x, y) => 544 + (y * 256 + x >> 1);
   const get = (x, y) => T[at(x, y)] >> (x & 1) * 4 & 15, put = (x, y, c) => { const o = at(x, y), k = (x & 1) * 4; T[o] = T[o] & ~(15 << k) | c << k; };
   const img = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_2, x) => get(X + x, Y + y))), col = [];
@@ -19,7 +19,7 @@ export function eyes({ tim: T, eye }, out, G, { from: pairs, box: EYE, inside, l
     }
     return o;
   };
-  [img, lid(half), lid(closed, true)].forEach((I, k) => {
+  [img, lid(half), lid(closed, true), ...smile ? [lid(smile, true)] : []].forEach((I, k) => {
     I.forEach((r, y) => r.forEach((c, x) => put(eye[k + 1][0] + x, eye[k + 1][1] + y, c)));
   });
   const from = Object.fromEntries(pairs), swap = (f, k) => ({ f, b: [eye[k + 1][1], eye[k + 1][0] / 4, H, W / 4, Y, X / 4] });

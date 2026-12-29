@@ -1,0 +1,28 @@
+# Offense training with Salamon: its attack is the one of its own file (`training`); the one of the species that lent the
+# tables does not exist here, or is another. The voice (`voice`) is the one of
+# Koromon: his daily one is the set 0 of the disc, which was taken for none, and she was silent outside battles.
+set videos 0
+set expanded 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+985 0
+do 850 teleport 112 0
+do 1050 become 189
+1250 9008
+1292 1008
+1306 8000
+1318 9000
+1324 1000
+1330 0
+do 1340 mash 1
+expect 1520 digimon=189 tamer=8 animation=46 voice=11168 voice_daily=21584
+end 1530

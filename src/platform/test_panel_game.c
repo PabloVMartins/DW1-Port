@@ -603,13 +603,32 @@ void dwc_state(char *out, int n)
 	         (unsigned)dw_rand_state(), (unsigned)items);
 }
 
+/* Size of a loaded voice (at 12 of its header), which tells one from another; 0 = it has no sounds. The last set of VLALL.VHB is
+ * empty, with the size of the first one. The 16 tones of the first program come after 32 + 128 * 16 bytes, 32 bytes each. */
+static int voice_size(const uint8_t *h)
+{
+	int i;
+	for (i = 0; i < 16; i++) if (h[2080 + i * 32 + 2] && (h[2080 + i * 32 + 22] | h[2080 + i * 32 + 23])) return *(const int32_t *)(h + 12);
+	return 0;
+}
+
+static int was_x[4], was_z[4];   /* where the partner was in the last frames */
+
 /* what only the expectations of the scenarios can ask for: the recordings keep the text above */
 void dwc_care_state(char *out, int n)
 {
 	extern int32_t dwSpriteNpcCount(void);
-	extern uint8_t VHB_HEADER_VLALL[], VHB_HEADER_VBALL_0[];   /* the size of a voice is at 12; it tells one from another */
-	snprintf(out, (size_t)n, " scenery=%d discipline=%d happiness=%d animation=%d figure=%d voice=%d voice_daily=%d", (int)dwSpriteNpcCount(), (int)PARTNER_PARA.discipline, (int)PARTNER_PARA.happiness,
-	         (int)PARTNER_ENTITY.digimonEntity.entity.anim.animId, (int)PARTNER_ENTITY.digimonEntity.entity.flatSprite, *(int32_t *)(VHB_HEADER_VBALL_0 + 12), *(int32_t *)(VHB_HEADER_VLALL + 12));
+	extern uint8_t VHB_HEADER_VLALL[], VHB_HEADER_VBALL_0[];
+	const Entity *t = ENTITY_TABLE[0], *q = ENTITY_TABLE[1];
+	int dx = 9999, dz = 9999;
+	if (t && t->posData && q && q->posData) {
+		dx = (int)(t->posData->location.vx - q->posData->location.vx);
+		dz = (int)(t->posData->location.vz - q->posData->location.vz);
+	}
+	snprintf(out, (size_t)n, " scenery=%d discipline=%d happiness=%d animation=%d figure=%d voice=%d voice_daily=%d near=%d still=%d", (int)dwSpriteNpcCount(), (int)PARTNER_PARA.discipline, (int)PARTNER_PARA.happiness,
+	         (int)PARTNER_ENTITY.digimonEntity.entity.anim.animId, (int)PARTNER_ENTITY.digimonEntity.entity.flatSprite, voice_size(VHB_HEADER_VBALL_0), voice_size(VHB_HEADER_VLALL),
+	         abs(dx) < 800 && abs(dz) < 800 && dx * dx + dz * dz < 800 * 800,
+	         was_x[3] == was_x[0] && was_z[3] == was_z[0]);
 }
 
 /* test hook: DW_TEST_PANEL_TEST="frame:group:item:dir[:big];..." runs actions at given frames */
@@ -618,6 +637,12 @@ void dwc_frame(long frame)
 	static const char *spec;
 	static int init;
 	fill_finisher();
+	if (ENTITY_TABLE[1] && ENTITY_TABLE[1]->posData) {
+		memmove(was_x, was_x + 1, 3 * sizeof was_x[0]);
+		memmove(was_z, was_z + 1, 3 * sizeof was_z[0]);
+		was_x[3] = (int)ENTITY_TABLE[1]->posData->location.vx;
+		was_z[3] = (int)ENTITY_TABLE[1]->posData->location.vz;
+	}
 	if (!init) { init = 1; spec = getenv("DW_TEST_PANEL_TEST"); }
 	if (!spec) return;
 	{

@@ -115,7 +115,7 @@
     "discs": [],
     "files": {
       "YUKIMIBOTAMON.MMD": "a1180015cf702921f89d61908feb060397fa1797",
-      "YUKIMIBOTAMON.TIM": "460c21338cc6656d2469e3060438da1e5f671859",
+      "YUKIMIBOTAMON.TIM": "aad02b1f5df92ee80e1bcad753c2d976c2b1d047",
       "YUKIMIBOTAMON_skeleton.bin": "ce105ab21506d740eaa9b1d37ee7a7cf416eaeaa",
       "YUKIMIBOTAMON_daily.VHB": "24e83d9bc6d6d15794dfc6b60671d986c048ce6d",
       "icon.tim": "22bc34954eb2fe7575792c1e9ade396c4aee6f3b",
@@ -130,11 +130,27 @@
     "discs": [],
     "files": {
       "NYAROMON.MMD": "54cd2890c134b0741ce090ecd8c8762c6d70cf57",
-      "NYAROMON.TIM": "5cbe562b739d5f68f5e32e674cc98b9907371341",
+      "NYAROMON.TIM": "974964f29576d0a1dc13a45136fa805180ee7ab0",
       "NYAROMON_skeleton.bin": "e9d1a4a629a81e104ae36755b70d58cb0145e34b",
       "NYAROMON_daily.VHB": "24e83d9bc6d6d15794dfc6b60671d986c048ce6d",
       "icon.tim": "63f19397d0654b3aa97feef0655a52b8a101b883",
-      "digimon.txt": "53457bbe102fb76ebb979569e00eb74afffaa9d5"
+      "digimon.txt": "0175946198869f4850bf485432175a82efb936e5"
+    }
+  },
+  {
+    "number": 189,
+    "name": "Salamon",
+    "recipe": "salamon",
+    "discs": [
+      "dcb"
+    ],
+    "files": {
+      "SALAMON.MMD": "518019d3bb8b7c71e7a7b3f018270d9e9e13d102",
+      "SALAMON.TIM": "aa525d2f8cf9d14fc1c7244885d3f65223ce1601",
+      "SALAMON_skeleton.bin": "fb004afe60940a7fbaff2b197f60e03310d77823",
+      "SALAMON_daily.VHB": "24e83d9bc6d6d15794dfc6b60671d986c048ce6d",
+      "icon.tim": "723676fc56d1dff6334e140c74114f7683741ea1",
+      "digimon.txt": "be488f96d1d875e83d7ae54c513acec888a1ed81"
     }
   }
 ]
