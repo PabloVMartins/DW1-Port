@@ -1,0 +1,41 @@
+# Without the option "buy_amounts": a Mojyamon trades one item
+set videos 0
+set no_sound 1
+set expanded 1
+set buy_amounts 0
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+985 0
+do 840 flag 107 0
+do 840 flag 5 0
+do 840 flag 6 0
+do 840 flag 7 0
+do 840 item 44 0
+do 840 item 44 7
+do 840 item 1 0
+do 850 teleport 134 0
+do 1000 section 7
+1040 40
+1046 0
+1080 40
+1086 0
+1160 40
+1166 0
+1220 40
+1226 0
+1260 40
+1266 0
+1300 40
+1306 0
+do 1380 has_item 44 6
+do 1380 has_item 1 1
+end 1390

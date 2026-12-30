@@ -7,7 +7,7 @@
 /* Game modes of the launcher. A mode is a set of values for the options below (config.c); Custom is any other
    combination, and the last one used is kept so that the player can go back to it. */
 enum { DW_MODE_ORIGINAL, DW_MODE_EXPANDED, DW_MODE_CUSTOM, DW_NMODES };
-#define DW_NMODEOPTS 12
+#define DW_NMODEOPTS 13
 
 typedef struct {
     int show_launcher;
@@ -25,6 +25,7 @@ typedef struct {
     int mod_battle_speed; /* mod: R2 in battle toggles x1/x2 */
     int mod_sprite_npcs; /* mod: Digimon drawn as 2D pictures use their 3D models */
     int mod_rare;        /* Mamemon, MetalMamemon and Piximon show up 10% of the time instead of 3% */
+    int mod_amounts;     /* characters that sell or trade one item at a time ask for the amount */
     int mod_test_panel;  /* mod: in-game test panel (F1) */
     int new_species;     /* expanded mode: new Digimon built from other discs, with a memory card of its own */
     char disc_path[4][1024]; /* where the images of the discs were (DW_DISC_* of converter.h) */

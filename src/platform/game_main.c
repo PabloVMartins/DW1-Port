@@ -229,7 +229,7 @@ static int species_mode;   /* the game is running with the new species */
 /* puts the settings into effect: when the game starts and when the F1 panel changes them */
 void dw_settings_apply(void)
 {
-    extern int dw_mod_bonus_super, dw_mod_run, dw_mod_battle_speed, dw_mod_sprite_npcs, dw_mod_rare;
+    extern int dw_mod_bonus_super, dw_mod_run, dw_mod_battle_speed, dw_mod_sprite_npcs, dw_mod_rare, dw_mod_amounts;
     extern int32_t MOD_FPS_MODE;
     extern int dw_pgxp_enabled, dw_pgxp_draw;
     static int res = -1, wide = -1;
@@ -239,6 +239,7 @@ void dw_settings_apply(void)
     dw_mod_battle_speed = dw_cfg.mod_battle_speed;
     dw_mod_sprite_npcs = dw_cfg.mod_sprite_npcs;
     dw_mod_rare = dw_cfg.mod_rare;
+    dw_mod_amounts = dw_cfg.mod_amounts;
     /* Horizon 60 fps: the game itself draws 3 times per tick, interpolating camera, characters and bones */
     MOD_FPS_MODE = dw_cfg.smooth_60 ? 2 : 0;
     if (res == dw_cfg.resolution && wide == dw_cfg.widescreen) return;

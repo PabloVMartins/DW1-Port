@@ -22,7 +22,7 @@ One item per line; `#` starts a comment. Frames are emulated vblanks (60 per sec
 | `end FRAME` | where the scenario ends (`--frames 0` runs up to here, or to the last checkpoint) |
 | `state FRAME ...` | checkpoint of the game state (one a second), compared during the replay |
 
-Settings: `smooth_60`, `widescreen`, `bonus_super`, `run`, `battle_speed`, `digimon_3d`, `rare_encounters` (off when the file does not mention it),
+Settings: `smooth_60`, `widescreen`, `bonus_super`, `run`, `battle_speed`, `digimon_3d`, `rare_encounters`, `buy_amounts` (both off when the file does not mention them),
 `original_text`, `no_sound`, `videos`, `expanded` (expanded evolutions; off when the file does not mention it). The resolution and other drawing-only settings are not saved.
 
 Actions:
@@ -40,6 +40,7 @@ Actions:
 | `tournament CUP` | plays a whole tournament (in map 208, with Digimon recruited) |
 | `calendar` | with the calendar of the tournaments open: fails if a cup is not under its own day |
 | `pstat N VALUE` | fails if value N of the scripts is another one |
+| `has_item ID AMOUNT`, `has_merit POINTS` | fails if the player has another amount of this item, or of merit points |
 | `cup CUP`, `no_cup CUP` | fails if the partner cannot (or can) enter this cup, 0 to 22 |
 | `evolve DIGIMON` | evolves the partner (nothing happens if it already is this Digimon) |
 | `become DIGIMON` | the partner becomes this Digimon at once, without the scene (it starts a new life) |
@@ -53,7 +54,7 @@ Actions:
 | `use_finisher` | in a battle, the partner uses its finisher |
 | `playtime N` | frames of the played time (0-1199); the icons of the chart move with it |
 | `check_half_turn` | checks that turns of exactly 180 degrees end |
-| `flag N 0/1`, `item ID AMOUNT`, `money AMOUNT` | changes values |
+| `flag N 0/1`, `item ID AMOUNT`, `money AMOUNT`, `merit POINTS` | changes values (`item` adds to what the player has; amount 0 = takes all of them) |
 
 Example: teleport, start a battle and press Cross once.
 

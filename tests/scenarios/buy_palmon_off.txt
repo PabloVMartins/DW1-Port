@@ -1,0 +1,33 @@
+# Without the option "buy_amounts": Palmon sells one Giant Meat, with no box for the amount
+set videos 0
+set no_sound 1
+set expanded 1
+set buy_amounts 0
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+985 0
+do 840 flag 82 1
+do 840 flag 246 1
+do 840 flag 225 0
+do 840 item 39 0
+do 840 money 2600
+do 850 teleport 179 0
+do 1000 section 11
+1040 40
+1046 0
+1080 40
+1086 0
+1160 40
+1166 0
+expect 1210 money=2100
+do 1210 has_item 39 1
+end 1220

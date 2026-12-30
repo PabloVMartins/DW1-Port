@@ -1,0 +1,58 @@
+# Palmon sold one Giant Meat at a time: the amount is asked now (patch 0067). Cancelling shows the options again; 3, then
+# as many as the Bits pay for (2), then nothing without Bits
+set videos 0
+set no_sound 1
+set expanded 1
+set buy_amounts 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+985 0
+do 840 flag 82 1
+do 840 flag 246 1
+do 840 flag 225 0
+do 840 item 39 0
+do 840 money 2600
+do 850 teleport 179 0
+do 1000 section 11
+1040 40
+1046 0
+1080 40
+1086 0
+1140 10
+1146 0
+1180 40
+1186 0
+1220 1000
+1226 0
+1240 1000
+1246 0
+1270 40
+1276 0
+1350 40
+1356 0
+1390 40
+1396 0
+1440 80
+1446 0
+1470 40
+1476 0
+1550 40
+1556 0
+1590 40
+1596 0
+expect 1330 money=1100
+do 1330 has_item 39 3
+expect 1530 money=100
+do 1530 has_item 39 5
+expect 1640 money=100
+do 1640 has_item 39 5
+end 1650

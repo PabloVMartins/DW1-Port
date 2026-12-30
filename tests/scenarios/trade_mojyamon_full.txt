@@ -1,0 +1,44 @@
+# With 97 of the item a Mojyamon gives, only 2 more fit (patch 0067)
+set videos 0
+set no_sound 1
+set expanded 1
+set buy_amounts 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+985 0
+do 840 flag 108 0
+do 840 flag 109 0
+do 840 item 39 0
+do 840 item 39 8
+do 840 item 22 0
+do 840 item 22 97
+do 850 teleport 133 0
+do 1000 talk 0
+1040 40
+1046 0
+1080 40
+1086 0
+1160 40
+1166 0
+1200 80
+1206 0
+1235 40
+1241 0
+1280 40
+1286 0
+1320 40
+1326 0
+1360 40
+1366 0
+do 1420 has_item 39 6
+do 1420 has_item 22 99
+end 1430

@@ -36,6 +36,7 @@ DwConfig dw_cfg = {
     1,   /* mod_battle_speed */
     1,   /* mod_sprite_npcs */
     1,   /* mod_rare */
+    1,   /* mod_amounts */
     0,   /* mod_test_panel */
     0,   /* new_species */
     { "", "", "", "" }, /* disc_path */
@@ -53,6 +54,7 @@ static const struct { const char *name; size_t at; int original, expanded; } mod
 #define O(name, field, o, e) { name, offsetof(DwConfig, field), o, e }
     O("new_digimon", new_species, 0, 1), O("expanded_evolutions", mod_expanded, 0, 1), O("digimon_3d", mod_sprite_npcs, 0, 1),
     O("run_r1", mod_run, 0, 1), O("battle_speed_r2", mod_battle_speed, 0, 1), O("rare_encounters", mod_rare, 0, 1),
+    O("buy_amounts", mod_amounts, 0, 1),
     O("bonus_try_super_help", mod_bonus_super, 0, 0), O("test_panel", mod_test_panel, 0, 0),
     O("resolution", resolution, 1, 4), O("widescreen", widescreen, 0, 1), O("smooth_60fps", smooth_60, 0, 1), O("smooth", smooth_filter, 0, 0)
 #undef O
@@ -143,6 +145,8 @@ void dw_config_save(const char *path)
         "digimon_3d = %d\n"
         "; Mamemon, MetalMamemon and Piximon show up 10%% of the time in their maps, instead of 3%%\n"
         "rare_encounters = %d\n"
+        "; the characters that sell or trade one item at a time ask how many\n"
+        "buy_amounts = %d\n"
         "; in-game test panel (F1): stats, evolution, teleport, items\n"
         "test_panel = %d\n\n"
         "[sound]\n"
@@ -158,7 +162,7 @@ void dw_config_save(const char *path)
         "; key names as in SDL (e.g. Up, Return, Space, Left Shift, Keypad 8);\n"
         "; more than one key per button, separated by commas\n",
         dw_cfg.show_launcher, dw_cfg.language == 0 ? "pt" : dw_cfg.language == 1 ? "en" : "auto", dw_cfg.check_updates, dw_cfg.new_species ? "expanded" : "original", dw_cfg.window_scale, dw_cfg.fullscreen, dw_cfg.smooth_filter,
-        dw_cfg.resolution, dw_cfg.smooth_60, dw_cfg.widescreen, dw_cfg.software_render, dw_cfg.mod_expanded, dw_cfg.mod_bonus_super, dw_cfg.mod_run, dw_cfg.mod_battle_speed, dw_cfg.mod_sprite_npcs, dw_cfg.mod_rare, dw_cfg.mod_test_panel, dw_cfg.sound, dw_cfg.volume, dw_cfg.video_volume, dw_cfg.videos);
+        dw_cfg.resolution, dw_cfg.smooth_60, dw_cfg.widescreen, dw_cfg.software_render, dw_cfg.mod_expanded, dw_cfg.mod_bonus_super, dw_cfg.mod_run, dw_cfg.mod_battle_speed, dw_cfg.mod_sprite_npcs, dw_cfg.mod_rare, dw_cfg.mod_amounts, dw_cfg.mod_test_panel, dw_cfg.sound, dw_cfg.volume, dw_cfg.video_volume, dw_cfg.videos);
     for (i = 0; i < DW_NBUTTONS; i++) fprintf(f, "%s = %s\n", dw_cfg_button_names[i], dw_cfg.keys[i]);
     fprintf(f, "\n[controller]\n"
                "; controller buttons: south, east, west, north (position, as on the PlayStation),\n"
@@ -179,7 +183,7 @@ void dw_config_load(const char *path)
     FILE *f = fopen(path, "r");
     char line[1200], sec[32] = "";
     static int once;
-    int seen = 0, rare = 0, k, rare_custom = 0;
+    int seen = 0, rare = 0, amounts = 0, k, in_custom[DW_NMODEOPTS] = { 0 };
     if (!once) { dw_cfg_defaults = dw_cfg; once = 1; }
     dw_cfg_fresh = !f;
     if (!f) { dw_config_save(path); return; }
@@ -206,11 +210,12 @@ void dw_config_load(const char *path)
             else if (!strcmp(k, "battle_speed_r2")) dw_cfg.mod_battle_speed = n != 0;
             else if (!strcmp(k, "digimon_3d")) dw_cfg.mod_sprite_npcs = n != 0;
             else if (!strcmp(k, "rare_encounters")) { dw_cfg.mod_rare = n != 0; rare = 1; }
+            else if (!strcmp(k, "buy_amounts")) { dw_cfg.mod_amounts = n != 0; amounts = 1; }
             else if (!strcmp(k, "test_panel")) dw_cfg.mod_test_panel = n != 0;
         } else if (!strcmp(sec, "custom")) {
             for (i = 0; i < DW_NMODEOPTS; i++) if (!strcmp(k, mode_opts[i].name)) {
                 dw_cfg.custom[i] = !strcmp(k, "resolution") ? (n < 1 ? 1 : n > 4 ? 4 : n) : n != 0;
-                rare_custom |= !strcmp(k, "rare_encounters");
+                in_custom[i] = 1;
                 dw_cfg.has_custom = 1;
             }
         } else if (!strcmp(sec, "window")) {
@@ -240,10 +245,16 @@ void dw_config_load(const char *path)
         }
     }
     fclose(f);
-    /* settings saved before this option: on, except in the Original mode, which must stay the Original mode */
-    if (!rare) { dw_cfg.mod_rare = 0; dw_cfg.mod_rare = dw_mode_current() != DW_MODE_ORIGINAL; }
-    if (dw_cfg.has_custom && !rare_custom)
-        for (k = 0; k < DW_NMODEOPTS; k++) if (&OPT(k) == &dw_cfg.mod_rare) dw_cfg.custom[k] = 1;
+    /* settings saved before these options: on, except in the Original mode, which must stay the Original mode */
+    if (!rare) dw_cfg.mod_rare = 0;
+    if (!amounts) dw_cfg.mod_amounts = 0;
+    if (dw_mode_current() != DW_MODE_ORIGINAL) {
+        if (!rare) dw_cfg.mod_rare = 1;
+        if (!amounts) dw_cfg.mod_amounts = 1;
+    }
+    if (dw_cfg.has_custom)
+        for (k = 0; k < DW_NMODEOPTS; k++)
+            if (!in_custom[k] && (&OPT(k) == &dw_cfg.mod_rare || &OPT(k) == &dw_cfg.mod_amounts)) dw_cfg.custom[k] = 1;
     dw_cfg_fresh = !seen;   /* the installer writes only the language */
     dw_mode_keep_custom();
 }
