@@ -551,15 +551,37 @@ static void glide_keep(Entity *e)
 		glide[i].b[b].loc[0] = (int)p->location.vx; glide[i].b[b].loc[1] = (int)p->location.vy; glide[i].b[b].loc[2] = (int)p->location.vz;
 	}
 }
+/* The status page poses the partner and puts it back in every picture, and so begins two animations each time: there the bones go
+ * straight to the pose. Changing little by little never came to an end, and the loose parts trembled. */
+static int posing;        /* 1 = the pose of the page comes next, 2 = it is done */
 static void glide_start(Entity *e)
 {
 	int i = glide_slot(e), b, to = e->anim.animId;
 	const NewDigimon *d = get(e->type);
 	if (i < 0) return;
 	for (b = 0; b < 64; b++) memset(glide[i].b[b].off, 0, sizeof glide[i].b[b].off);
-	glide[i].left = glide[i].e == e && glide[i].type == e->type && to != glide[i].anim && to < 128 && (d->glide[to] || d->glide[glide[i].anim & 127]) ? GLIDE_TICKS - 1 : 0;
+	glide[i].left = !posing && glide[i].e == e && glide[i].type == e->type && to != glide[i].anim && to < 128 && (d->glide[to] || d->glide[glide[i].anim & 127]) ? GLIDE_TICKS - 1 : 0;
 	glide[i].e = e; glide[i].type = e->type; glide[i].anim = to;
 	if (glide[i].left) glide_draw(e, i);
+}
+int dw_menu_shake;        /* how far a bone of that pose is from the picture before (4096 = a whole turn), for the scenarios */
+void dwMenuPose(int32_t on) { posing = on; }
+static void watch_menu_pose(Entity *e)
+{
+	static int16_t was[64][3];
+	static Entity *last;
+	static int type;
+	int b, j, n = DIGIMON_DATA[e->type].boneCount, same = last == e && type == (int)e->type;
+	dw_menu_shake = 0;
+	for (b = 1; b < n && b < 64; b++) {
+		const int16_t *r = &e->posData[b].rotation.vx;
+		for (j = 0; j < 3; j++) {
+			int d = abs(turn(was[b][j], r[j]));
+			if (same && d > dw_menu_shake) dw_menu_shake = d;
+			was[b][j] = r[j];
+		}
+	}
+	last = e; type = (int)e->type;
 }
 static void glide_tick(Entity *e)
 {
@@ -584,7 +606,7 @@ void dwLooseBonesStart(void *entity)
 	int i = loose_slot(e, &d), b, j, same;
 	glide_start(e);
 	if (i < 0) return;
-	same = loose[i].e == e && loose[i].type == e->type;   /* else what was there is not a pose of this model */
+	same = !posing && loose[i].e == e && loose[i].type == e->type;   /* else what was there is not a pose of this model */
 	loose[i].e = e; loose[i].type = e->type;
 	for (b = d->loose; b <= d->loose_end; b++) {
 		int16_t *r = &e->posData[b].rotation.vx;
@@ -601,6 +623,7 @@ void dwLooseBonesTick(void *entity)
 	const NewDigimon *d;
 	Entity *e = entity;
 	int i = loose_slot(e, &d), b, j;
+	if (posing == 1) { posing = 2; watch_menu_pose(e); }
 	glide_tick(e);
 	if (i < 0 || loose[i].e != e || loose[i].type != e->type) return;
 	for (b = d->loose; b <= d->loose_end; b++) {
