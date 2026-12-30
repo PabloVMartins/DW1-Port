@@ -1,0 +1,51 @@
+# Mamemon, MetalMamemon and Piximon show up when the number drawn is up to 9 (10%), and up to 2 (3%) without the option (patch 0064)
+set videos 0
+set no_sound 1
+set expanded 1
+set widescreen 1
+set rare_encounters 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+210 0
+do 480 flag 213 0
+do 480 flag 227 0
+do 480 flag 255 0
+do 500 roll 9
+do 505 teleport 12 0
+expect 700 map=12 rare=1
+do 725 teleport 19 0
+expect 920 map=19 rare=1
+do 945 teleport 153 0
+expect 1140 map=153 rare=1
+do 1160 roll 10
+do 1165 teleport 12 0
+expect 1360 map=12 rare=0
+do 1385 teleport 19 0
+expect 1580 map=19 rare=0
+do 1605 teleport 153 0
+expect 1800 map=153 rare=0
+change 1820 rare_encounters 0
+do 1825 roll 3
+do 1830 teleport 12 0
+expect 2025 map=12 rare=0
+do 2050 teleport 19 0
+expect 2245 map=19 rare=0
+do 2270 teleport 153 0
+expect 2465 map=153 rare=0
+do 2485 roll 2
+do 2490 teleport 12 0
+expect 2685 map=12 rare=1
+do 2710 teleport 19 0
+expect 2905 map=19 rare=1
+do 2930 teleport 153 0
+expect 3125 map=153 rare=1
+end 3145

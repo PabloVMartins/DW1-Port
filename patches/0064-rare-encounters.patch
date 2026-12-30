@@ -1,0 +1,15 @@
+# port: Mamemon, MetalMamemon and Piximon show up 10% of the time in their maps, instead of 3% (option; src/platform/world_objects.c)
+--- a/src/main/script_interp.c
++++ b/src/main/script_interp.c
+@@ -766,6 +766,11 @@
+ 	case SCRIPT_OP_STORE_RANDOM:
+ 		skipOnePollTwoScriptBytes(&pstat, &value);
+ 		newValue = randomLimit(value + 1);
++		{
++			extern int dw_script_random(int value, int max, const unsigned char *next); /* port: rare encounters */
++
++			newValue = dw_script_random(newValue, value, SCRIPT_POINTER);
++		}
+ 		writePStat(pstat, newValue);
+ 		break;
+ 	case SCRIPT_OP_STORE_DATE:

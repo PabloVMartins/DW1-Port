@@ -14,7 +14,7 @@ One item per line; `#` starts a comment. Frames are emulated vblanks (60 per sec
 | `change FRAME NAME VALUE` | a setting changed in the middle of the game (same names as `set`, plus `resolution`) |
 | `panel FRAME KIND GROUP ROW A B` | change made in the test panel (`a` adjust, `n` typed number, `c` list choice) |
 | `do FRAME ACTION [A] [B]` | scenario action; runs from this frame on, in file order, as soon as the game can take it |
-| `expect FRAME NAME=VALUE ...` | the game state must have these values at this frame (the names of a `state` line, and `discipline`, `happiness`, `animation` and `figure` of the partner: -1 = 3D, 0 and 1 = standing, 2 = attacking, 3 = hit; `voice` and `voice_daily`, the voices loaded for battle and for outside, told apart by their size in bytes, 0 = no sounds; `near`, 1 when the partner is less than 800 units away from the player; `still`, 1 when the partner did not move in the last tick; `smooth`, 1 when its body did not jump up or down in the last 45 frames; `in_margin`, how many characters of the map stand in the margins of the wide picture; `popped_in`, how many appeared already inside the picture, margins included, in the last 60 frames; `blocked_items`, the items on the ground on a tile where nobody can walk; `drift`, how far a bone of the partner is from where it was one turn of the animation ago (4096 = a whole turn); `menu_shake`, how far a bone of the model of the status page is from where it was in the picture before (0 = it stands still); and `scenery`, the 2D pictures of the map that became 3D models) |
+| `expect FRAME NAME=VALUE ...` | the game state must have these values at this frame (the names of a `state` line, and `discipline`, `happiness`, `animation` and `figure` of the partner: -1 = 3D, 0 and 1 = standing, 2 = attacking, 3 = hit; `voice` and `voice_daily`, the voices loaded for battle and for outside, told apart by their size in bytes, 0 = no sounds; `near`, 1 when the partner is less than 800 units away from the player; `still`, 1 when the partner did not move in the last tick; `smooth`, 1 when its body did not jump up or down in the last 45 frames; `in_margin`, how many characters of the map stand in the margins of the wide picture; `popped_in`, how many appeared already inside the picture, margins included, in the last 60 frames; `blocked_items`, the items on the ground on a tile where nobody can walk; `drift`, how far a bone of the partner is from where it was one turn of the animation ago (4096 = a whole turn); `menu_shake`, how far a bone of the model of the status page is from where it was in the picture before (0 = it stands still); `rare`, how many of Mamemon, MetalMamemon and Piximon are in the map; `wrong_names`, how many of those three do not have the name of their species; and `scenery`, the 2D pictures of the map that became 3D models) |
 | `within FROM TO NAME=VALUE ...` | the same, but true at some frame from FROM to TO is enough: for what depends on chance or on how long a battle takes |
 | `black FRAME X Y W H` | this area of the picture must be black (320x240 pixels, or 426x240 in widescreen) |
 | `lit FRAME X Y W H` | this area must not have black parts (at least 98% of it is lit) |
@@ -22,7 +22,7 @@ One item per line; `#` starts a comment. Frames are emulated vblanks (60 per sec
 | `end FRAME` | where the scenario ends (`--frames 0` runs up to here, or to the last checkpoint) |
 | `state FRAME ...` | checkpoint of the game state (one a second), compared during the replay |
 
-Settings: `smooth_60`, `widescreen`, `bonus_super`, `run`, `battle_speed`, `digimon_3d`,
+Settings: `smooth_60`, `widescreen`, `bonus_super`, `run`, `battle_speed`, `digimon_3d`, `rare_encounters` (off when the file does not mention it),
 `original_text`, `no_sound`, `videos`, `expanded` (expanded evolutions; off when the file does not mention it). The resolution and other drawing-only settings are not saved.
 
 Actions:
@@ -33,6 +33,7 @@ Actions:
 | `talk N [1]` | talks to character N (0-7) of the map; a wild Digimon starts its battle. With 1, goes on if nobody is there |
 | `bathroom` | the partner uses the bathroom of this map |
 | `place_item ID TILE` | an item appears on the ground, on tile 100 * column + row |
+| `roll N` | every number that the scripts draw is N (-1 = chance again) |
 | `mash 0/1` | presses Cross again and again outside battles |
 | `finish` | ends the run as soon as the player is free |
 | `section N` | runs section N of the map's script |

@@ -1,0 +1,12 @@
+# port: the MetalMamemon of the maps is called MetalMamemon: the US disc has "MetalGreymon" as its name (fixed in the European version)
+--- a/src/main/main.c
++++ b/src/main/main.c
+@@ -2650,7 +2650,7 @@
+ 		0x00,
+ 	},
+ 	{
+-		DIGIMON_PARA_NAME(NPC_METALMAMEMON)
++		DIGIMON_PARA_NAME(METALMAMEMON) /* port: was NPC_METALMAMEMON, "MetalGreymon" in the US text */
+ 		0x00000013,
+ 		0x0064,
+ 		0x00c8,

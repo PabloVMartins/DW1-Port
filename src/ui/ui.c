@@ -686,6 +686,9 @@ static void page_home(Ui *ui, float y)
     feature(7, y, i, r, i ? T("Mais nítida e sem tremor nos modelos 3D", "Sharper, with no jitter on 3D models") : T("A do PlayStation (320×240)", "The PlayStation's (320×240)"));
     if (ui->installing || ui->inst_err || must_install(ui)) {
         if (install_box(ui, 508, T("Abrir Arquivos", "Open Files"))) ui->page = UI_PAGE_FILES;
+    } else {   /* the box takes the place of this row */
+        i = dw_cfg.mod_rare;
+        feature(8, y, i, T("Encontros raros", "Rare encounters"), i ? T("Mamemon, MetalMamemon e Piximon: 10% de chance", "Mamemon, MetalMamemon and Piximon: 10% chance") : T("Mamemon, MetalMamemon e Piximon: 3% de chance", "Mamemon, MetalMamemon and Piximon: 3% chance"));
     }
 }
 
@@ -707,6 +710,7 @@ static void tab_game(Ui *ui, float y)
     if (dw_cfg.new_species) y = toggle(y, T("Evoluções expandidas", "Expanded evolutions"), T("Sempre ligadas com os Digimon novos", "Always on with the new Digimon"), &on);
     else y = toggle(y, T("Evoluções expandidas", "Expanded evolutions"), T("Digimon que eram só inimigos viram parceiros, e existe o nível Mega", "Digimon that were only enemies can be raised, and there is a Mega level"), &dw_cfg.mod_expanded);
     y = toggle(y, T("Digimon 3D no cenário", "3D Digimon in the scenery"), T("Digimon que o jogo desenha como figura plana viram o modelo 3D", "Digimon the game draws as flat pictures use their 3D models"), &dw_cfg.mod_sprite_npcs);
+    y = toggle(y, T("Encontros raros", "Rare encounters"), T("Mamemon, MetalMamemon e Piximon aparecem 10% das vezes, em vez de 3%", "Mamemon, MetalMamemon and Piximon show up 10% of the time, instead of 3%"), &dw_cfg.mod_rare);
     y += 24;
     section(y, T("RITMO", "PACE"), NULL);
     y = toggle(y + 8, T("Correr no R1", "Run with R1"), T("Segurar R1 no mapa corre; andar devagar passa para o R2", "Hold R1 in the field to run; slow walk moves to R2"), &dw_cfg.mod_run);
