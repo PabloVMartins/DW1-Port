@@ -66,7 +66,7 @@
  	SCRIPT_POINTER = saved;
  }
  
-+int32_t dwCupType(int32_t type); /* port: evolution_tree.c */
++int32_t dwCupType(int32_t type, int32_t cup); /* port: evolution_tree.c */
 +
  int32_t tournamentCheckFair(uint8_t value)
  {
@@ -76,7 +76,7 @@
  	jumpTable = getCupDataJumpTable(10, value);
  	typePtr = getCupDataJumpTableEntry(jumpTable, 2) + 2;
 -	partnerType = PARTNER_ENTITY.digimonEntity.entity.type;
-+	partnerType = dwCupType(PARTNER_ENTITY.digimonEntity.entity.type);
++	partnerType = dwCupType(PARTNER_ENTITY.digimonEntity.entity.type, value);
  	while ((type = *typePtr++) < 0xfe) {
  		if (type == partnerType) {
  			return 1;
@@ -85,7 +85,7 @@
  	jumpTable = getCupDataJumpTable(10, tournament);
  	typePtr = getCupDataJumpTableEntry(jumpTable, 3) + 2;
 -	partnerType = PARTNER_ENTITY.digimonEntity.entity.type;
-+	partnerType = dwCupType(PARTNER_ENTITY.digimonEntity.entity.type);
++	partnerType = dwCupType(PARTNER_ENTITY.digimonEntity.entity.type, tournament);
  	while ((type = *typePtr++) < 0xfe) {
  		if (type == partnerType) {
  			return 1;
