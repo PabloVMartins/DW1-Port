@@ -29,6 +29,8 @@ CONTROLES
   aparecem com o modelo 3D do proprio jogo; da para desligar em Ajustes > Jogo.
   Mamemon, MetalMamemon e Piximon aparecem 10% das vezes nos mapas deles, em vez de 3%
   (Ajustes > Jogo).
+  Quem vendia ou trocava um item por vez (Palmon, Vegiemon, Mojyamon, as clinicas...) pergunta quantos
+  (Ajustes > Jogo).
   F1, ou Select no controle (L3+R3 na batalha) = configuracoes durante o jogo.
   Alt+Enter = tela cheia. F12 = salva uma foto da tela em PNG na pasta Screenshots. Feche pelo X da janela.
 

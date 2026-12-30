@@ -29,6 +29,8 @@ CONTROLS
   are shown with the game's own 3D models; this can be turned off in Settings > Game.
   Mamemon, MetalMamemon and Piximon show up 10% of the time in their maps, instead of 3%
   (Settings > Game).
+  The characters that sold or traded one item at a time (Palmon, Vegiemon, Mojyamon, the clinics...)
+  ask how many (Settings > Game).
   F1, or Select on the controller (L3+R3 in battle) = settings while playing.
   Alt+Enter = fullscreen. F12 = saves a PNG screenshot in the Screenshots folder. Close the game
   with the window's X.

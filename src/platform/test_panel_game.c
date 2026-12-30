@@ -446,6 +446,8 @@ int dwc_command(const char *name, int a, int b)
 		return 1;
 	}
 	if (!strcmp(name, "money")) { MONEY = clampi(a, 0, 999999); return 1; }
+	if (!strcmp(name, "merit")) { MERIT = (int16_t)clampi(a, 0, 9999); return 1; }
+	if (!strcmp(name, "item") && item_ok(a) && b == 0) { removeItem((ItemId)a, 99); return 1; }
 	if (!strcmp(name, "item")) return item_ok(a) && giveItem((ItemId)a, (uint8_t)clampi(b, 1, 99)) ? 1 : -1;
 	if (!strcmp(name, "playtime")) {   /* the frames of the played time, that move the icons of the chart */
 		if (a < 0 || a > 1199) return -1;
@@ -611,6 +613,8 @@ int dwc_command(const char *name, int a, int b)
 		}
 		return 1;
 	}
+	if (!strcmp(name, "has_merit")) return MERIT == a ? 1 : -1;
+	if (!strcmp(name, "has_item")) return item_ok(a) && getItemCount((ItemId)a) == b ? 1 : -1;   /* fails if the player does not have b of item a */
 	if (!strcmp(name, "pstat")) return a < 0 || a > 255 || readPStat(a) != b ? -1 : 1;   /* fails if the value a of the scripts is not b */
 	if (!strcmp(name, "place_item")) {   /* item a appears on tile b (100 * column + row), as when the map's script draws it */
 		extern void spawnItem(ItemId itemId, int16_t tileX, int16_t tileY);

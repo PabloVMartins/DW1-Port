@@ -1,0 +1,39 @@
+# Prizes for merit points: as many as 75 points pay for, 3 of 20 points (patch 0067)
+set videos 0
+set no_sound 1
+set expanded 1
+set buy_amounts 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+985 0
+do 840 flag 122 1
+do 840 item 3 0
+do 840 merit 75
+do 850 teleport 141 0
+do 1000 section 81
+1160 40
+1166 0
+1200 4000
+1206 0
+1215 40
+1221 0
+1290 40
+1296 0
+1325 80
+1331 0
+1350 40
+1356 0
+1400 40
+1406 0
+do 1460 has_item 3 3
+do 1460 has_merit 15
+end 1470

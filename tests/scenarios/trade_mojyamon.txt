@@ -1,0 +1,47 @@
+# A Mojyamon trades several items at once: the amount given and received is asked (patch 0067)
+set videos 0
+set no_sound 1
+set expanded 1
+set buy_amounts 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+985 0
+do 840 flag 107 0
+do 840 flag 5 0
+do 840 flag 6 0
+do 840 flag 7 0
+do 840 item 44 0
+do 840 item 44 7
+do 840 item 1 0
+do 850 teleport 134 0
+do 1000 section 7
+1040 40
+1046 0
+1080 40
+1086 0
+1160 40
+1166 0
+1195 1000
+1201 0
+1210 1000
+1216 0
+1235 40
+1241 0
+1280 40
+1286 0
+1320 40
+1326 0
+1360 40
+1366 0
+do 1420 has_item 44 4
+do 1420 has_item 1 3
+end 1430
