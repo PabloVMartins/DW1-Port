@@ -267,6 +267,7 @@ static int hover(float x, float y, float w, float h) { return IN->mx >= x && IN-
 static int clicked(float x, float y, float w, float h) { return IN->mclick && hover(x, y, w, h); }
 
 /* ---------- componentes ---------- */
+static int button(float x, float y, float w, float h, const char *t, int primary);
 #define MAIN_X 248.0f
 #define MAIN_W (UI_W - MAIN_X - 32.0f)
 
@@ -299,7 +300,8 @@ static void row(float y, const char *title, const char *desc)
     if (desc) text(F_REG, 12.5f, MAIN_X, y + 42, C_MUTED, 0, desc);
 }
 
-static void section(float y, const char *t, const char *link, int link_page, Ui *ui)
+/* title of a group of rows; returns 1 when its link is clicked */
+static int section(float y, const char *t, const char *link)
 {
     text(F_BOLD, 11.5f, MAIN_X, y, C_MUTED, 0, t);
     if (link) {
@@ -307,8 +309,9 @@ static void section(float y, const char *t, const char *link, int link_page, Ui 
         int hv = hover(MAIN_X + MAIN_W - w - 18, y - 14, w + 18, 20);
         text(F_MED, 13, MAIN_X + MAIN_W - 18, y, hv ? C_YELLOW : C_TEXT, 2, link);
         tri(MAIN_X + MAIN_W - 10, y - 9, MAIN_X + MAIN_W - 10, y - 1, MAIN_X + MAIN_W - 4, y - 5, hv ? C_YELLOW : C_TEXT);
-        if (IN->mclick && hv) ui->page = link_page;
+        return IN->mclick && hv;
     }
+    return 0;
 }
 
 /* slider 0..100 */
@@ -342,26 +345,19 @@ static void icon(int k, float x, float y, uint32_t c)
 {
     switch (k) {
     case 0: tri(x + 3, y + 2, x + 3, y + 14, x + 14, y + 8, c); break;                       /* jogar */
-    case 1: rrect_border(x, y + 2, 16, 12, 2, 1.6f, c, C_SIDE, 255);                            /* image */
-            tri(x + 3, y + 12, x + 7, y + 7, x + 10, y + 12, c); rrect(x + 10, y + 5, 3, 3, 1.5f, c, 255); break;
-    case 2: rrect(x + 1, y + 6, 4, 5, 1, c, 255); tri(x + 4, y + 8.5f, x + 10, y + 3, x + 10, y + 14, c);  /* sound */
-            rrect(x + 12, y + 6, 2, 5, 1, c, 255); break;
-    case 3: rrect_border(x, y + 4, 17, 10, 5, 1.6f, c, C_SIDE, 255);                            /* controle */
-            rrect(x + 3.5f, y + 8, 5, 1.6f, 0.8f, c, 255); rrect(x + 5.2f, y + 6.3f, 1.6f, 5, 0.8f, c, 255);
-            rrect(x + 11, y + 7, 2.2f, 2.2f, 1.1f, c, 255); rrect(x + 13, y + 9.4f, 2.2f, 2.2f, 1.1f, c, 255); break;
-    case 4: rrect_border(x + 1, y + 1, 14, 15, 2, 1.6f, c, C_SIDE, 255);                        /* memory card */
+    case 1: rrect(x, y + 3, 16, 1.6f, 0.8f, c, 255); rrect(x, y + 8, 16, 1.6f, 0.8f, c, 255); rrect(x, y + 13, 16, 1.6f, 0.8f, c, 255);   /* settings (sliders) */
+            rrect(x + 10, y + 1.3f, 5, 5, 2.5f, c, 255); rrect(x + 2, y + 6.3f, 5, 5, 2.5f, c, 255); rrect(x + 8, y + 11.3f, 5, 5, 2.5f, c, 255); break;
+    case 2: rrect(x, y + 1, 8, 5, 1.5f, c, 255); rrect_border(x, y + 3.5f, 17, 11.5f, 2, 1.6f, c, C_SIDE, 255); break;   /* files (folder) */
+    case 3: rrect_border(x + 1, y + 1, 14, 15, 2, 1.6f, c, C_SIDE, 255);                        /* memory card */
             rrect(x + 4, y + 4, 8, 4, 1, c, 255); break;
-    case 5: rrect_border(x + 2, y + 2, 12, 12, 2, 1.6f, c, C_SIDE, 255);                        /* mods (4-point star) */
-            tri(x + 8, y - 1, x + 5.5f, y + 8, x + 10.5f, y + 8, c); tri(x + 8, y + 17, x + 5.5f, y + 8, x + 10.5f, y + 8, c);
-            tri(x - 1, y + 8, x + 8, y + 5.5f, x + 8, y + 10.5f, c); tri(x + 17, y + 8, x + 8, y + 5.5f, x + 8, y + 10.5f, c); break;
-    case 6: rrect_border(x, y, 16, 16, 8, 1.6f, c, C_SIDE, 255);                                /* about */
+    case 4: rrect_border(x, y, 16, 16, 8, 1.6f, c, C_SIDE, 255);                                /* about */
             rrect(x + 7.2f, y + 7, 1.6f, 5.5f, 0.8f, c, 255); rrect(x + 7.2f, y + 3.6f, 1.6f, 1.6f, 0.8f, c, 255); break;
     }
 }
 
 /* ---------- telas ---------- */
-static const char *const page_names_l[2][UI_NPAGES] = { { "Jogar", "Imagem", "Som e vídeos", "Controles", "Saves", "Mods", "Sobre" },
-    { "Play", "Picture", "Sound & movies", "Controls", "Saves", "Mods", "About" } };
+static const char *const page_names_l[2][UI_NPAGES] = { { "Início", "Ajustes", "Arquivos", "Saves", "Sobre" },
+    { "Home", "Settings", "Files", "Saves", "About" } };
 #define page_names page_names_l[dw_ui_en]
 static const char *const btn_names_l[2][DW_NBUTTONS] = { { "Direcional ↑", "Direcional ↓", "Direcional ←", "Direcional →",
     "✕  (X)", "○  (Bolinha)", "□  (Quadrado)", "△  (Triângulo)", "L1", "R1", "L2", "R2", "Start", "Select" },
@@ -449,17 +445,19 @@ static const char *fit_tail(int f, float size, const char *s, float w)
     return s + i;
 }
 
-static int button(float x, float y, float w, float h, const char *t, int primary);
+/* what the chosen mode still needs before the game can start */
+static int must_install(const Ui *ui) { return !ui->data_ok || (dw_cfg.new_species && !ui->species_ok); }
 
-static int roms_ready(const Ui *ui)
+/* the discs of the next thing to install are all there: the game first, then the new Digimon */
+static int can_install(const Ui *ui)
 {
     int i;
-    for (i = 0; i < ui->nrom; i++) if (ui->rom[i].state != 1) return 0;
-    return ui->nrom > 0;
+    if (ui->installing || !ui->nrom) return 0;
+    if (!ui->data_ok) return ui->rom[0].state == 1;
+    if (ui->species_ok) return 0;
+    for (i = 1; i < ui->nrom; i++) if (ui->rom[i].state != 1) return 0;
+    return 1;
 }
-
-/* asks for the discs in ui->rom, then installs: the game itself (first run) or the Digimon of the expanded mode */
-static int must_install(const Ui *ui) { return !ui->data_ok || ui->need_species; }
 
 static const char *install_error(int code)
 {
@@ -468,156 +466,305 @@ static const char *install_error(int code)
     return T("A instalação falhou. Confira o arquivo do disco e tente de novo.", "The install failed. Check the disc file and try again.");
 }
 
-static void page_install(Ui *ui, float y)
+/* box with the state of the install: what is missing, the progress or the error. Returns 1 when its button is clicked */
+static int install_box(const Ui *ui, float y, const char *btn)
+{
+    char s[160];
+    const char *t, *d;
+    int need = must_install(ui), done = ui->data_ok && ui->species_ok;
+    uint32_t c = ui->inst_err ? C_RED : done ? C_GREEN : need ? C_ORANGE : C_CYAN;
+    rrect(MAIN_X, y, MAIN_W, 58, 10, C_PANEL, 255);
+    rrect(MAIN_X, y, 4, 58, 2, c, 255);
+    if (ui->installing) {
+        snprintf(s, sizeof s, ui->data_ok ? T("Montando os Digimon novos... %d%%  (não feche o menu)", "Building the new Digimon... %d%%  (do not close the menu)") :
+                 T("Instalando o jogo... %d%%  (não feche o menu)", "Installing the game... %d%%  (do not close the menu)"), ui->inst_pct);
+        text(F_BOLD, 14, MAIN_X + 22, y + 25, C_TEXT, 0, s);
+        rrect(MAIN_X + 22, y + 36, MAIN_W - 44, 10, 5, C_PANEL2, 255);
+        if (ui->inst_pct > 0) rrect(MAIN_X + 22, y + 36, (MAIN_W - 44) * (float)ui->inst_pct / 100.0f, 10, 5, C_YELLOW, 255);
+        return 0;
+    }
+    if (ui->inst_err) { t = T("A instalação falhou", "The install failed"); d = install_error(ui->inst_err); btn = NULL; }
+    else if (!ui->data_ok) {
+        t = T("Falta instalar o jogo", "The game still needs to be installed");
+        d = T("Indique o disco de Digimon World. É feito uma vez só.", "Point to the Digimon World disc. It is done only once.");
+    } else if (!ui->species_ok) {
+        t = need ? T("Falta montar os Digimon novos", "The new Digimon still need to be built") : T("Digimon novos: só para o modo Expandido", "New Digimon: only for the Expanded mode");
+        d = T("Eles são feitos a partir dos seus outros discos, uma vez só.", "They are made from your other discs, only once.");
+    } else {
+        t = T("Tudo instalado", "Everything is installed");
+        d = T("O jogo e os Digimon novos já estão na pasta do jogo. Os discos não são mais necessários.", "The game and the new Digimon are in the game folder. The discs are not needed any more.");
+    }
+    text(F_BOLD, 14, MAIN_X + 22, y + 25, C_TEXT, 0, t);
+    text(F_REG, 12.5f, MAIN_X + 22, y + 44, C_MUTED, 0, d);
+    return btn && button(MAIN_X + MAIN_W - 172, y + 12, 158, 34, btn, 0);
+}
+
+/* ---------- text field of a path ---------- */
+static int u8_next(const char *s, int i) { if (s[i]) i++; while (((unsigned char)s[i] & 0xC0) == 0x80) i++; return i; }
+static int u8_prev(const char *s, int i) { if (i > 0) i--; while (i > 0 && ((unsigned char)s[i] & 0xC0) == 0x80) i--; return i; }
+
+/* width of the bytes a..b of s */
+static float part_w(const char *s, int a, int b)
+{
+    char t[1100];
+    if (b <= a) return 0;
+    snprintf(t, sizeof t, "%.*s", b - a, s + a);
+    return text_w(F_MED, 14, t);
+}
+
+static void field_replace(Ui *ui, char *s, size_t cap, const char *with)
+{
+    int a = ui->caret < ui->sel ? ui->caret : ui->sel, b = ui->caret < ui->sel ? ui->sel : ui->caret, n = 0;
+    char in[1100];
+    for (; *with; with++) if (*with != '"' && (unsigned char)*with >= 32) in[n++] = *with;   /* "Copy as path" of Explorer brings quotes */
+    in[n] = 0;
+    if (strlen(s) - (size_t)(b - a) + (size_t)n >= cap) return;
+    memmove(s + a + n, s + b, strlen(s + b) + 1);
+    memcpy(s + a, in, (size_t)n);
+    ui->caret = ui->sel = a + n;
+}
+
+/* keyboard of the focused field; 1 = the text changed */
+static int field_keys(Ui *ui, char *s, size_t cap)
+{
+    int len = (int)strlen(s), a, b, moved = 0, changed = 0;
+    if (ui->caret > len) ui->caret = len;
+    if (ui->sel > len) ui->sel = len;
+    a = ui->caret < ui->sel ? ui->caret : ui->sel; b = ui->caret < ui->sel ? ui->sel : ui->caret;
+    if (IN->key_all) { ui->sel = 0; ui->caret = len; }
+    if ((IN->key_copy || IN->key_cut) && b > a) snprintf(ui->clip, sizeof ui->clip, "%.*s", b - a, s + a);
+    if (IN->key_left) { ui->caret = a < b && !IN->shift ? a : u8_prev(s, ui->caret); moved = 1; }
+    if (IN->key_right) { ui->caret = a < b && !IN->shift ? b : u8_next(s, ui->caret); moved = 1; }
+    if (IN->key_home) { ui->caret = 0; moved = 1; }
+    if (IN->key_end) { ui->caret = len; moved = 1; }
+    if (moved && !IN->shift) ui->sel = ui->caret;
+    if (IN->key_back || IN->key_del || (IN->key_cut && b > a)) {
+        if (ui->caret == ui->sel) ui->sel = IN->key_back ? u8_prev(s, ui->caret) : u8_next(s, ui->caret);
+        if (ui->caret != ui->sel) { field_replace(ui, s, cap, ""); changed = 1; }
+    }
+    if (IN->text[0]) { field_replace(ui, s, cap, IN->text); changed = 1; }
+    return changed;
+}
+
+static void path_field(Ui *ui, int i, float x, float y, float w, float h)
+{
+    char *s = ui->rom[i].path, t[1100];
+    int foc = ui->rom_focus == i, hv = hover(x, y, w, h), len = (int)strlen(s), end;
+    float in = w - 28, tx = x + 14;
+    if (ui->installing) hv = foc = 0;
+    if (hv && IN->mclick) {   /* the cursor goes where the click was */
+        int k = foc ? ui->view : (int)(fit_tail(F_MED, 14, s, in) - s), n;
+        if (!foc) ui->view = k;
+        while (k < len) { n = u8_next(s, k); if (tx + (part_w(s, ui->view, k) + part_w(s, ui->view, n)) / 2 > IN->mx) break; k = n; }
+        ui->rom_focus = i; ui->caret = k; foc = 1;
+        if (!IN->shift) ui->sel = k;
+    } else if (IN->mclick && foc && !hv) { ui->rom_focus = -1; foc = 0; }
+    if (foc && field_keys(ui, s, sizeof ui->rom[i].path)) { ui->action = UI_ROM_CHANGED; ui->rom_act = i; }
+    len = (int)strlen(s);
+    rrect_border(x, y, w, h, 8, foc ? 2 : 1, foc ? C_YELLOW : (hv ? C_MUTED : C_LINE), C_BG, 255);
+    if (!foc) {
+        if (len) text(F_MED, 14, tx, y + 25, C_TEXT, 0, fit_tail(F_MED, 14, s, in));
+        else text(F_REG, 14, tx, y + 25, C_DIM, 0, T("Caminho do .bin, .iso ou .cue (cole aqui ou use Procurar)", "Path of the .bin, .iso or .cue (paste here or use Browse)"));
+        return;
+    }
+    /* scrolls just enough to show the cursor, and never leaves room to spare at the end */
+    if (ui->view > len) ui->view = len;
+    if (ui->caret < ui->view) ui->view = ui->caret;
+    while (part_w(s, ui->view, ui->caret) > in) ui->view = u8_next(s, ui->view);
+    while (ui->view > 0 && part_w(s, u8_prev(s, ui->view), len) <= in) ui->view = u8_prev(s, ui->view);
+    for (end = len; end > ui->view && part_w(s, ui->view, end) > in; end = u8_prev(s, end)) {}
+    if (ui->caret != ui->sel) {
+        int a = ui->caret < ui->sel ? ui->caret : ui->sel, b = ui->caret < ui->sel ? ui->sel : ui->caret;
+        float x0, x1;
+        if (a < ui->view) a = ui->view;
+        if (b > end) b = end;
+        x0 = part_w(s, ui->view, a); x1 = part_w(s, ui->view, b);
+        if (x1 > x0) rrect(tx + x0, y + 9, x1 - x0, 20, 2, 0x2B5F8A, 255);
+    }
+    snprintf(t, sizeof t, "%.*s", end - ui->view, s + ui->view);
+    text(F_MED, 14, tx, y + 25, C_TEXT, 0, t);
+    if (!((int)(IN->time * 2) & 1)) rrect(tx + part_w(s, ui->view, ui->caret), y + 9, 2, 20, 0, C_YELLOW, 255);
+}
+
+static void page_files(Ui *ui, float y)
 {
     int i;
-    char s[1300];
-    rrect(MAIN_X, y, MAIN_W, 62, 10, 0x2A1A1E, 255);
-    rrect(MAIN_X, y, 4, 62, 2, C_RED, 255);
-    if (!ui->data_ok) {
-        text(F_BOLD, 14, MAIN_X + 22, y + 26, C_TEXT, 0, T("Falta instalar o jogo", "The game still needs to be installed"));
-        text(F_REG, 12.5f, MAIN_X + 22, y + 46, C_MUTED, 0, T("Indique o disco do seu jogo e aperte Instalar. É feito uma vez só; depois o disco não é mais necessário.", "Point to your game disc and press Install. It is done once; the disc is not needed afterwards."));
-    } else if (ui->installing) {   /* the page is full: the progress goes here */
-        snprintf(s, sizeof s, T("Montando os Digimon novos... %d%%  (não feche o menu)", "Building the new Digimon... %d%%  (do not close the menu)"), ui->inst_pct);
-        text(F_BOLD, 14, MAIN_X + 22, y + 26, C_TEXT, 0, s);
-        rrect(MAIN_X + 22, y + 38, MAIN_W - 44, 10, 5, C_PANEL2, 255);
-        if (ui->inst_pct > 0) rrect(MAIN_X + 22, y + 38, (MAIN_W - 44) * (float)ui->inst_pct / 100.0f, 10, 5, C_YELLOW, 255);
-    } else if (ui->inst_err) {
-        text(F_BOLD, 14, MAIN_X + 22, y + 26, C_RED, 0, T("A instalação falhou", "The install failed"));
-        text(F_REG, 12.5f, MAIN_X + 22, y + 46, C_TEXT, 0, install_error(ui->inst_err));
-    } else {
-        text(F_BOLD, 14, MAIN_X + 22, y + 26, C_TEXT, 0, T("Falta montar os Digimon novos", "The new Digimon still need to be built"));
-        text(F_REG, 12.5f, MAIN_X + 22, y + 46, C_MUTED, 0, T("Eles são feitos a partir dos seus outros discos. Depois de instalar, os discos não são mais necessários.", "They are made from your other discs. After the install, the discs are not needed any more."));
-    }
-    y += 94;
-    section(y, T("DISCOS NECESSÁRIOS", "REQUIRED DISCS"), NULL, 0, ui);
-    y += 16;
-    for (i = 0; i < ui->nrom; i++) {
-        float fx = MAIN_X, fw = MAIN_W - 130, fh = 38;
-        int foc = ui->rom_focus == i, hvf = hover(fx, y + 26, fw, fh);
-        const char *shown;
-        float st = ui->nrom > 2 ? 16 : 89, sx = MAIN_X + (ui->nrom > 2 ? 340 : 0);   /* three discs: the state goes beside the title, to fit in the page */
+    char s[200];
+    text(F_REG, 13.5f, MAIN_X, y, C_MUTED, 0, T("Imagens dos seus discos americanos. Cole ou edite o caminho, ou use Procurar.", "Images of your US discs. Paste or edit the path, or use Browse."));
+    y += 14;
+    for (i = 0; i < ui->nrom; i++, y += 78) {
+        int ok = i ? ui->species_ok : ui->data_ok, st = ui->rom[i].state;
+        const char *m;
+        uint32_t c = C_MUTED;
+        float w;
         snprintf(s, sizeof s, "%s  ·  %s", ui->rom[i].title, ui->rom[i].serial);
-        text(F_BOLD, 15, MAIN_X, y + 16, C_TEXT, 0, s);
-        rrect_border(fx, y + 26, fw, fh, 8, foc ? 2 : 1, foc ? C_YELLOW : (hvf ? C_MUTED : C_LINE), 0x0A1522, 255);
-        if (ui->rom[i].path[0]) {
-            shown = fit_tail(F_MED, 14, ui->rom[i].path, fw - 28);
-            text(F_MED, 14, fx + 14, y + 51, C_TEXT, 0, shown);
-            if (foc && ((int)(IN->time * 2) & 1)) rrect(fx + 14 + text_w(F_MED, 14, shown) + 2, y + 35, 2, 20, 0, C_YELLOW, 255);
-        } else {
-            text(F_REG, 14, fx + 14, y + 51, C_DIM, 0, T("Caminho do .bin, .iso ou .cue (cole aqui ou use Procurar)", "Path of the .bin, .iso or .cue (paste here or use Browse)"));
-            if (foc && ((int)(IN->time * 2) & 1)) rrect(fx + 14, y + 35, 2, 20, 0, C_YELLOW, 255);
-        }
-        if (clicked(fx, y + 26, fw, fh)) ui->rom_focus = i;
-        else if (IN->mclick && !hvf) { if (ui->rom_focus == i && !hover(MAIN_X + fw + 12, y + 26, 118, fh)) ui->rom_focus = -1; }
-        if (!ui->installing && button(MAIN_X + fw + 12, y + 26, 118, fh, T("Procurar...", "Browse..."), 0)) { ui->action = UI_ROM_BROWSE; ui->rom_act = i; }
-        switch (ui->rom[i].state) {
-        case 1: dot(sx + 6, y + st - 5, C_GREEN, 0); text(F_REG, 13, sx + 20, y + st, C_GREEN, 0, T("Disco reconhecido", "Disc recognized")); break;
-        case 2: dot(sx + 6, y + st - 5, C_RED, 0); text(F_REG, 13, sx + 20, y + st, C_RED, 0, T("Não consegui abrir este arquivo", "Could not open this file")); break;
-        case 3: snprintf(s, sizeof s, T("Este não é o disco certo (precisa ser o americano, %s)", "This is not the right disc (it must be the US one, %s)"), ui->rom[i].serial);
-                dot(sx + 6, y + st - 5, C_RED, 0); text(F_REG, 13, sx + 20, y + st, C_RED, 0, s); break;
-        default: dot(sx + 6, y + st - 5, C_MUTED, 1); text(F_REG, 13, sx + 20, y + st, C_MUTED, 0, T("Aguardando o caminho", "Waiting for the path")); break;
-        }
-        y += ui->nrom > 2 ? 78 : 112;
+        w = text(F_BOLD, 14, MAIN_X, y + 22, C_TEXT, 0, s);
+        text(F_REG, 12, MAIN_X + w + 12, y + 22, C_DIM, 0, i ? T("Digimon novos", "new Digimon") : T("o jogo", "the game"));
+        if (st == 1) { m = ok ? T("Instalado", "Installed") : T("Disco reconhecido", "Disc recognized"); c = C_GREEN; }
+        else if (ok) { m = st ? T("Já instalado (este arquivo não serve)", "Already installed (this file is not usable)") : T("Instalado", "Installed"); c = st ? C_MUTED : C_GREEN; }
+        else if (st == 2) { m = T("Não consegui abrir este arquivo", "Could not open this file"); c = C_RED; }
+        else if (st == 3) { snprintf(s, sizeof s, T("Não é o disco certo (%s)", "Not the right disc (%s)"), ui->rom[i].serial); m = s; c = C_RED; }
+        else m = T("Aguardando o caminho", "Waiting for the path");
+        w = text(F_REG, 13, MAIN_X + MAIN_W, y + 22, c, 2, m);
+        dot(MAIN_X + MAIN_W - w - 16, y + 13, c, c == C_MUTED);
+        path_field(ui, i, MAIN_X, y + 32, MAIN_W - 130, 38);
+        if (button(MAIN_X + MAIN_W - 118, y + 32, 118, 38, T("Procurar...", "Browse..."), 0) && !ui->installing) { ui->action = UI_ROM_BROWSE; ui->rom_act = i; }
     }
-    if (!ui->data_ok && (ui->installing || ui->inst_err)) {
-        float bw = MAIN_W;
-        rrect(MAIN_X, y, bw, 14, 7, C_PANEL2, 255);
-        if (ui->installing && ui->inst_pct > 0) rrect(MAIN_X, y, bw * (float)ui->inst_pct / 100.0f, 14, 7, C_YELLOW, 255);
-        if (ui->installing) {
-            snprintf(s, sizeof s, T("Instalando... %d%%  (não feche o menu)", "Installing... %d%%  (do not close the menu)"), ui->inst_pct);
-            text(F_REG, 13, MAIN_X, y + 36, C_TEXT, 0, s);
-        } else
-            text(F_REG, 13, MAIN_X, y + 36, C_RED, 0, install_error(ui->inst_err));
+    /* the footer has the Install button of what the mode needs; this one is for getting the new Digimon ready before choosing Expanded */
+    if (install_box(ui, 508, !must_install(ui) && can_install(ui) ? T("Instalar", "Install") : NULL)) ui->action = UI_INSTALL;
+}
+
+static const char *mode_name(int m)
+{
+    static const char *const n[2][DW_NMODES] = { { "Original", "Expandido", "Custom" }, { "Original", "Expanded", "Custom" } };
+    return n[dw_ui_en][m];
+}
+
+/* one item of what the mode has */
+static void feature(int k, float y, int on, const char *t, const char *d)
+{
+    float x = MAIN_X + (float)(k & 1) * (MAIN_W / 2 + 6);
+    y += (float)(k / 2) * 46;
+    dot(x + 2, y + 6, on ? C_GREEN : C_DIM, !on);
+    text(F_MED, 14, x + 22, y + 15, on ? C_TEXT : C_MUTED, 0, t);
+    text(F_REG, 12, x + 22, y + 32, on ? C_MUTED : C_DIM, 0, d);
+}
+
+static void page_home(Ui *ui, float y)
+{
+    int cur = dw_mode_current(), i;
+    float w = (MAIN_W - 28) / 3;
+    const char *d1, *d2;
+    char s[200], r[80];
+    for (i = 0; i < DW_NMODES; i++) {
+        float x = MAIN_X + (float)i * (w + 14);
+        int sel = i == cur, can = i != DW_MODE_CUSTOM || sel || dw_cfg.has_custom, hv = can && !ui->installing && hover(x, y, w, 72);
+        const char *t = i == DW_MODE_ORIGINAL ? T("Como no PlayStation", "Like on the PlayStation") :
+                        i == DW_MODE_EXPANDED ? T("Todas as melhorias e adições", "All improvements and additions") :
+                        can ? T("Do jeito que você ajustou", "The way you set it up") : T("Mude algo nos Ajustes", "Change something in Settings");
+        rrect_border(x, y, w, 72, 10, sel ? 2 : 1, sel ? C_YELLOW : hv ? C_MUTED : C_LINE, sel ? 0x2A2412 : can ? (hv ? C_PANEL2 : C_PANEL) : C_BG, 255);
+        text(F_BOLD, 17, x + 18, y + 32, can ? (sel ? C_YELLOW : C_TEXT) : C_DIM, 0, mode_name(i));
+        text(F_REG, 12.5f, x + 18, y + 53, can ? C_MUTED : C_DIM, 0, t);
+        rrect_border(x + w - 34, y + 16, 18, 18, 9, 1.6f, sel ? C_YELLOW : can ? C_MUTED : C_LINE, sel ? 0x2A2412 : C_BG, 255);
+        if (sel) rrect(x + w - 30, y + 20, 10, 10, 5, C_YELLOW, 255);
+        if (hv && IN->mclick) dw_mode_set(i);
+    }
+    cur = dw_mode_current();
+    y += 104;
+    if (section(y, T("O QUE TEM NESTE MODO", "WHAT IS IN THIS MODE"), T("Mudar nos Ajustes", "Change in Settings"))) { ui->page = UI_PAGE_SETTINGS; ui->tab = UI_TAB_GAME; }
+    if (cur == DW_MODE_ORIGINAL) {
+        d1 = T("O jogo do disco, com a imagem e as regras do PlayStation, mais as correções de erros do port.", "The game of the disc, with the picture and rules of the PlayStation, plus the bug fixes of the port.");
+        d2 = T("Só precisa do disco de Digimon World.", "It only needs the Digimon World disc.");
+    } else if (cur == DW_MODE_EXPANDED) {
+        d1 = T("Mais Digimon para criar, imagem melhor e controles mais rápidos.", "More Digimon to raise, a better picture and faster controls.");
+        d2 = T("Usa também os seus outros discos (aba Arquivos) e tem um memory card separado.", "It also uses your other discs (Files tab) and has a memory card of its own.");
+    } else {
+        d1 = T("As suas escolhas em Ajustes. Elas ficam guardadas se você trocar de modo.", "Your choices in Settings. They are kept if you switch to another mode.");
+        snprintf(s, sizeof s, T("Mods ligados: %s%s%s.", "Mods turned on: %s%s%s."), dw_cfg.mod_bonus_super ? T("Bonus Try com super ajuda", "Bonus Try super help") : "",
+                 dw_cfg.mod_bonus_super && dw_cfg.mod_test_panel ? ", " : "", dw_cfg.mod_test_panel ? T("painel de testes (F1)", "test panel (F1)") : dw_cfg.mod_bonus_super ? "" : T("nenhum", "none"));
+        d2 = s;
+    }
+    text(F_REG, 13.5f, MAIN_X, y + 26, C_TEXT, 0, d1);
+    text(F_REG, 13.5f, MAIN_X, y + 46, C_MUTED, 0, d2);
+    y += 64;
+    i = dw_cfg.new_species;
+    feature(0, y, i, T("Digimon novos", "New Digimon"), i ? T("Veemon, Tailmon, Angewomon e outros", "Veemon, Tailmon, Angewomon and others") : T("Só os do disco de Digimon World", "Only those of the Digimon World disc"));
+    i = dw_cfg.new_species || dw_cfg.mod_expanded;
+    feature(1, y, i, T("Evoluções expandidas", "Expanded evolutions"), i ? T("Inimigos viram parceiros e existe o nível Mega", "Enemies can be partners, and there is a Mega level") : T("As evoluções do jogo original", "The evolutions of the original game"));
+    i = dw_cfg.mod_sprite_npcs;
+    feature(2, y, i, T("Digimon 3D no cenário", "3D Digimon in the scenery"), i ? T("Os que eram figuras planas usam o modelo 3D", "Those that were flat pictures use 3D models") : T("Alguns são figuras planas, como no original", "Some are flat pictures, like the original"));
+    i = dw_cfg.mod_run;
+    feature(3, y, i, T("Correr", "Running"), i ? T("Segure R1 no mapa", "Hold R1 in the field") : T("Só a velocidade normal", "Only the normal speed"));
+    i = dw_cfg.mod_battle_speed;
+    feature(4, y, i, T("Batalha acelerada", "Faster battles"), i ? T("R2 alterna entre x1 e x2", "R2 switches between x1 and x2") : T("Só a velocidade normal", "Only the normal speed"));
+    i = dw_cfg.widescreen;
+    feature(5, y, i, i ? T("Tela larga 16:9", "16:9 widescreen") : T("Tela 4:3", "4:3 picture"), i ? T("Mostra mais cenário dos lados", "Shows more scenery on the sides") : T("A proporção do original", "The original aspect ratio"));
+    i = dw_cfg.smooth_60;
+    feature(6, y, i, i ? T("60 quadros por segundo", "60 frames per second") : T("20 quadros por segundo", "20 frames per second"), i ? T("Movimento suave, na mesma velocidade de jogo", "Smooth movement, same game speed") : T("Como o jogo original desenha", "The way the original game draws"));
+    i = dw_cfg.resolution > 1;
+    snprintf(r, sizeof r, T("Resolução %d×", "%d× resolution"), dw_cfg.resolution);
+    feature(7, y, i, r, i ? T("Mais nítida e sem tremor nos modelos 3D", "Sharper, with no jitter on 3D models") : T("A do PlayStation (320×240)", "The PlayStation's (320×240)"));
+    if (ui->installing || ui->inst_err || must_install(ui)) {
+        if (install_box(ui, 508, T("Abrir Arquivos", "Open Files"))) ui->page = UI_PAGE_FILES;
     }
 }
 
-static void page_play(Ui *ui, float y)
+/* ---------- settings ---------- */
+#define ROW_H 54
+static float toggle(float y, const char *t, const char *d, int *v)
 {
-    static const char *const modes_l[2][2] = { { "Original", "Expandido" }, { "Original", "Expanded" } };
-    if (!ui->data_ok) { page_install(ui, y); return; }
-    /* mode of the game */
-    rrect(MAIN_X, y, MAIN_W, 62, 10, 0x2A2412, 255);
-    rrect(MAIN_X, y, 4, 62, 2, C_YELLOW, 255);
-    text(F_BOLD, 14, MAIN_X + 22, y + 26, C_TEXT, 0, T("Modo de jogo", "Game mode"));
-    text(F_REG, 12.5f, MAIN_X + 22, y + 46, C_MUTED, 0, dw_cfg.new_species ?
-         T("Com Digimon novos de outros discos e memory card separado.", "New Digimon from other discs, and its own memory card.") :
-         T("Só os Digimon do disco de Digimon World.", "Only the Digimon of the Digimon World disc."));
-    if (ui->installing) segmented(MAIN_X + MAIN_W - 16, y + 14, modes_l[dw_ui_en], 2, dw_cfg.new_species);
-    else dw_cfg.new_species = segmented(MAIN_X + MAIN_W - 16, y + 14, modes_l[dw_ui_en], 2, dw_cfg.new_species);
-    if (ui->need_species) { page_install(ui, y + 78); return; }
-    y += 94;
-    section(y, T("IMAGEM E SOM", "PICTURE AND SOUND"), T("Todas as configurações", "All settings"), UI_PAGE_IMAGE, ui);
-    y += 12;
-    row(y, T("Resolução interna", "Internal resolution"), T("Mais nítido e sem tremor nos modelos 3D", "Sharper, and no jitter on 3D models"));
-    dw_cfg.resolution = segmented(MAIN_X + MAIN_W, y + 10, resol, 4, dw_cfg.resolution - 1) + 1;
-    y += 54;
-    row(y, T("Tamanho da janela", "Window size"), T("Tamanho inicial; a janela pode ser redimensionada", "Starting size; the window can be resized"));
-    dw_cfg.window_scale = segmented(MAIN_X + MAIN_W, y + 10, escalas, 5, (dw_cfg.window_scale > 5 ? 5 : dw_cfg.window_scale) - 1) + 1;
-    y += 54;
-    row(y, T("Tela cheia", "Fullscreen"), T("Alt+Enter também alterna durante o jogo", "Alt+Enter also toggles it while playing"));
-    dw_cfg.fullscreen = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.fullscreen);
-    y += 54;
-    row(y, T("Volume", "Volume"), NULL);
-    dw_cfg.volume = slider(ui, 1, MAIN_X + MAIN_W, y + 10, dw_cfg.volume);
-    y += 54;
-    row(y, T("Vídeos", "Movies"), T("Abertura e finais (o START pula)", "Opening and endings (START skips)"));
-    dw_cfg.videos = segmented(MAIN_X + MAIN_W, y + 10, noyes, 2, dw_cfg.videos);
-    y += 54;
-    lang_row(y);
+    row(y, t, d);
+    *v = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, *v);
+    return y + ROW_H;
 }
 
-static void page_image(Ui *ui, float y)
+static void tab_game(Ui *ui, float y)
 {
-    (void)ui;
-    section(y, T("JANELA", "WINDOW"), NULL, 0, ui);
-    y += 12;
+    int v = dw_cfg.new_species, on = 1;
+    section(y, T("DIGIMON", "DIGIMON"), NULL);
+    y = toggle(y + 8, T("Digimon novos", "New Digimon"), T("Feitos dos seus outros discos (aba Arquivos), com memory card separado", "Made from your other discs (Files tab), with a memory card of their own"), &v);
+    if (!ui->installing) dw_cfg.new_species = v;
+    if (dw_cfg.new_species) y = toggle(y, T("Evoluções expandidas", "Expanded evolutions"), T("Sempre ligadas com os Digimon novos", "Always on with the new Digimon"), &on);
+    else y = toggle(y, T("Evoluções expandidas", "Expanded evolutions"), T("Digimon que eram só inimigos viram parceiros, e existe o nível Mega", "Digimon that were only enemies can be raised, and there is a Mega level"), &dw_cfg.mod_expanded);
+    y = toggle(y, T("Digimon 3D no cenário", "3D Digimon in the scenery"), T("Digimon que o jogo desenha como figura plana viram o modelo 3D", "Digimon the game draws as flat pictures use their 3D models"), &dw_cfg.mod_sprite_npcs);
+    y += 24;
+    section(y, T("RITMO", "PACE"), NULL);
+    y = toggle(y + 8, T("Correr no R1", "Run with R1"), T("Segurar R1 no mapa corre; andar devagar passa para o R2", "Hold R1 in the field to run; slow walk moves to R2"), &dw_cfg.mod_run);
+    toggle(y, T("Velocidade da batalha no R2", "Battle speed with R2"), T("R2 na batalha alterna entre x1 e x2", "R2 in battle switches between x1 and x2"), &dw_cfg.mod_battle_speed);
+}
+
+static void tab_video(float y)
+{
+    section(y, T("JANELA", "WINDOW"), NULL);
+    y += 8;
     row(y, T("Tamanho da janela", "Window size"), T("Tamanho inicial; a janela pode ser redimensionada", "Starting size; the window can be resized"));
     dw_cfg.window_scale = segmented(MAIN_X + MAIN_W, y + 10, escalas, 5, (dw_cfg.window_scale > 5 ? 5 : dw_cfg.window_scale) - 1) + 1;
-    y += 50;
-    row(y, T("Tela cheia", "Fullscreen"), T("Alt+Enter também alterna durante o jogo", "Alt+Enter also toggles it while playing"));
-    dw_cfg.fullscreen = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.fullscreen);
-    y += 70;
-    section(y, T("IMAGEM", "PICTURE"), NULL, 0, ui);
-    y += 12;
-    row(y, T("Resolução interna", "Internal resolution"), T("Mais nítido e sem tremor nos modelos 3D", "Sharper, and no jitter on 3D models"));
-    dw_cfg.resolution = segmented(MAIN_X + MAIN_W, y + 10, resol, 4, dw_cfg.resolution - 1) + 1;
-    y += 50;
+    y = toggle(y + ROW_H, T("Tela cheia", "Fullscreen"), T("Alt+Enter também alterna durante o jogo", "Alt+Enter also toggles it while playing"), &dw_cfg.fullscreen);
     row(y, T("Proporção", "Aspect ratio"), T("4:3 como no original · 16:9 mostra mais cenário dos lados", "4:3 like the original · 16:9 shows more scenery on the sides"));
     dw_cfg.widescreen = segmented(MAIN_X + MAIN_W, y + 10, props, 2, dw_cfg.widescreen ? 1 : 0);
     dw_cfg.aspect = 0;
-    y += 50;
-    row(y, T("Pixels", "Pixels"), T("Nítidos como no original ou suavizados", "Sharp like the original, or smoothed"));
-    dw_cfg.smooth_filter = segmented(MAIN_X + MAIN_W, y + 10, imgq, 2, dw_cfg.smooth_filter);
-    y += 50;
-    row(y, T("60 fps suave", "Smooth 60 fps"), T("Quadros intermediários; o jogo continua na mesma velocidade", "In-between frames; the game keeps the same speed"));
-    dw_cfg.smooth_60 = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.smooth_60);
-    y += 50;
-    {
-        static const char *const render_l[2][2] = { { "Placa de vídeo", "Processador" }, { "Graphics card", "Processor" } };
-        const char *const *render_names = render_l[dw_ui_en];
-        row(y, T("Desenho", "Rendering"), T("Placa de vídeo é bem mais rápida; processador se der problema", "Graphics card is much faster; use the processor if it has problems"));
-        dw_cfg.software_render = segmented(MAIN_X + MAIN_W, y + 10, render_names, 2, dw_cfg.software_render);
-    }
-}
-
-static void page_sound(Ui *ui, float y)
-{
-    section(y, T("SOM", "SOUND"), NULL, 0, ui);
-    y += 12;
-    row(y, T("Som", "Sound"), T("Música e efeitos (o código de som original do jogo)", "Music and effects (the game's original sound code)"));
-    dw_cfg.sound = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.sound);
-    y += 54;
-    row(y, T("Volume geral", "Master volume"), NULL);
-    dw_cfg.volume = slider(ui, 1, MAIN_X + MAIN_W, y + 10, dw_cfg.volume);
-    y += 54;
-    row(y, T("Volume dos vídeos", "Movie volume"), NULL);
-    dw_cfg.video_volume = slider(ui, 2, MAIN_X + MAIN_W, y + 10, dw_cfg.video_volume);
-    y += 74;
-    section(y, T("VÍDEOS", "MOVIES"), NULL, 0, ui);
-    y += 12;
+    y += ROW_H + 24;
+    section(y, T("VÍDEOS DO JOGO", "GAME MOVIES"), NULL);
+    y += 8;
     row(y, T("Mostrar vídeos", "Show movies"), T("Abertura e finais (o START pula)", "Opening and endings (START skips)"));
     dw_cfg.videos = segmented(MAIN_X + MAIN_W, y + 10, noyes, 2, dw_cfg.videos);
+}
+
+static void tab_graphics(float y)
+{
+    static const char *const render_l[2][2] = { { "Placa de vídeo", "Processador" }, { "Graphics card", "Processor" } };
+    section(y, T("QUALIDADE", "QUALITY"), NULL);
+    y += 8;
+    row(y, T("Resolução interna", "Internal resolution"), T("Mais nítido e sem tremor nos modelos 3D", "Sharper, and no jitter on 3D models"));
+    dw_cfg.resolution = segmented(MAIN_X + MAIN_W, y + 10, resol, 4, dw_cfg.resolution - 1) + 1;
+    y += ROW_H;
+    row(y, T("Pixels", "Pixels"), T("Nítidos como no original ou suavizados", "Sharp like the original, or smoothed"));
+    dw_cfg.smooth_filter = segmented(MAIN_X + MAIN_W, y + 10, imgq, 2, dw_cfg.smooth_filter);
+    y = toggle(y + ROW_H, T("60 fps suave", "Smooth 60 fps"), T("Quadros intermediários; o jogo continua na mesma velocidade", "In-between frames; the game keeps the same speed"), &dw_cfg.smooth_60) + 24;
+    section(y, T("DESEMPENHO", "PERFORMANCE"), NULL);
+    y += 8;
+    row(y, T("Desenho", "Rendering"), T("Placa de vídeo é bem mais rápida; processador se der problema", "Graphics card is much faster; use the processor if it has problems"));
+    dw_cfg.software_render = segmented(MAIN_X + MAIN_W, y + 10, render_l[dw_ui_en], 2, dw_cfg.software_render);
+}
+
+static void tab_audio(Ui *ui, float y)
+{
+    section(y, T("SOM", "SOUND"), NULL);
+    y = toggle(y + 8, T("Som", "Sound"), T("Música e efeitos (o código de som original do jogo)", "Music and effects (the game's original sound code)"), &dw_cfg.sound) + 24;
+    section(y, T("VOLUME", "VOLUME"), NULL);
+    y += 8;
+    row(y, T("Volume geral", "Master volume"), NULL);
+    dw_cfg.volume = slider(ui, 1, MAIN_X + MAIN_W, y + 10, dw_cfg.volume);
+    y += ROW_H;
+    row(y, T("Volume dos vídeos", "Movie volume"), NULL);
+    dw_cfg.video_volume = slider(ui, 2, MAIN_X + MAIN_W, y + 10, dw_cfg.video_volume);
+}
+
+static void tab_mods(float y)
+{
+    section(y, T("FORA DO MODO EXPANDIDO", "NOT IN THE EXPANDED MODE"), NULL);
+    y = toggle(y + 8, T("Bonus Try com super ajuda", "Bonus Try super help"), T("Roletas procuram o símbolo certo na volta toda (do Vicen04)", "Reels look for the right symbol all the way round (by Vicen04)"), &dw_cfg.mod_bonus_super);
+    toggle(y, T("Painel de testes (F1)", "Test panel (F1)"), T("Abas a mais no F1: stats, evolução, teleporte, tempo, itens e dinheiro", "More groups in F1: stats, evolution, teleport, time, items and money"), &dw_cfg.mod_test_panel);
 }
 
 static void chip(float x, float y, float w, const char *s, int active, int hv, double t)
@@ -688,7 +835,7 @@ static void page_saves(Ui *ui, float y)
 {
     char s[200];
     rrect(MAIN_X, y, MAIN_W, 150, 12, C_PANEL, 255);
-    icon(4, MAIN_X + 24, y + 26, C_YELLOW);
+    icon(3, MAIN_X + 24, y + 26, C_YELLOW);
     text(F_BOLD, 17, MAIN_X + 54, y + 40, C_TEXT, 0, dw_cfg.new_species ? T("Memory card do modo Expandido", "Memory card of the Expanded mode") : T("Memory card (porta 1)", "Memory card (slot 1)"));
     if (ui->card_exists) {
         snprintf(s, sizeof s, T("%d %s do Digimon World  ·  %d de 15 blocos usados", "%d Digimon World %s  ·  %d of 15 blocks used"), ui->card_saves,
@@ -700,45 +847,15 @@ static void page_saves(Ui *ui, float y)
     if (ui->card_exists && button(MAIN_X + 236, y + 104, 230, 34, T("Fazer cópia de segurança", "Make a backup"), 0)) ui->action = UI_BACKUP_CARD;
     if (button(MAIN_X + MAIN_W - 200, y + 104, 180, 34, T("Screenshots de tela (F12)", "Screenshots (F12)"), 0)) ui->action = UI_OPEN_SHOTS;
     y += 180;
-    section(y, T("DICAS", "TIPS"), NULL, 0, ui);
+    section(y, T("DICAS", "TIPS"), NULL);
     text(F_REG, 13.5f, MAIN_X, y + 30, C_TEXT, 0, T("• O arquivo card1.mcd tem o formato dos emuladores (DuckStation .mcd, ePSXe .mcr).", "• card1.mcd uses the emulator format (DuckStation .mcd, ePSXe .mcr)."));
     text(F_REG, 13.5f, MAIN_X, y + 54, C_TEXT, 0, T("• Para usar um save de emulador, copie o arquivo para a pasta com o nome card1.mcd.", "• To use an emulator save, copy it into the folder named card1.mcd."));
     text(F_REG, 13.5f, MAIN_X, y + 78, C_TEXT, 0, T("• O modo Expandido usa o card1_expanded.mcd, que começa como uma cópia do card1.mcd.", "• The Expanded mode uses card1_expanded.mcd, which starts as a copy of card1.mcd."));
     if (ui->message[0]) text(F_MED, 13.5f, MAIN_X, y + 116, C_GREEN, 0, ui->message);
     y += 140;
-    section(y, T("QUANDO ALGO DER ERRADO", "WHEN SOMETHING GOES WRONG"), NULL, 0, ui);
+    section(y, T("QUANDO ALGO DER ERRADO", "WHEN SOMETHING GOES WRONG"), NULL);
     text(F_REG, 13.5f, MAIN_X, y + 30, C_TEXT, 0, T("Jogue gravando, repita o problema e feche o jogo. Os arquivos ficam na pasta Debug.", "Play while recording, repeat the problem and close the game. The files go to the Debug folder."));
     if (button(MAIN_X, y + 46, 280, 34, T("Jogar gravando para depuração", "Play while recording"), 0)) ui->action = UI_PLAY_DEBUG;
-}
-
-static void page_mods(Ui *ui, float y)
-{
-    (void)ui;
-    text(F_REG, 13.5f, MAIN_X, y + 20, C_MUTED, 0, T("Mudanças opcionais no jogo. Desligadas, o jogo fica como o original (com as correções).", "Optional changes to the game. Turned off, the game plays like the original (with the fixes)."));
-    y += 46;
-    section(y, T("JOGO", "GAME"), NULL, 0, ui);
-    y += 12;
-    row(y, T("Evoluções expandidas", "Expanded evolutions"), dw_cfg.new_species ? T("Sempre ligadas no modo Expandido", "Always on in the Expanded mode") :
-        T("Digimon que eram só inimigos viram parceiros, e existe o nível Mega", "Digimon that were only enemies can be raised, and there is a Mega level"));
-    if (dw_cfg.new_species) segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, 1);
-    else dw_cfg.mod_expanded = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_expanded);
-    y += 50;
-    row(y, T("Digimon 3D no cenário", "3D Digimon in the scenery"), T("Digimon que o jogo desenha como figura plana viram o modelo 3D", "Digimon the game draws as flat pictures use their 3D models"));
-    dw_cfg.mod_sprite_npcs = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_sprite_npcs);
-    y += 50;
-    row(y, T("Bonus Try com super ajuda", "Bonus Try super help"), T("Roletas procuram o símbolo certo na volta toda (do Vicen04)", "Reels look for the right symbol all the way round (by Vicen04)"));
-    dw_cfg.mod_bonus_super = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_bonus_super);
-    y += 70;
-    section(y, T("CONTROLES E TESTES", "CONTROLS AND TESTS"), NULL, 0, ui);
-    y += 12;
-    row(y, T("Correr no R1", "Run with R1"), T("Segurar R1 no mapa corre; andar devagar passa para o R2", "Hold R1 in the field to run; slow walk moves to R2"));
-    dw_cfg.mod_run = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_run);
-    y += 50;
-    row(y, T("Velocidade da batalha no R2", "Battle speed with R2"), T("R2 na batalha alterna entre x1 e x2", "R2 in battle switches between x1 and x2"));
-    dw_cfg.mod_battle_speed = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_battle_speed);
-    y += 50;
-    row(y, T("Painel de testes (F1)", "Test panel (F1)"), T("Abas a mais no F1: stats, evolução, teleporte, tempo, itens e dinheiro", "More groups in F1: stats, evolution, teleport, time, items and money"));
-    dw_cfg.mod_test_panel = segmented(MAIN_X + MAIN_W, y + 10, onoff, 2, dw_cfg.mod_test_panel);
 }
 
 static const char *update_error(int code)
@@ -799,12 +916,57 @@ static void update_row(Ui *ui, float y)
     } else if (button(MAIN_X + MAIN_W - bw, y + 10, bw, 34, T("Verificar agora", "Check now"), 0)) ui->action = UI_UPDATE_CHECK;
 }
 
+static void tab_interface(Ui *ui, float y)
+{
+    section(y, T("MENU INICIAL", "LAUNCHER"), NULL);
+    y = lang_row(y + 8) - 16;
+    row(y, T("Mostrar este menu ao abrir o jogo", "Show this menu when the game starts"), T("Desligado, segure Shift ao abrir para ver o menu", "When off, hold Shift on start to see the menu"));
+    dw_cfg.show_launcher = segmented(MAIN_X + MAIN_W, y + 10, noyes, 2, dw_cfg.show_launcher);
+    y += ROW_H + 24;
+    section(y, T("ATUALIZAÇÕES", "UPDATES"), NULL);
+    update_row(ui, y + 8);
+}
+
+static void page_settings(Ui *ui, float y)
+{
+    static const char *const tabs_l[2][UI_NTABS] = { { "Jogo", "Vídeo", "Gráficos", "Áudio", "Controles", "Mods", "Interface" },
+        { "Game", "Video", "Graphics", "Audio", "Controls", "Mods", "Interface" } };
+    const char *const *tabs = tabs_l[dw_ui_en];
+    float x = MAIN_X + 36, by = 84, h = 36, gap = MAIN_W - 72;
+    int i;
+    if (!ui->capturing && IN->tab_prev) ui->tab = (ui->tab + UI_NTABS - 1) % UI_NTABS;
+    if (!ui->capturing && IN->tab_next) ui->tab = (ui->tab + 1) % UI_NTABS;
+    rrect(MAIN_X, by, MAIN_W, h, 8, C_SIDE, 255);
+    for (i = 0; i < 2; i++) {   /* Q and W: previous and next */
+        float kx = i ? MAIN_X + MAIN_W - 36 : MAIN_X;
+        int hv = hover(kx, by, 36, h);
+        text(F_BOLD, 14, kx + 18, by + 23, hv ? C_TEXT : C_YELLOW, 1, i ? "W" : "Q");
+        if (hv && IN->mclick) { ui->tab = (ui->tab + (i ? 1 : UI_NTABS - 1)) % UI_NTABS; ui->capturing = 0; }
+    }
+    for (i = 0; i < UI_NTABS; i++) gap -= text_w(F_MED, 14, tabs[i]);
+    gap /= UI_NTABS;
+    for (i = 0; i < UI_NTABS; i++) {
+        float w = text_w(F_MED, 14, tabs[i]) + gap;
+        int hv = hover(x, by, w, h);
+        if (hv && IN->mclick) { ui->tab = i; ui->capturing = 0; }
+        if (ui->tab == i) { rrect(x, by, w, h, 0, C_PANEL2, 255); rrect(x, by + h - 3, w, 3, 0, C_YELLOW, 255); }
+        text(F_MED, 14, x + w / 2, by + 23, ui->tab == i || hv ? C_TEXT : C_MUTED, 1, tabs[i]);
+        x += w;
+    }
+    switch (ui->tab) {
+    case UI_TAB_GAME: tab_game(ui, y); break;
+    case UI_TAB_VIDEO: tab_video(y); break;
+    case UI_TAB_GRAPHICS: tab_graphics(y); break;
+    case UI_TAB_AUDIO: tab_audio(ui, y); break;
+    case UI_TAB_CONTROLS: page_controls(ui, y - 4); break;
+    case UI_TAB_MODS: tab_mods(y); break;
+    default: tab_interface(ui, y); break;
+    }
+}
+
 static void page_about(Ui *ui, float y)
 {
     char s[160];
-    y = lang_row(y) - 16;
-    update_row(ui, y);
-    y += 78;
     snprintf(s, sizeof s, T("Port nativo para Windows · versão %s", "Native port for Windows · version %s"), ui->version);
     text(F_BOLD, 17, MAIN_X, y + 6, C_TEXT, 0, s);
     text(F_REG, 13.5f, MAIN_X, y + 36, C_MUTED, 0, T("O código vem da decompilação jype0/dw_decomp, com 60 fps e correções do dw1horizon.", "The code comes from the jype0/dw_decomp decompilation, with 60 fps and fixes from dw1horizon."));
@@ -816,7 +978,7 @@ static void page_about(Ui *ui, float y)
     text(F_REG, 13, MAIN_X + 22, y + 52, C_CYAN, 0, ui->url);
     if (button(MAIN_X + MAIN_W - 150, y + 18, 130, 34, T("Abrir", "Open"), 0)) ui->action = UI_OPEN_URL;
     y += 96;
-    section(y, T("ATALHOS NO JOGO", "IN-GAME SHORTCUTS"), NULL, 0, ui);
+    section(y, T("ATALHOS NO JOGO", "IN-GAME SHORTCUTS"), NULL);
     text(F_REG, 13.5f, MAIN_X, y + 30, C_TEXT, 0, T("F1 ou Select  configurações     Alt+Enter  tela cheia     F12  foto da tela     Shift ao abrir  este menu", "F1 or Select  settings     Alt+Enter  fullscreen     F12  screenshot     Shift on start  this menu"));
     y += 38;
     text(F_REG, 11.5f, MAIN_X, y + 20, C_DIM, 0, T("Digimon World © Bandai. Fontes Poppins e Archivo Black (SIL Open Font License).", "Digimon World © Bandai. Poppins and Archivo Black fonts (SIL Open Font License)."));
@@ -849,7 +1011,7 @@ static void logo(float x, float y, float w, float h, float r)
 void ui_init(Ui *ui)
 {
     memset(ui, 0, sizeof *ui);
-    ui->page = UI_PAGE_PLAY;
+    ui->page = UI_PAGE_HOME;
     ui->rom_focus = -1;
     ui->version = "";
     ui->url = "";
@@ -857,10 +1019,20 @@ void ui_init(Ui *ui)
 
 void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *in)
 {
-    int i;
+    int i, was_capturing = ui->capturing, was_focus = ui->rom_focus;
     float y;
+    const UiInput *real = in;
+    UiInput masked;
+    int menu = ui->more;
+    if (menu) {   /* the open menu takes the mouse and the keys; the page under it gets nothing */
+        double t = in->time;
+        memset(&masked, 0, sizeof masked);
+        masked.mx = masked.my = -1000; masked.time = t;
+        in = &masked;
+    }
     fonts_init();
     FB = fb; FW = fw; FH = fh; S = scale; IN = in;
+    if (ui->page != UI_PAGE_FILES) ui->rom_focus = was_focus = -1;
     clip_y0 = 0; clip_y1 = 1e9f;
     ui->action = UI_NONE;
     for (i = 0; i < fw * fh; i++) fb[i] = 0xFF000000u | C_BG;
@@ -882,7 +1054,7 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
         else if (hv) rrect(10, iy, 200, 40, 9, 0x112438, 255);
         icon(i, 26, iy + 12, sel ? C_YELLOW : (hv ? C_TEXT : C_MUTED));
         text(sel ? F_BOLD : F_MED, 15, 54, iy + 26, sel || hv ? C_TEXT : C_MUTED, 0, page_names[i]);
-        if (hv && in->mclick) ui->page = i;
+        if (hv && in->mclick) { ui->page = i; ui->drag = 0; }
     }
     /* cards in the sidebar footer */
     {
@@ -896,8 +1068,8 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
 
     /* cabecalho */
     text(F_BOLD, 30, MAIN_X, 66, C_TEXT, 0, page_names[ui->page]);
+    if (ui->page != UI_PAGE_SETTINGS) {   /* there, the tabs take this place */
     text(F_REG, 13.5f, MAIN_X, 92, C_MUTED, 0, T("Digimon World  ·  PlayStation (EUA, SLUS-01032)", "Digimon World  ·  PlayStation (US, SLUS-01032)"));
-    {
         float x = MAIN_X;
         char s[160];
         dot(x, 108, ui->data_ok ? C_GREEN : C_RED, 0);
@@ -913,72 +1085,77 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
     /* conteudo */
     y = 150;
     switch (ui->page) {
-    case UI_PAGE_PLAY: page_play(ui, y); break;
-    case UI_PAGE_IMAGE: page_image(ui, y + 14); break;
-    case UI_PAGE_SOUND: page_sound(ui, y + 14); break;
-    case UI_PAGE_CONTROLS: page_controls(ui, y + 2); break;
+    case UI_PAGE_HOME: page_home(ui, y - 6); break;
+    case UI_PAGE_SETTINGS: page_settings(ui, y + 2); break;
+    case UI_PAGE_FILES: page_files(ui, y + 2); break;
     case UI_PAGE_SAVES: page_saves(ui, y); break;
-    case UI_PAGE_MODS: page_mods(ui, y + 14); break;
     default: page_about(ui, y + 10); break;
-    }
-
-    /* text field of the ROM path */
-    if (ui->rom_focus >= 0 && ui->rom_focus < ui->nrom && !ui->installing) {
-        char *pth = ui->rom[ui->rom_focus].path;
-        size_t l = strlen(pth);
-        int changed = 0;
-        if (in->text[0]) {
-            size_t k = strlen(in->text);
-            if (l + k < sizeof ui->rom[0].path) { memcpy(pth + l, in->text, k + 1); changed = 1; }
-        }
-        if (in->key_back && l > 0) {
-            do l--; while (l > 0 && ((unsigned char)pth[l] & 0xC0) == 0x80);
-            pth[l] = 0; changed = 1;
-        }
-        if (changed) { ui->action = UI_ROM_CHANGED; ui->rom_act = ui->rom_focus; }
     }
 
     /* rodape */
     rrect(220, UI_H - 62, UI_W - 220, 1, 0, C_LINE, 255);
     {
-        int hv = hover(MAIN_X, UI_H - 44, 300, 28);
-        rrect_border(MAIN_X, UI_H - 40, 20, 20, 5, 1.6f, dw_cfg.show_launcher ? C_YELLOW : C_MUTED,
-                     dw_cfg.show_launcher ? C_YELLOW : C_BG, 255);
-        if (dw_cfg.show_launcher) {
-            line(MAIN_X + 5, UI_H - 30.5f, MAIN_X + 8.5f, UI_H - 26.5f, 2.2f, C_DARK);
-            line(MAIN_X + 8.5f, UI_H - 26.5f, MAIN_X + 15, UI_H - 34, 2.2f, C_DARK);
-        }
-        text(F_REG, 13, MAIN_X + 30, UI_H - 25, hv ? C_TEXT : C_MUTED, 0, T("Mostrar este menu ao abrir o jogo", "Show this menu when the game starts"));
-        if (hv && in->mclick) dw_cfg.show_launcher = !dw_cfg.show_launcher;
+        float w = text(F_REG, 13, MAIN_X, UI_H - 25, C_MUTED, 0, T("Modo de jogo", "Game mode"));
+        text(F_BOLD, 13.5f, MAIN_X + w + 8, UI_H - 25, C_YELLOW, 0, mode_name(dw_mode_current()));
     }
     if (button(UI_W - 32 - 190 - 110, UI_H - 52, 100, 42, T("Sair", "Quit"), 0)) ui->action = UI_QUIT;
     {
         float bx = UI_W - 32 - 190, by = UI_H - 52;
         int hv = hover(bx, by, 190, 42);
         if (must_install(ui)) {   /* the big button is Install until everything the mode needs exists */
-            int can = roms_ready(ui) && !ui->installing;
+            int can = can_install(ui) || (!ui->installing && ui->page != UI_PAGE_FILES);   /* without the discs, it goes to where they are asked for */
             char lb[48];
             if (can) rrect_grad(bx, by, 190, 42, 10, hv ? 0xFFD54A : C_YELLOW, hv ? 0xFF8C2A : C_ORANGE);
             else rrect(bx, by, 190, 42, 10, C_PANEL2, 255);
             if (ui->installing) snprintf(lb, sizeof lb, T("Instalando %d%%", "Installing %d%%"), ui->inst_pct);
-            else snprintf(lb, sizeof lb, "%s", T("Instalar", "Install"));
+            else snprintf(lb, sizeof lb, "%s", !can_install(ui) && ui->page != UI_PAGE_FILES ? T("Indicar os discos", "Add the discs") : T("Instalar", "Install"));
             text(F_BOLD, 16, bx + 95, by + 27, can ? C_DARK : C_DIM, 1, lb);
-            if (can && clicked(bx, by, 190, 42)) ui->action = UI_INSTALL;
+            if (can && clicked(bx, by, 190, 42)) {
+                if (can_install(ui)) ui->action = UI_INSTALL;
+                else ui->page = UI_PAGE_FILES;
+            }
         } else {
         int off = ui->up_state == UP_DOWNLOADING;   /* the update is about to close the launcher */
-        if (off) rrect(bx, by, 190, 42, 10, C_PANEL2, 255);
-        else rrect_grad(bx, by, 190, 42, 10, hv ? 0xFFD54A : C_YELLOW, hv ? 0xFF8C2A : C_ORANGE);
-        tri(bx + 62, by + 14, bx + 62, by + 28, bx + 74, by + 21, off ? C_DIM : C_DARK);
-        text(F_BOLD, 16, bx + 84, by + 27, off ? C_DIM : C_DARK, 0, T("Jogar", "Play"));
-        if (clicked(bx, by, 190, 42)) ui->action = UI_PLAY;
+        float w = off ? 190 : 146, mx = bx + w + 3, tx = bx + w / 2 - 33;   /* Play and, beside it, the button of the other ways to play */
+        if (off) rrect(bx, by, w, 42, 10, C_PANEL2, 255);
+        else {
+            int hm = hover(mx, by, 41, 42) || menu;
+            hv = hover(bx, by, w, 42);
+            rrect_grad(bx, by, w, 42, 10, hv ? 0xFFD54A : C_YELLOW, hv ? 0xFF8C2A : C_ORANGE);
+            rrect_grad(mx, by, 41, 42, 10, hm ? 0xFFD54A : C_YELLOW, hm ? 0xFF8C2A : C_ORANGE);
+            line(mx + 14.5f, by + 24, mx + 20.8f, by + 17.5f, 2.4f, C_DARK);
+            line(mx + 20.2f, by + 17.5f, mx + 26.5f, by + 24, 2.4f, C_DARK);
+            if (clicked(mx, by, 41, 42)) ui->more = 1;
+        }
+        tri(tx, by + 14, tx, by + 28, tx + 12, by + 21, off ? C_DIM : C_DARK);
+        text(F_BOLD, 16, tx + 22, by + 27, off ? C_DIM : C_DARK, 0, T("Jogar", "Play"));
+        if (clicked(bx, by, w, 42)) ui->action = UI_PLAY;
         }
     }
-    if (!ui->capturing) {
-        if (!must_install(ui) && ui->rom_focus < 0 && (in->key_enter || in->pad_start)) ui->action = UI_PLAY;
-        else if (must_install(ui) && ui->rom_focus >= 0 && in->key_enter) ui->rom_focus = -1;
-        else if (must_install(ui) && in->key_enter && roms_ready(ui) && !ui->installing) ui->action = UI_INSTALL;
+    if (was_focus >= 0) {   /* the path field has the keyboard */
+        if (in->key_enter || in->key_esc) ui->rom_focus = -1;
+    } else if (!was_capturing) {
+        if (!must_install(ui) && (in->key_enter || in->pad_start)) ui->action = UI_PLAY;
+        else if (must_install(ui) && in->key_enter && can_install(ui)) ui->action = UI_INSTALL;
         if (in->key_esc) ui->action = UI_QUIT;
     }
+    if (menu) {   /* only with the button on Play: an install or an update closes it */
+        float w = 330, h = 62, x = UI_W - 32 - w, my = UI_H - 52 - h - 8;
+        int hv;
+        IN = real;
+        hv = hover(x + 5, my + 5, w - 10, h - 10);
+        if (must_install(ui) || ui->up_state == UP_DOWNLOADING) ui->more = 0;
+        else {
+            rrect_border(x, my, w, h, 10, 1, C_MUTED, C_PANEL, 255);
+            if (hv) rrect(x + 5, my + 5, w - 10, h - 10, 7, 0x274E6C, 255);
+            rrect(x + 20, my + 25, 12, 12, 6, C_RED, 255);
+            text(F_MED, 14, x + 46, my + 27, C_TEXT, 0, T("Jogar gravando para depuração", "Play while recording"));
+            text(F_REG, 12, x + 46, my + 45, C_MUTED, 0, T("Para relatar um problema (pasta Debug)", "To report a problem (Debug folder)"));
+            if ((real->mclick && hv) || real->key_enter) ui->action = UI_PLAY_DEBUG;
+            if (real->mclick || real->key_enter || real->key_esc) ui->more = 0;
+        }
+    }
+    dw_mode_keep_custom();
 }
 
 /* ---------- F1 panel ----------

@@ -150,7 +150,7 @@ static int SDLCALL install_thread(void *arg)
     return 0;
 }
 
-/* discs asked for now: the game's until it is installed, then the ones that the new Digimon need */
+/* disc of each row of the Files page: the game, then the ones that the new Digimon need */
 static int rom_disc[UI_MAXROM];
 
 static char browse_path[1100];
@@ -179,27 +179,55 @@ static void rom_validate(Ui *ui, int i)
     char p[1100];
     snprintf(p, sizeof p, "%s", ui->rom[i].path);
     clean_path(p);
+    snprintf(dw_cfg.disc_path[rom_disc[i]], sizeof dw_cfg.disc_path[0], "%s", p);
     if (!p[0]) { ui->rom[i].state = 0; return; }
     r = dw_disc_check(rom_disc[i], p);
     ui->rom[i].state = r == 0 ? 1 : (r == 3 ? 3 : 2);
 }
 
-static void ask_discs(Ui *ui, const char *species, SDL_Window *win)
+static void list_discs(Ui *ui)
 {
-    int i;
-    ui->need_species = ui->data_ok && dw_cfg.new_species && !dw_species_ready(species);
-    ui->nrom = 0; ui->inst_err = 0;
+    int i, k;
+    ui->nrom = 0;
     for (i = 0; i < DW_N_DISCS; i++) {
-        int k = ui->nrom;
-        if (ui->data_ok ? !ui->need_species || i == DW_DISC_DW1 || !dw_conv_needs[i] : i != DW_DISC_DW1) continue;
+        if (i != DW_DISC_DW1 && !dw_conv_needs[i]) continue;
+        k = ui->nrom++;
         rom_disc[k] = i;
         ui->rom[k].title = dw_discs[i].title; ui->rom[k].serial = dw_discs[i].serial;
-        snprintf(ui->rom[k].path, sizeof ui->rom[k].path, "%s", i == DW_DISC_DW1 ? "" : dw_cfg.disc_path[i - 1]);
-        ui->nrom++;
+        snprintf(ui->rom[k].path, sizeof ui->rom[k].path, "%s", dw_cfg.disc_path[i]);
         rom_validate(ui, k);
     }
-    ui->rom_focus = ui->nrom ? 0 : -1;
-    if (ui->nrom) SDL_StartTextInput(win); else SDL_StopTextInput(win);
+}
+
+/* installs the game or, when it is there, the new Digimon; NULL = something is missing */
+static SDL_Thread *install_start(Ui *ui, const char *folder, const char *species)
+{
+    SDL_PropertiesID pr;
+    SDL_Thread *t;
+    int k;
+    memset(&job, 0, sizeof job);
+    job.is_species = ui->data_ok;
+    if (job.is_species ? ui->species_ok : ui->rom[0].state != 1) return NULL;
+    for (k = 0; k < ui->nrom; k++) {
+        if (job.is_species && k && ui->rom[k].state != 1) return NULL;
+        snprintf(job.image[rom_disc[k]], sizeof job.image[0], "%s", ui->rom[k].path);
+        clean_path(job.image[rom_disc[k]]);
+    }
+    snprintf(job.out, sizeof job.out, "%s/DigimonWorld.dat", folder);
+    if (job.is_species) {
+        snprintf(job.image[DW_DISC_DW1], sizeof job.image[0], "%s", job.out);
+        snprintf(job.out, sizeof job.out, "%s", species);
+    }
+    dw_inst_pct = 0;
+    ui->installing = 1; ui->inst_pct = 0; ui->inst_err = 0; ui->rom_focus = -1;
+    pr = SDL_CreateProperties();   /* the scripts of the converter need more stack than the default */
+    SDL_SetPointerProperty(pr, SDL_PROP_THREAD_CREATE_ENTRY_FUNCTION_POINTER, (void *)install_thread);
+    SDL_SetStringProperty(pr, SDL_PROP_THREAD_CREATE_NAME_STRING, "install");
+    SDL_SetNumberProperty(pr, SDL_PROP_THREAD_CREATE_STACKSIZE_NUMBER, 8 << 20);
+    t = SDL_CreateThreadWithProperties(pr);
+    SDL_DestroyProperties(pr);
+    if (!t) { ui->installing = 0; ui->inst_err = 4; }
+    return t;
 }
 
 /* updates: one thread at a time, first to look for a version, later to download it */
@@ -238,7 +266,7 @@ int dw_launcher_run(const char *ini_path, int data_ok)
     Child child;
     SDL_Thread *inst_thr = NULL, *up_thr = NULL;
     char folder[1024], species[1100];
-    int mode;
+    int mode, typing = 0;
     Ui ui;
 
     SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON, "1");
@@ -262,15 +290,17 @@ int dw_launcher_run(const char *ini_path, int data_ok)
     ui.version = DW_VERSION;
     ui.url = REPO_URL;
     ui.data_ok = data_ok;
-    card_info(&ui);
     snprintf(folder, sizeof folder, "%s", ini_path);
     {
         char *a = strrchr(folder, '/'), *b = strrchr(folder, '\\\\'), *sl = a > b ? a : b;
         if (sl) *sl = 0; else snprintf(folder, sizeof folder, ".");
     }
     snprintf(species, sizeof species, "%s/New Digimon", folder);
-    ask_discs(&ui, species, win);
+    if (dw_cfg_fresh) { dw_mode_set(DW_MODE_ORIGINAL); dw_cfg_fresh = 0; dw_config_save(ini_path); }
+    ui.species_ok = dw_species_ready(species);
+    list_discs(&ui);
     mode = dw_cfg.new_species;
+    card_info(&ui);
     snprintf(upd.folder, sizeof upd.folder, "%s", folder);
     if (dw_cfg.check_updates) up_thr = update_start(&ui, 0);
 
@@ -293,8 +323,24 @@ int dw_launcher_run(const char *ini_path, int data_ok)
                 if (strlen(in.text) + strlen(e.text.text) < sizeof in.text) strcat(in.text, e.text.text);
                 break;
             case SDL_EVENT_KEY_DOWN:
-                if (e.key.scancode == SDL_SCANCODE_BACKSPACE) in.key_back = 1;
-                if (e.key.scancode == SDL_SCANCODE_V && (e.key.mod & SDL_KMOD_CTRL)) {
+                switch (e.key.scancode) {
+                case SDL_SCANCODE_BACKSPACE: in.key_back = 1; break;
+                case SDL_SCANCODE_DELETE: in.key_del = 1; break;
+                case SDL_SCANCODE_LEFT: in.key_left = 1; break;
+                case SDL_SCANCODE_RIGHT: in.key_right = 1; break;
+                case SDL_SCANCODE_HOME: in.key_home = 1; break;
+                case SDL_SCANCODE_END: in.key_end = 1; break;
+                default: break;
+                }
+                if (e.key.mod & SDL_KMOD_CTRL) {   /* by letter, not by position: AZERTY has A somewhere else */
+                    if (e.key.key == SDLK_A) in.key_all = 1;
+                    if (e.key.key == SDLK_C) in.key_copy = 1;
+                    if (e.key.key == SDLK_X) in.key_cut = 1;
+                } else if (!e.key.repeat) {
+                    if (e.key.key == SDLK_Q) in.tab_prev = 1;
+                    if (e.key.key == SDLK_W) in.tab_next = 1;
+                }
+                if (e.key.key == SDLK_V && (e.key.mod & SDL_KMOD_CTRL)) {
                     char *cb = SDL_GetClipboardText();
                     if (cb && strlen(in.text) + strlen(cb) < sizeof in.text) strcat(in.text, cb);
                     SDL_free(cb);
@@ -311,6 +357,8 @@ int dw_launcher_run(const char *ini_path, int data_ok)
             case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
                 if (ui.capturing && ui.cap_pad) padname = pad_cfg_name(e.gbutton.button);
                 else if (e.gbutton.button == SDL_GAMEPAD_BUTTON_START) in.pad_start = 1;
+                else if (e.gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) in.tab_prev = 1;
+                else if (e.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) in.tab_next = 1;
                 break;
             case SDL_EVENT_GAMEPAD_AXIS_MOTION:
                 if (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER || e.gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) {
@@ -341,6 +389,7 @@ int dw_launcher_run(const char *ini_path, int data_ok)
         snprintf(ui.pad_name, sizeof ui.pad_name, "%s", pad && SDL_GetGamepadName(pad) ? SDL_GetGamepadName(pad) : "");
         SDL_GetMouseState(&in.mx, &in.my);
         in.mdown = mdown;
+        in.shift = (SDL_GetModState() & SDL_KMOD_SHIFT) != 0;
         in.key_name = keyname[0] ? keyname : NULL;
         in.pad_name = padname;
         in.time = (double)SDL_GetTicks() / 1000.0;
@@ -356,14 +405,20 @@ int dw_launcher_run(const char *ini_path, int data_ok)
         }
         if (browse_ready) {   /* the file dialog answered */
             browse_ready = 0;
-            if (browse_rom < ui.nrom) { snprintf(ui.rom[browse_rom].path, sizeof ui.rom[0].path, "%s", browse_path); rom_validate(&ui, browse_rom); ui.inst_err = 0; }
+            if (browse_rom < ui.nrom) { snprintf(ui.rom[browse_rom].path, sizeof ui.rom[0].path, "%s", browse_path); ui.rom_focus = -1; rom_validate(&ui, browse_rom); ui.inst_err = 0; }
         }
         if (ui.installing) {
             ui.inst_pct = dw_inst_pct;
             if (job.done) {
                 SDL_WaitThread(inst_thr, NULL);
                 ui.installing = 0;
-                if (job.rc == 0) { ui.data_ok = 1; ask_discs(&ui, species, win); ui.message[0] = 0; if (job.is_species) dw_config_save(ini_path); }
+                inst_thr = NULL;
+                if (job.rc == 0) {
+                    ui.data_ok = 1; ui.message[0] = 0;
+                    ui.species_ok = dw_species_ready(species);
+                    dw_config_save(ini_path);
+                    if (!job.is_species && dw_cfg.new_species) inst_thr = install_start(&ui, folder, species);   /* the new Digimon too, if their discs are there */
+                }
                 else ui.inst_err = job.rc;
             }
         }
@@ -384,8 +439,13 @@ int dw_launcher_run(const char *ini_path, int data_ok)
         }
         ui_frame(&ui, fb, pw, ph, scale, &in);
         if (ui.up_state == UP_DOWNLOADING && (ui.action == UI_PLAY || ui.action == UI_PLAY_DEBUG || ui.action == UI_INSTALL)) ui.action = UI_NONE;
-        if (mode != dw_cfg.new_species) { mode = dw_cfg.new_species; ask_discs(&ui, species, win); card_info(&ui); }
-        if ((!ui.data_ok || ui.need_species) && (ui.action == UI_PLAY || ui.action == UI_PLAY_DEBUG)) ui.action = UI_NONE;
+        if (mode != dw_cfg.new_species) { mode = dw_cfg.new_species; ui.inst_err = 0; card_info(&ui); }
+        if (typing != (ui.rom_focus >= 0)) {
+            typing = !typing;
+            if (typing) SDL_StartTextInput(win); else SDL_StopTextInput(win);
+        }
+        if (ui.clip[0]) { SDL_SetClipboardText(ui.clip); ui.clip[0] = 0; }
+        if ((!ui.data_ok || (dw_cfg.new_species && !ui.species_ok)) && (ui.action == UI_PLAY || ui.action == UI_PLAY_DEBUG)) ui.action = UI_NONE;
         switch (ui.action) {
         case UI_ROM_CHANGED: ui.inst_err = 0; rom_validate(&ui, ui.rom_act); break;
         case UI_ROM_BROWSE: {
@@ -394,36 +454,7 @@ int dw_launcher_run(const char *ini_path, int data_ok)
             SDL_ShowOpenFileDialog(browse_cb, NULL, win, filt, 2, NULL, false);
             break; }
         case UI_INSTALL:
-            if (!ui.installing && ui.nrom > 0) {
-                SDL_PropertiesID pr;
-                int k, ready = 1;
-                memset(&job, 0, sizeof job);
-                job.is_species = ui.data_ok;
-                for (k = 0; k < ui.nrom; k++) {
-                    char p[1100];
-                    int d = rom_disc[k];
-                    snprintf(p, sizeof p, "%s", ui.rom[k].path);
-                    clean_path(p);
-                    snprintf(job.image[d], sizeof job.image[d], "%s", p);
-                    if (d != DW_DISC_DW1) snprintf(dw_cfg.disc_path[d - 1], sizeof dw_cfg.disc_path[0], "%s", p);
-                    ready &= ui.rom[k].state == 1;
-                }
-                if (!ready) break;
-                snprintf(job.out, sizeof job.out, "%s/DigimonWorld.dat", folder);
-                if (job.is_species) {
-                    snprintf(job.image[DW_DISC_DW1], sizeof job.image[0], "%s", job.out);
-                    snprintf(job.out, sizeof job.out, "%s", species);
-                }
-                dw_inst_pct = 0;
-                ui.installing = 1; ui.inst_pct = 0; ui.inst_err = 0;
-                pr = SDL_CreateProperties();   /* the scripts of the converter need more stack than the default */
-                SDL_SetPointerProperty(pr, SDL_PROP_THREAD_CREATE_ENTRY_FUNCTION_POINTER, (void *)install_thread);
-                SDL_SetStringProperty(pr, SDL_PROP_THREAD_CREATE_NAME_STRING, "install");
-                SDL_SetNumberProperty(pr, SDL_PROP_THREAD_CREATE_STACKSIZE_NUMBER, 8 << 20);
-                inst_thr = SDL_CreateThreadWithProperties(pr);
-                SDL_DestroyProperties(pr);
-                if (!inst_thr) { ui.installing = 0; ui.inst_err = 4; }
-            }
+            if (!ui.installing) inst_thr = install_start(&ui, folder, species);
             break;
         case UI_PLAY:
         case UI_PLAY_DEBUG: {   /* the second one is "play while recording for debugging" */
@@ -455,7 +486,7 @@ int dw_launcher_run(const char *ini_path, int data_ok)
         SDL_RenderTexture(ren, tex, NULL, NULL);
         SDL_RenderPresent(ren);
     }
-    if (result == 1) dw_config_save(ini_path);
+    dw_config_save(ini_path);   /* closing the window keeps the choices too */
     if (pad) SDL_CloseGamepad(pad);
     if (tex) SDL_DestroyTexture(tex);
     free(fb);

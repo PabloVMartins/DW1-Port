@@ -23,14 +23,14 @@ Experimental, mas jogável do começo ao fim do que já foi testado:
   sobre um SPU emulado (24 vozes ADPCM, ADSR, reverb);
 - vídeos STR (MDEC + áudio XA), memory card em arquivo `.mcd` (formato dos emuladores),
   teclado e controle (SDL3);
-- menu inicial (imagem, som, controles, saves, mods) e instalação na primeira vez (o menu pede o disco e copia os dados)
+- menu inicial (modos de jogo, ajustes, arquivos dos discos, saves) e instalação na primeira vez (o menu pede o disco e copia os dados)
   do usuário.
 
 Comportamentos do PS1 dos quais o jogo depende e que o port emula: leituras e escritas em
 ponteiros nulos (no PS1 o endereço 0 é RAM), divisão por zero (resultado do MIPS em vez de
 exceção) e endereços fixos de RAM (janela de 2 MB em `0x80000000`).
 
-### Mods (opcionais, na aba Mods do menu)
+### Adições (opcionais, em Ajustes no menu: abas Jogo e Mods)
 
 - **Evoluções expandidas:** 23 Digimon que o jogo original só usa como inimigos podem ser criados
   (Tentomon, Myotismon, WaruMonzaemon...), com requisitos próprios, e existe um nível **Mega** depois do
@@ -45,9 +45,9 @@ exceção) e endereços fixos de RAM (janela de 2 MB em `0x80000000`).
 
 ## Jogar
 
-Rode o instalador (`Instalar Digimon World.exe`) e abra o jogo. Na primeira vez o menu abre direto, com o
-Jogar desabilitado, e pede o disco de cada jogo necessário (hoje só o Digimon World, EUA): cole o caminho da
-imagem (`.bin`/`.cue`/`.img`/`.iso`) ou use Procurar e aperte **Instalar**. Os dados são copiados uma vez para
+Rode o instalador (`Instalar Digimon World.exe`) e abra o jogo. Na primeira vez, escolha o modo
+e abra a página **Arquivos**: cole ou edite o caminho da imagem de cada disco (`.bin`/`.cue`/`.img`/`.iso`), ou use
+Procurar, e aperte **Instalar**. Só o Digimon World (EUA) é obrigatório. Os dados são copiados uma vez para
 `DigimonWorld.dat`; ao terminar, o botão vira **Jogar**.
 Ou rode direto com a imagem:
 
@@ -55,7 +55,7 @@ Ou rode direto com a imagem:
 DigimonWorld.exe "caminho\Digimon World.bin" [--no-sound] [--no-videos] [--card arquivo.mcd]
 ```
 
-Depuração: na aba Saves do menu, **"Jogar gravando para depuração"** grava os controles, o log
+Depuração: na seta ao lado do botão Jogar (e na aba Saves), **"Jogar gravando para depuração"** grava os controles, o log
 e o memory card do começo na pasta `Debug`. `--record inputs.txt` grava os controles
 quadro a quadro e `--replay` repete a partida, com as configurações e as ações do painel de testes, em uma cópia
 do memory card (formato e cenários de teste: [docs/RECORDINGS.md](docs/RECORDINGS.md), em inglês);
@@ -63,13 +63,13 @@ do memory card (formato e cenários de teste: [docs/RECORDINGS.md](docs/RECORDIN
 
 ### Atualizações
 
-Ao abrir, o menu consulta os releases deste repositório. Se houver uma versão nova, **Atualizar** baixa o instalador, confere o SHA-256 com o que o GitHub publica, instala na mesma pasta e abre o menu de novo. Saves, configurações e dados do jogo são mantidos. Dá para desligar na aba Sobre (`check_updates = 0` no `DigimonWorld.ini`).
+Ao abrir, o menu consulta os releases deste repositório. Se houver uma versão nova, **Atualizar** baixa o instalador, confere o SHA-256 com o que o GitHub publica, instala na mesma pasta e abre o menu de novo. Saves, configurações e dados do jogo são mantidos. Dá para desligar em Ajustes > Interface (`check_updates = 0` no `DigimonWorld.ini`).
 
 Para um release ser oferecido, a tag precisa ser `v<versão>` e ele precisa ter o arquivo `Install_Digimon_World_<versão>.zip` com o instalador dentro (pre-releases valem, rascunhos não). O código está em `src/platform/updater.c`; `tests/test_updater.sh` testa sem usar a rede.
 
 ### Digimon novos
 
-O launcher tem dois modos, escolhidos na página **Jogar**. O **Original** tem só os Digimon do disco de Digimon World. O **Expandido** acrescenta Digimon novos, feitos dos seus outros discos: na primeira vez ele pede *Digimon Rumble Arena* (EUA, SLUS-01404), *Digimon Digital Card Battle* (EUA, SLUS-01328) e *Digimon World 2* (EUA, SLUS-01193), confere os três e monta os arquivos em `New Digimon` (alguns segundos). Depois os discos não são mais necessários, a não ser que uma versão nova traga mais Digimon. O modo Expandido tem o próprio memory card, `Saves/card1_expanded.mcd`, que começa como uma cópia do `card1.mcd`; nele as evoluções expandidas ficam sempre ligadas.
+O launcher tem três modos, escolhidos na página **Início**, que também mostra o que cada um tem. O **Original** é como o jogo do PlayStation (4:3, 1x, 20 quadros por segundo, sem adições), com as correções de erros. O **Expandido** liga todas as melhorias (16:9, 4x, 60 fps, correr, velocidade da batalha, Digimon 3D, evoluções expandidas) e acrescenta Digimon novos; os mods (Bonus Try com super ajuda e painel de testes) ficam desligados. O **Custom** aparece quando você muda uma dessas opções nos Ajustes e fica guardado se você trocar de modo; volume, controles, janela e idioma não contam. Os Digimon novos são feitos dos seus outros discos: a página Arquivos pede *Digimon Rumble Arena* (EUA, SLUS-01404), *Digimon Digital Card Battle* (EUA, SLUS-01328) e *Digimon World 2* (EUA, SLUS-01193), confere os três e monta os arquivos em `New Digimon` (alguns segundos). Depois os discos não são mais necessários, a não ser que uma versão nova traga mais Digimon. O modo Expandido tem o próprio memory card, `Saves/card1_expanded.mcd`, que começa como uma cópia do `card1.mcd`; nele as evoluções expandidas ficam sempre ligadas.
 
 Nada desses jogos acompanha o port. As receitas em `converter/` têm só o que é nosso (ajustes, animações e modelos próprios, pixel art) e leem todo o resto dos discos; elas rodam em um motor JavaScript embutido (`src/platform/converter.c`), e cada arquivo é comparado com o aprovado antes de ser salvo. Sem o launcher: `DigimonWorld.exe --install-species <Digimon World> <Rumble Arena> <Digital Card Battle> <Digimon World 2> <pasta>`.
 
@@ -81,7 +81,7 @@ Aperte **F1** no teclado ou **Select** no controle durante o jogo para mudar ima
 
 ### Painel de testes
 
-Ligue o **Painel de testes** na aba Mods do menu inicial ou no grupo Extras do F1 (`test_panel = 1` no `DigimonWorld.ini`) para ter mais grupos no painel do F1 (teclado, mouse e controle). Eles só aparecem com uma partida aberta, não na tela de título. **Tab** troca de grupo, **↑/↓** escolhe a linha, **←/→** muda o valor (**Shift** = passo grande), **Enter** executa uma ação. Clique em um número para digitá-lo. Listas longas (Digimon, técnicas, mapas, itens) abrem um seletor com busca. Grupos: stats e cuidado do parceiro, evolução e técnicas, teleporte e tempo (mais flags da história), itens e dinheiro. **Quadro completo** mostra todos os Digimon no quadro sem mudar o save. **Golpe final sempre pronto** mantém cheia a barra do golpe final do parceiro nas batalhas. Evoluir e teleportar só funcionam no campo, fora de menus e cenas. As alterações valem direto no save atual.
+Ligue o **Painel de testes** em Ajustes > Mods no menu inicial ou no grupo Extras do F1 (`test_panel = 1` no `DigimonWorld.ini`) para ter mais grupos no painel do F1 (teclado, mouse e controle). Eles só aparecem com uma partida aberta, não na tela de título. **Tab** troca de grupo, **↑/↓** escolhe a linha, **←/→** muda o valor (**Shift** = passo grande), **Enter** executa uma ação. Clique em um número para digitá-lo. Listas longas (Digimon, técnicas, mapas, itens) abrem um seletor com busca. Grupos: stats e cuidado do parceiro, evolução e técnicas, teleporte e tempo (mais flags da história), itens e dinheiro. **Quadro completo** mostra todos os Digimon no quadro sem mudar o save. **Golpe final sempre pronto** mantém cheia a barra do golpe final do parceiro nas batalhas. Evoluir e teleportar só funcionam no campo, fora de menus e cenas. As alterações valem direto no save atual.
 
 ## Compilar
 
@@ -145,7 +145,7 @@ principal. Alguns comentários antigos do código e o menu do jogo ainda estão 
 
 Os leitores dos outros jogos em `converter/` foram escritos a partir dos projetos MIT listados em `converter/CREDITS.txt`; eles rodam no **quickjs-ng** (MIT) e usam o leitor de zlib do **fflate** (MIT).
 
-O mod "Bonus Try com super ajuda" (aba Mods do menu) vem do **Vicen04/Dw1DataAndPatches**.
+O mod "Bonus Try com super ajuda" (Ajustes > Mods no menu) vem do **Vicen04/Dw1DataAndPatches**.
 O ícone é um recorte de uma arte gerada pelo autor do projeto (installer/art/).
 
 O 60 fps (lógica a 20 Hz com quadros interpolados), as correções do gcc e várias correções de bugs

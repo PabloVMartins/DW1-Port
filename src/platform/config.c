@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <stddef.h>
 #include "config.h"
 
 DwConfig dw_cfg = {
@@ -36,7 +37,7 @@ DwConfig dw_cfg = {
     1,   /* mod_sprite_npcs */
     0,   /* mod_test_panel */
     0,   /* new_species */
-    { "", "", "" }, /* disc_path */
+    { "", "", "", "" }, /* disc_path */
     1,   /* check_updates */
     -1   /* language: auto */
 };
@@ -45,6 +46,45 @@ const char *const dw_cfg_button_names[DW_NBUTTONS] = {
     "up", "down", "left", "right", "x", "circle", "square", "triangle",
     "l1", "r1", "l2", "r2", "start", "select"
 };
+
+/* options that make up a mode. Volume, keys, window and the like are of the player, not of the mode */
+static const struct { const char *name; size_t at; int original, expanded; } mode_opts[DW_NMODEOPTS] = {
+#define O(name, field, o, e) { name, offsetof(DwConfig, field), o, e }
+    O("new_digimon", new_species, 0, 1), O("expanded_evolutions", mod_expanded, 0, 1), O("digimon_3d", mod_sprite_npcs, 0, 1),
+    O("run_r1", mod_run, 0, 1), O("battle_speed_r2", mod_battle_speed, 0, 1),
+    O("bonus_try_super_help", mod_bonus_super, 0, 0), O("test_panel", mod_test_panel, 0, 0),
+    O("resolution", resolution, 1, 4), O("widescreen", widescreen, 0, 1), O("smooth_60fps", smooth_60, 0, 1), O("smooth", smooth_filter, 0, 0)
+#undef O
+};
+#define OPT(k) (*(int *)((char *)&dw_cfg + mode_opts[k].at))
+int dw_cfg_fresh;
+
+int dw_mode_current(void)
+{
+    int k, o = 1, e = 1;
+    for (k = 0; k < DW_NMODEOPTS; k++) {
+        if (&OPT(k) == &dw_cfg.mod_expanded && dw_cfg.new_species) continue;   /* always on with the new Digimon */
+        o &= OPT(k) == mode_opts[k].original;
+        e &= OPT(k) == mode_opts[k].expanded;
+    }
+    return o ? DW_MODE_ORIGINAL : e ? DW_MODE_EXPANDED : DW_MODE_CUSTOM;
+}
+
+void dw_mode_set(int mode)
+{
+    int k;
+    if (mode == DW_MODE_CUSTOM && !dw_cfg.has_custom) return;
+    for (k = 0; k < DW_NMODEOPTS; k++)
+        OPT(k) = mode == DW_MODE_CUSTOM ? dw_cfg.custom[k] : mode == DW_MODE_EXPANDED ? mode_opts[k].expanded : mode_opts[k].original;
+}
+
+void dw_mode_keep_custom(void)
+{
+    int k;
+    if (dw_cfg_fresh || dw_mode_current() != DW_MODE_CUSTOM) return;
+    dw_cfg.has_custom = 1;
+    for (k = 0; k < DW_NMODEOPTS; k++) dw_cfg.custom[k] = OPT(k);
+}
 
 static void trim(char *s)
 {
@@ -59,6 +99,7 @@ void dw_config_save(const char *path)
     FILE *f = fopen(path, "w");
     int i;
     if (!f) return;
+    dw_mode_keep_custom();
     fprintf(f,
         "; Digimon World (native port) settings.\n"
         "; Edit here or in the settings window that opens before the game.\n"
@@ -120,7 +161,11 @@ void dw_config_save(const char *path)
                "; controller buttons: south, east, west, north (position, as on the PlayStation),\n"
                "; lb, rb, lt, rt, l3, r3, start, select, dpup, dpdown, dpleft, dpright\n");
     for (i = 0; i < DW_NBUTTONS; i++) fprintf(f, "%s = %s\n", dw_cfg_button_names[i], dw_cfg.pad[i]);
-    fprintf(f, "\n[discs]\n; last place of the images used by the expanded mode\nrumble_arena = %s\ndigital_card_battle = %s\ndigimon_world_2 = %s\n", dw_cfg.disc_path[0], dw_cfg.disc_path[1], dw_cfg.disc_path[2]);
+    fprintf(f, "\n[discs]\n; last place of the disc images\ndigimon_world = %s\nrumble_arena = %s\ndigital_card_battle = %s\ndigimon_world_2 = %s\n", dw_cfg.disc_path[0], dw_cfg.disc_path[1], dw_cfg.disc_path[2], dw_cfg.disc_path[3]);
+    if (dw_cfg.has_custom) {
+        fprintf(f, "\n[custom]\n; what the Custom mode of the launcher goes back to; the values in use are the ones above\n");
+        for (i = 0; i < DW_NMODEOPTS; i++) fprintf(f, "%s = %d\n", mode_opts[i].name, dw_cfg.custom[i]);
+    }
     fclose(f);
 }
 
@@ -131,7 +176,9 @@ void dw_config_load(const char *path)
     FILE *f = fopen(path, "r");
     char line[1200], sec[32] = "";
     static int once;
+    int seen = 0;
     if (!once) { dw_cfg_defaults = dw_cfg; once = 1; }
+    dw_cfg_fresh = !f;
     if (!f) { dw_config_save(path); return; }
     while (fgets(line, sizeof line, f)) {
         char *eq, *k, *v;
@@ -156,7 +203,13 @@ void dw_config_load(const char *path)
             else if (!strcmp(k, "battle_speed_r2")) dw_cfg.mod_battle_speed = n != 0;
             else if (!strcmp(k, "digimon_3d")) dw_cfg.mod_sprite_npcs = n != 0;
             else if (!strcmp(k, "test_panel")) dw_cfg.mod_test_panel = n != 0;
+        } else if (!strcmp(sec, "custom")) {
+            for (i = 0; i < DW_NMODEOPTS; i++) if (!strcmp(k, mode_opts[i].name)) {
+                dw_cfg.custom[i] = !strcmp(k, "resolution") ? (n < 1 ? 1 : n > 4 ? 4 : n) : n != 0;
+                dw_cfg.has_custom = 1;
+            }
         } else if (!strcmp(sec, "window")) {
+            seen = 1;
             if (!strcmp(k, "scale") && n >= 1 && n <= 10) dw_cfg.window_scale = n;
             else if (!strcmp(k, "fullscreen")) dw_cfg.fullscreen = n != 0;
             else if (!strcmp(k, "smooth")) dw_cfg.smooth_filter = n != 0;
@@ -169,9 +222,8 @@ void dw_config_load(const char *path)
             else if (!strcmp(k, "volume")) dw_cfg.volume = n < 0 ? 0 : (n > 100 ? 100 : n);
             else if (!strcmp(k, "video_volume")) dw_cfg.video_volume = n < 0 ? 0 : (n > 100 ? 100 : n);
         } else if (!strcmp(sec, "discs")) {
-            if (!strcmp(k, "rumble_arena")) snprintf(dw_cfg.disc_path[0], sizeof dw_cfg.disc_path[0], "%s", v);
-            else if (!strcmp(k, "digital_card_battle")) snprintf(dw_cfg.disc_path[1], sizeof dw_cfg.disc_path[1], "%s", v);
-            else if (!strcmp(k, "digimon_world_2")) snprintf(dw_cfg.disc_path[2], sizeof dw_cfg.disc_path[2], "%s", v);
+            static const char *const names[4] = { "digimon_world", "rumble_arena", "digital_card_battle", "digimon_world_2" };
+            for (i = 0; i < 4; i++) if (!strcmp(k, names[i])) snprintf(dw_cfg.disc_path[i], sizeof dw_cfg.disc_path[i], "%s", v);
         } else if (!strcmp(sec, "videos")) {
             if (!strcmp(k, "show")) dw_cfg.videos = n != 0;
         } else if (!strcmp(sec, "keyboard") || !strcmp(sec, "controller")) {
@@ -183,4 +235,6 @@ void dw_config_load(const char *path)
         }
     }
     fclose(f);
+    dw_cfg_fresh = !seen;   /* the installer writes only the language */
+    dw_mode_keep_custom();
 }
