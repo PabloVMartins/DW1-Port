@@ -8,7 +8,7 @@
       "dcb"
     ],
     "files": {
-      "VEEMON.MMD": "50c59435a8049a6f86e038f040bc202cdeb7175d",
+      "VEEMON.MMD": "d5433a01a53450d6473bccc2f999e75e3ac61de4",
       "VEEMON.TIM": "ebd4c029397f171b1b1b8371deb7d4f8565ef8b8",
       "VEEMON_skeleton.bin": "5bc00049fcb7e907763bf39012367951b3b54d87",
       "VEEMON.VHB": "d61f19e9ff7e4c24feaa06c772619678397bae4a",
@@ -101,7 +101,7 @@
       "dw2"
     ],
     "files": {
-      "ATLURKABUTERIMON.MMD": "715cf9f814e2e858846af58f23bf5e2af491fd5f",
+      "ATLURKABUTERIMON.MMD": "20b40ca67682b35ae573dcbd0950d6ad43700363",
       "ATLURKABUTERIMON.TIM": "d47f72bde49a3d3b7145584c8d38bc5b9f94feba",
       "ATLURKABUTERIMON_skeleton.bin": "f81244b1d1e90be30cdae1ca435ddf057b11d7c4",
       "icon.tim": "42c4353fe5c68e43431d920e3556ae65b270add2",
@@ -150,7 +150,23 @@
       "SALAMON_skeleton.bin": "fb004afe60940a7fbaff2b197f60e03310d77823",
       "SALAMON_daily.VHB": "24e83d9bc6d6d15794dfc6b60671d986c048ce6d",
       "icon.tim": "723676fc56d1dff6334e140c74114f7683741ea1",
-      "digimon.txt": "be488f96d1d875e83d7ae54c513acec888a1ed81"
+      "digimon.txt": "9d51f748a2b91011cab8344dca37ec94f64318c2"
+    }
+  },
+  {
+    "number": 190,
+    "name": "Tailmon",
+    "recipe": "tailmon",
+    "discs": [
+      "dw2",
+      "ra"
+    ],
+    "files": {
+      "TAILMON.MMD": "1412d4325486348f3c46e24aa1c2ff4e2b197f06",
+      "TAILMON.TIM": "7f51d07795c0c16e6255a85597c4045906bcde46",
+      "TAILMON_skeleton.bin": "4b5291c5fb7ad814b2dd7a30b86d0fe46b84f46d",
+      "icon.tim": "e5c254db69bc827011eb69be4456e72e5f1c2b91",
+      "digimon.txt": "db8036e37fe981f076e08f320ee7303b7f42fdd1"
     }
   }
 ]

@@ -146,7 +146,8 @@ static void read_object(Frame *f, uint32_t *a, uint32_t *b)
             if (decode(a + i, k, &f->p[f->n])) f->n++;
             i += k > 0 ? k : 1;
         }
-        a += 1 + len;
+        /* a DR_LOAD always takes 17 words, however short its picture is: what is left over holds the packets of an earlier frame */
+        a += len >= 3 && a[1] >> 24 == 0xA0 && len < 16 ? 17 : 1 + len;
     }
 }
 

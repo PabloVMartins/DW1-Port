@@ -5,7 +5,7 @@ import { sample } from "./own.js";
 
 const copy = (c) => ({ ...c, bytes: undefined, r: c.r.map((f) => f.map((x) => x.slice())), l: c.l.map((f) => f.map((x) => x.slice())) });
 const smooth = (k) => k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k);
-const slerp = (a, b, k, prev) => {
+export const slerp = (a, b, k, prev) => {
   const p = A.quat(a);
   let q = A.quat(b);
   if (p.reduce((s, x, i) => s + x * q[i], 0) < 0) q = q.map((x) => -x);

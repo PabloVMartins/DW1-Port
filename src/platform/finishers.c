@@ -42,6 +42,9 @@ void playSound(int32_t bank, uint32_t id);
 #define WING_X 357.0f                        /* tip of the wing of AeroVeedramon, from its second bone */
 #define WING_Y -77.0f
 #define WING_Z 0.0f
+#define PAW_X 6.0f                           /* middle of the left glove of Tailmon, from its bone */
+#define PAW_Y 32.0f
+#define PAW_Z 0.0f
 
 typedef struct { float x, y, z; } P3;
 typedef struct { int r, g, b; } Col;
@@ -763,6 +766,109 @@ static void draw_howl(float t, float after)
 	}
 }
 
+/* ---- 7: a punch of a cat. Light goes into the drawn paw, the paw flies leaving the marks of three claws, and at the hit the print of a
+ * cat's paw opens on the target, with small ones around it ---- */
+static const Col ROSE_PAD = { 255, 96, 165 }, LILAC = { 150, 80, 235 };
+/* an oval that faces the camera; x, y, rx, ry in units of the world around p, `lobes`: how much of three round lobes it has */
+static void oval(P3 p, float x, float y, float rx, float ry, float turn, float lobes, Col in, Col out)
+{
+	DVECTOR s, q[4];
+	Col k[4];
+	int z, i, j, n = rx > 40 ? 14 : 8;
+	float u = unit_at(p, &s, &z), c = cosf(turn), d = sinf(turn);
+	if (z < 8) return;
+	for (i = 0; i < n; i++) {
+		q[0].vx = (short)((float)s.vx + (x * c - y * d) * u); q[0].vy = (short)((float)s.vy + (x * d + y * c) * u);
+		for (j = 0; j < 2; j++) {
+			float a = (float)(i + j) * 6.2832f / (float)n, r = 1 - lobes + lobes * cosf(3 * (a + 1.5708f)), ex = x + cosf(a) * rx * r, ey = y + sinf(a) * ry * r;
+			q[1 + j].vx = (short)((float)s.vx + (ex * c - ey * d) * u); q[1 + j].vy = (short)((float)s.vy + (ex * d + ey * c) * u);
+		}
+		q[3] = q[2];
+		k[0] = in; k[1] = k[2] = k[3] = out;
+		quad2(q, k, z - 6);
+	}
+}
+/* the print: a big pad and four toes; h = its height, k = how strong */
+static void paw_print(P3 p, float h, float turn, Col edge, float k)
+{
+	static const float toe[4][2] = { { -0.40f, -0.10f }, { -0.15f, -0.36f }, { 0.15f, -0.36f }, { 0.40f, -0.10f } };
+	int i, layer;
+	if (k <= 0) return;
+	if (h > 200) {                            /* a shadow behind the big one, or it would be lost over a bright ground */
+		Col dark = dim(NIGHT, 0.75f * k);
+		shade = 1;
+		oval(p, 0, 0.22f * h, 0.40f * h, 0.34f * h, turn, 0.10f, dark, dark);
+		for (i = 0; i < 4; i++) oval(p, toe[i][0] * h, toe[i][1] * h, 0.145f * h, 0.195f * h, turn, 0, dark, dark);
+		shade = 0;
+	}
+	for (layer = 0; layer < 3; layer++) {     /* the light around it, its color and the bright middle */
+		float g = layer == 0 ? 1.45f : layer == 1 ? 1 : 0.72f;
+		Col in = dim(layer == 2 ? WHITE : edge, k * (layer == 0 ? 0.5f : layer == 1 ? 0.75f : 0.5f)), out = layer == 0 ? BLACK : layer == 1 ? in : dim(edge, 0.25f * k);
+		oval(p, 0, 0.22f * h, 0.36f * h * g, 0.30f * h * g, turn, 0.10f, in, out);
+		for (i = 0; i < 4; i++) oval(p, toe[i][0] * h, toe[i][1] * h, 0.115f * h * g, 0.165f * h * g, turn, 0, in, out);
+	}
+}
+static void draw_neko_punch(float t, float after)
+{
+	P3 d = fx.dir, side = v3(-d.z, 0, d.x), up = v3(0, -1, 0), paw = bone_point(fx.src, fx.e->bone, PAW_X, PAW_Y, PAW_Z);
+	float leap_at = (float)fx.e->leap_frame;
+	int i, j;
+
+	if (after < 0 && t < leap_at + 2) {                       /* the light goes into the paw */
+		float k = clamp01(t / leap_at), out = clamp01((leap_at + 2 - t) / 3);
+		P3 ground = v3((float)fx.src->posData->location.vx, (float)fx.src->posData->location.vy - 6, (float)fx.src->posData->location.vz);
+		for (i = 0; i < 16; i++) {
+			float ph = t / 7.0f + noise(i, 1), f = ph - floorf(ph), r = 230 * (1 - f) + 12, a = noise(i, 2) * 6.2832f + t * 0.12f, b = noise(i, 3) * 2.4f - 0.7f;
+			P3 dir = v3(cosf(a) * cosf(b), -sinf(b), sinf(a) * cosf(b));
+			streak(add(paw, dir, r), add(paw, dir, r + 70 * (1 - f) + 18), 8, dim(i % 3 == 0 ? GOLD : i % 3 == 1 ? ROSE_PAD : LILAC, (0.35f + 0.65f * f) * out), BLACK);
+		}
+		for (i = 0; i < 3; i++) {                             /* small prints turn around it and go in */
+			float a = t * 0.28f + (float)i * 2.0944f, r = 150 * (1 - k * k) + 20;
+			paw_print(add(add(paw, side, cosf(a) * r), up, sinf(a) * r), 46 - 14 * k, 0, ROSE_PAD, 0.9f * out * clamp01(t / 4));
+		}
+		glow(paw, 45 + 60 * k + 7 * sinf(t * 2.4f), dim(ROSE_PAD, (0.3f + 0.6f * k) * out));
+		star(paw, 60 + 120 * k, 0.12f, 6, t * 0.12f, dim(WHITE, k * k * out));
+		ring(ground, d, side, 170 - 80 * k, 50, dim(LILAC, 0.7f * k * out));
+	}
+	if (t >= leap_at && after < 5) {                          /* the paw flies: three claws tear the air behind it */
+		float k = clamp01((t - leap_at) / 4), out = after < 0 ? 1 : 1 - after / 5;
+		for (j = -1; j <= 1; j++) {
+			P3 a = add(add(add(paw, side, 15.0f * (float)j), up, 26.0f * (float)j), d, 58);
+			streak(a, add(a, d, -(330 - 40 * (float)(j * j)) * k - 30), 17, dim(ROSE_PAD, 0.9f * k * out), BLACK);
+			streak(a, add(a, d, -(230 - 30 * (float)(j * j)) * k - 20), 7, dim(WHITE, k * out), BLACK);
+		}
+		for (i = 0; i < 12; i++) {
+			float a = noise(i, 4) * 6.2832f, r = 30 + 80 * noise(i, 5), ph = t / 4 + noise(i, 6), f = ph - floorf(ph);
+			P3 p = add(add(add(paw, side, cosf(a) * r), up, sinf(a) * r), d, 60 - 380 * f);
+			streak(p, add(p, d, -90), 5, dim(i % 3 ? LILAC : GOLD, (1 - f) * k * out), BLACK);
+		}
+		glow(add(paw, d, 25), 80, dim(ROSE_PAD, 0.7f * k * out));
+		glow(add(paw, d, 45), 42, dim(WHITE, 0.8f * k * out));
+	}
+	if (after >= 0) {                                         /* hit */
+		P3 p = fx.target, ground = v3(p.x, (float)fx.dst->posData->location.vy - 6, p.z);
+		float a = after, f = 1 - (1 - clamp01(a / 12)) * (1 - clamp01(a / 12)), o = 1 - clamp01((a - 11) / (AFTER - 11));
+		if (a < 3) flash(dim(WHITE, 0.3f * (1 - a / 3)));
+		if (a < 6) star(p, 190 + 50 * a, 0.12f, 10, 0.3f, dim(WHITE, 1 - a / 6));
+		if (a < 12) ring(ground, v3(1, 0, 0), v3(0, 0, 1), 60 + 420 * f, 120, dim(LILAC, 1 - a / 12));
+		for (i = 0; i < 7; i++) {                             /* the small prints, one after the other around the big one */
+			float b = a - 2 - 1.3f * (float)i, an = 0.6f + (float)i * 2.4f, r = 190 + 60 * noise(i, 7), g = clamp01(b / 2);
+			if (b < 0) continue;
+			paw_print(add(add(p, side, cosf(an) * r), up, 40 + sinf(an) * r * 0.75f), 80 * (1.35f - 0.35f * g), 0.5f * (noise(i, 8) - 0.5f), i % 3 == 0 ? GOLD : i % 3 == 1 ? ROSE_PAD : LILAC, g * (1 - clamp01((b - 4) / 4)));
+		}
+		for (i = 0; i < 16; i++) {
+			float an = noise(i, 7) * 6.2832f, sp = 16 + 30 * noise(i, 8), rise = 10 + 30 * noise(i, 9), b = a - 1.6f;
+			P3 q0 = add(add(p, v3(cosf(an), 0, sinf(an)), sp * a), up, rise * a - 2.2f * a * a);
+			P3 q1 = b < 0 ? p : add(add(p, v3(cosf(an), 0, sinf(an)), sp * b), up, rise * b - 2.2f * b * b);
+			if (a < 14) streak(q0, q1, 11, dim(i & 1 ? ROSE_PAD : GOLD, 1 - a / 14), BLACK);
+		}
+		{                                                     /* it lands bigger than it stays, as a stamp */
+			float g = clamp01(a / 3), size = 370 * (g < 1 ? 0.45f + 0.75f * g : 1.2f - 0.2f * clamp01((a - 3) / 2)) + 3 * a;
+			paw_print(add(p, up, 60), size, -0.12f, ROSE_PAD, o);
+		}
+	}
+}
+
 static const Effect EFFECTS[] = {
 	{ 0, 0, 0, 0, -1, -1, { -1, -1 }, NULL },
 	{ 21, 3, 1, 14, 1, 2, { 29, 7 }, draw_headbutt },
@@ -771,6 +877,7 @@ static const Effect EFFECTS[] = {
 	{ 48, 2, 0, 39, 1, 2, { 29, 7 }, draw_shadow_wing },
 	{ 48, 3, 0, 39, 1, 2, { 29, 7 }, draw_horn_buster },
 	{ 46, 3, 0, 22, 1, 2, { 29, 7 }, draw_howl },
+	{ 39, 5, 1, 32, 1, 2, { 29, 7 }, draw_neko_punch },
 };
 #define NUM_EFFECTS ((int)(sizeof EFFECTS / sizeof EFFECTS[0]))
 
