@@ -672,6 +672,31 @@ static int popped_in(void)
 	return n;
 }
 
+/* how far the bones of the partner are from where they were one turn of the animation ago (4096 = a whole turn): the game only adds
+   up the movements, so a loop that does not end in the pose it began with twists the body a little more every time */
+static int drift_now;
+static void watch_drift(void)
+{
+	static int16_t before[64][3];
+	static int anim = -1, type = -1, last, seen;
+	Entity *e = ENTITY_TABLE[1];
+	int i, k, n, frame;
+	if (!e || !e->posData || !e->isOnMap) { anim = -1; drift_now = 0; return; }
+	frame = e->anim.animFrame;
+	n = DIGIMON_DATA[e->type].boneCount;
+	if (n > 64) n = 64;
+	if (e->anim.animId != anim || (int)e->type != type) { anim = e->anim.animId; type = (int)e->type; seen = 0; last = frame; drift_now = 0; return; }
+	if (frame < last) {   /* back at the start of the loop */
+		drift_now = 0;
+		for (i = 1; i < n; i++) {
+			int16_t *r = &e->posData[i].rotation.vx;
+			for (k = 0; k < 3; k++) { int d = abs(((r[k] - before[i][k] + 2048) & 4095) - 2048); if (seen && d > drift_now) drift_now = d; before[i][k] = r[k]; }
+		}
+		seen = 1;
+	}
+	last = frame;
+}
+
 /* items on the ground on a tile where nobody can walk */
 static int blocked_items(void)
 {
@@ -694,10 +719,10 @@ void dwc_care_state(char *out, int n)
 		dx = (int)(t->posData->location.vx - q->posData->location.vx);
 		dz = (int)(t->posData->location.vz - q->posData->location.vz);
 	}
-	snprintf(out, (size_t)n, " scenery=%d discipline=%d happiness=%d animation=%d figure=%d voice=%d voice_daily=%d near=%d still=%d smooth=%d in_margin=%d popped_in=%d blocked_items=%d", (int)dwSpriteNpcCount(), (int)PARTNER_PARA.discipline, (int)PARTNER_PARA.happiness,
+	snprintf(out, (size_t)n, " scenery=%d discipline=%d happiness=%d animation=%d figure=%d voice=%d voice_daily=%d near=%d still=%d smooth=%d in_margin=%d popped_in=%d blocked_items=%d drift=%d", (int)dwSpriteNpcCount(), (int)PARTNER_PARA.discipline, (int)PARTNER_PARA.happiness,
 	         (int)PARTNER_ENTITY.digimonEntity.entity.anim.animId, (int)PARTNER_ENTITY.digimonEntity.entity.flatSprite, voice_size(VHB_HEADER_VBALL_0), voice_size(VHB_HEADER_VLALL),
 	         abs(dx) < 800 && abs(dz) < 800 && dx * dx + dz * dz < 800 * 800,
-	         was_x[3] == was_x[0] && was_z[3] == was_z[0], smooth(), in_margin(), popped_in(), blocked_items());
+	         was_x[3] == was_x[0] && was_z[3] == was_z[0], smooth(), in_margin(), popped_in(), blocked_items(), drift_now);
 }
 
 /* test hook: DW_TEST_PANEL_TEST="frame:group:item:dir[:big];..." runs actions at given frames */
@@ -707,6 +732,7 @@ void dwc_frame(long frame)
 	static int init;
 	fill_finisher();
 	watch_popped();
+	watch_drift();
 	if (ENTITY_TABLE[1] && ENTITY_TABLE[1]->posData) {
 		memmove(hip, hip + 1, sizeof hip - sizeof hip[0]);
 		hip[HIP - 1] = (int)ENTITY_TABLE[1]->posData[1].location.vy;

@@ -181,6 +181,8 @@ async function shape({ dcb, dw1 }) {
     out[k].sounds = [...out[k].sounds.filter((x) => x.s >> 8 < 3), ...cries].sort((a, b) => a.f - b.f);
   }
   for (const c of Object.values(out)) collar(c, rest);
+  // the game only adds up the movements: what the last frame of a loop lacks to be the first one again piles up at every turn
+  for (const c of Object.values(out)) for (const p of c.loops) if (p.e <= c.N) for (let b = 1; b < M.n; b++) { c.r[p.e][b] = c.r[p.s][b].slice(); c.l[p.e][b] = c.l[p.s][b].slice(); }
   const looks = { clips: Object.fromEntries(Object.keys(out).map((k) => [k, { tex: G.clips[k].tex.filter((t) => t.b[0] === 0).map(like(k, out[k].N)) }])) };
   looks.clips[53].tex = [[1, 44], [9, 28], [HIT + 4, 44]].map(([f, x]) => ({ f, b: [0, x] }));
   eyes(r, out, looks, { from: Object.keys(out).map((k) => [k, k]), kind: LIDS, box: EYE, inside: [0, 7, 8, 9, 10, 11, 12, 13, 14], line: 9, skin: 4, shade: 6, half: (t) => 7 - 1.5 * t, shut: (t) => 10 + 4 * Math.sin(Math.PI * t), smile: (t) => 13 - 5 * Math.sin(Math.PI * t) });

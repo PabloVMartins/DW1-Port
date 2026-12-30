@@ -1,4 +1,52 @@
-# port: Leomon comes in from the left when he saves Patamon, instead of appearing out of nothing in the wide picture
+# port: Leomon comes in from the left, behind the bush, when he saves Patamon, instead of appearing out of nothing in the wide picture
+--- a/src/main/overworld.c
++++ b/src/main/overworld.c
+@@ -980,6 +980,35 @@
+ 	}
+ }
+ 
++/* port: Leomon stands higher than this bush (piece of 152x136 at 0,184 of the map), so he is drawn over it; while he comes in
++      (script_interp.c) its leaves are drawn once more in front of him. The piece also has the grass beside the bush, where
++      he stops: only what is left of this outline counts, one number for every 4 lines from line 48 on. */
++static void dwBushInFront(LocalMapObjectInstance *inst, LocalMapObject *obj, int16_t screenX, int16_t screenY)
++{
++	static const uint8_t edge[] = { 44, 70, 90, 97, 104, 108, 111, 107, 103, 106, 105, 110, 107, 111, 113, 108, 111, 115, 117, 113, 118, 120 };
++	static const int8_t leaf[] = { 0, 3, -2, 2, -3, 1, 4 };
++	extern int32_t dwSomeoneComesIn(void);
++	LocalMapObjectInstance at = *inst;
++	LocalMapObject part = *obj;
++	POLY_FT4 *prim;
++	int32_t i;
++
++	if (obj->width != 152 || obj->height != 136 || inst->x != 0 || inst->y != 184 || !dwSomeoneComesIn()) {
++		return;
++	}
++	for (i = 0; i < 44; i++) {
++		at.y = inst->y + 48 + i * 2;
++		part.texY = obj->texY + 48 + i * 2;
++		part.width = edge[i / 2] + leaf[i % 7];
++		part.height = 2;
++		prim = (POLY_FT4 *)GsGetWorkBase();
++		SetPolyFT4(prim);
++		buildMapOverlayPrim(prim, &at, &part, screenX, screenY, 0);
++		AddPrim(&ACTIVE_ORDERING_TABLE->org[35], prim);
++		GsSetWorkBase((PACKET *)(prim + 1));
++	}
++}
++
+ void renderMapOverlays(LocalMapObjectInstance *instances, int16_t screenX,
+                        int16_t screenY)
+ {
+@@ -1025,6 +1054,9 @@
+ 		AddPrim(&org[draw->orderValue], prim);
+ 		prim++;
+ 		GsSetWorkBase((PACKET *)prim);
++		if (draw->kind == 1) {
++			dwBushInFront(instances, obj, screenX, screenY);
++		}
+ 	}
+ }
+ 
 --- a/src/main/script_interp.c
 +++ b/src/main/script_interp.c
 @@ -310,6 +310,10 @@
@@ -21,7 +69,7 @@
  				ACTIVE_INSTRUCTION = 0;
  			}
  		}
-@@ -1359,6 +1363,91 @@
+@@ -1359,6 +1363,96 @@
  	}
  }
  
@@ -93,6 +141,11 @@
 +	dwEntering = e;
 +}
 +
++int32_t dwSomeoneComesIn(void)
++{
++	return dwEntering >= 0;
++}
++
 +/* still on its way? At the end it stands exactly where the scene wants it */
 +static int32_t dwComingIn(void)
 +{
@@ -113,7 +166,7 @@
  // clang-format off
  void scriptInstruction46to58(op)
  	uint8_t op;
-@@ -1383,6 +1472,7 @@
+@@ -1383,6 +1477,7 @@
  		pollNextScriptUByte(&byteArg1);
  		pollNextTwoScriptBytes(&byteArg2, &byteArg3);
  		scriptSetDigimon(byteArg1, byteArg2, byteArg3);
@@ -121,7 +174,7 @@
  		break;
  	case SCRIPT_OP_UNLOAD_ENTITY:
  		scriptPauseGame(0xff);
-@@ -2367,6 +2457,7 @@
+@@ -2367,6 +2462,7 @@
  	MAIN_D_80134FEC = 0;
  	MAIN_D_80134FF0 = 0;
  	IS_SCRIPT_PAUSED = 0;
