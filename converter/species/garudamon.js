@@ -141,8 +141,9 @@ async function shape({ dw2, dcb, dw1 }) {
   };
   for (const q in G.clips) if (q < 46) out[q] = bring(G.clips[q]);
   for (const [to, from] of FROM_LEOMON) out[to] = bring(G.clips[from]);
-  for (const c of Object.values(out)) for (const p of c.loops) if (p.e <= c.N) for (let b = 1; b < M.n; b++) { c.r[p.e][b] = c.r[p.s][b].slice(); c.l[p.e][b] = c.l[p.s][b].slice(); }
   for (const q of [0, 33]) out[q] = { ...battle, bytes: undefined, sounds: out[q].sounds };
+  // the game only adds up the movements: what the last frame of a loop lacks to be the first one again piles up at every turn
+  for (const c of Object.values(out)) for (const p of c.loops) if (p.e <= c.N) for (let b = 1; b < M.n; b++) { c.r[p.e][b] = c.r[p.s][b].slice(); c.l[p.e][b] = c.l[p.s][b].slice(); }
   // hit from the front she falls on her back, from behind on her front. She ends as far away as Leomon,
   // but goes all the way before lying still: he comes back a little while he gets up, which she would do sliding
   const far = G.clips[40], gone = own[40], DOWN = 14;

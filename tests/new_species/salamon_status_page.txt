@@ -1,0 +1,32 @@
+# Status page of Salamon: her ears trembled (see tailmon_status_page.txt)
+set videos 0
+set no_sound 1
+set expanded 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+210 0
+do 845 become 189
+do 900 teleport 218 0
+1180 10
+1186 0
+1220 2000
+1226 0
+1260 40
+1266 0
+expect 1340 digimon=189 menu_shake=0
+expect 1341 digimon=189 menu_shake=0
+expect 1342 digimon=189 menu_shake=0
+expect 1343 digimon=189 menu_shake=0
+expect 1350 digimon=189 menu_shake=0
+expect 1371 digimon=189 menu_shake=0
+expect 1390 digimon=189 menu_shake=0
+end 1400

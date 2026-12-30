@@ -1,0 +1,43 @@
+# Leomon leaves after he saves Patamon and the others go on talking: he walks until he is out of the wide picture,
+# instead of standing in the margin until the scene removes him (patch 0058).
+# When he arrives he comes in from the left, instead of appearing inside the picture (patch 0062)
+set videos 0
+set no_sound 1
+set expanded 1
+set widescreen 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+210 0
+do 480 flag 196 0
+do 480 flag 338 0
+do 500 teleport 76 0
+do 700 flag 196 0
+do 701 flag 338 0
+do 702 mash 1
+do 703 section 51
+expect 1190 popped_in=0
+expect 1200 popped_in=0
+expect 1210 popped_in=0
+expect 1220 popped_in=0
+expect 1230 popped_in=0
+expect 1240 popped_in=0
+expect 1950 in_margin=0
+expect 1980 in_margin=0
+expect 2010 in_margin=0
+expect 2040 in_margin=0
+expect 2070 in_margin=0
+expect 2100 in_margin=0
+expect 2130 in_margin=0
+expect 2160 in_margin=0
+expect 2190 in_margin=0
+expect 2220 in_margin=0
+end 2230

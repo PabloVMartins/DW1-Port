@@ -1,0 +1,28 @@
+# port: the loose parts of a new species (tail, ears) no longer tremble in the model of the status page
+--- a/src/main/game_menu.c
++++ b/src/main/game_menu.c
+@@ -3492,6 +3492,8 @@
+ static VECTOR modDigiviceSavedPos;
+ static SVECTOR modDigiviceSavedRot;
+ 
++void dwMenuPose(int32_t on); /* port: src/platform/new_digimon.c */
++
+ void renderDigiviceEntity(entity, entityId)
+ 	Entity *entity;
+ int8_t entityId;
+@@ -3549,6 +3551,7 @@
+ 	                  RAISE_DATA[type].viewZ);
+ 	setEntityRotation(entityId, 0, 0, 0);
+ 	setupEntityMatrix(entityId);
++	dwMenuPose(1); /* port */
+ 	startAnimation(entity, 0);
+ 	tickAnimation(entity);
+ 	m = GsWSMATRIX;
+@@ -3578,6 +3581,7 @@
+ 	setupEntityMatrix(entityId);
+ 	startAnimation(entity, anim);
+ 	tickAnimation(entity);
++	dwMenuPose(0);
+ }
+ 
+ void renderDigiviceMedals(void)

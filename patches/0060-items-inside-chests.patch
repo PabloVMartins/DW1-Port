@@ -1,0 +1,79 @@
+# port: items that the maps place inside the block of a chest, out of the player's reach, go to the front of it
+--- a/src/main/item.c
++++ b/src/main/item.c
+@@ -12,6 +12,7 @@
+ #include <dw/font.h>
+ #include <dw/garbage.h>
+ #include <dw/item.h>
++#include <dw/map_object.h>
+ #include <dw/math.h>
+ #include <dw/move.h>
+ #include <dw/params.h>
+@@ -2425,6 +2426,36 @@
+ 	}
+ }
+ 
++/* port: two items (maps 21 and 234) are placed inside the block of a chest, where the player does
++      not reach them: they go to the front of it, at the end of the tray. Called whenever an item or a chest appears */
++void dwItemsOutOfChests(void)
++{
++	DroppedItem *it;
++	Chest *c;
++	int32_t i, k, x, y;
++
++	for (k = 0; k < NUM_CHESTS; k++) {
++		c = &CHEST_ARRAY[k];
++		if (c->item == ITEM_NONE) {
++			continue;
++		}
++		x = (c->location.vx + 4950) / 100;
++		y = (4950 - c->location.vz) / 100;
++		for (i = 0; i < 11; i++) {
++			it = &DROPPED_ITEMS[i];
++			if (it->worldItem.type == ITEM_NONE || it->tileX < x - 2 || it->tileX >= x + 2 ||
++			    it->tileY < y - 2 || it->tileY >= y + 2) {
++				continue;
++			}
++			/* tileX and tileY of the chest: where the player opens it */
++			it->tileX = c->tileX;
++			it->tileY = c->tileY;
++			it->worldItem.spriteLocation.vx = (it->tileX - 0x32) * 100 + 0x32;
++			it->worldItem.spriteLocation.vz = (0x32 - it->tileY) * 100 - 0x32;
++		}
++	}
++}
++
+ GARBAGE(spawnItem, 24);
+ 
+ void spawnItem(ItemId itemId, int16_t tileX, int16_t tileY) /* MOD: was u8 */
+@@ -2442,6 +2473,7 @@
+ 				ENTITY_TABLE[0]->posData->location.vy;
+ 			DROPPED_ITEMS[i].worldItem.spriteLocation.vz =
+ 				(0x32 - tileY) * 100 - 0x32;
++			dwItemsOutOfChests();
+ 			addObject(0x195, i, 0, renderDroppedItem);
+ 			return;
+ 		}
+--- a/src/main/map_object.c
++++ b/src/main/map_object.c
+@@ -840,14 +840,16 @@
+ 
+ 		if (rotation == 0x400) {
+ 			CHEST_ARRAY[idx].tileX -= 4;
+-			return;
+ 		}
+ 
+-		if (rotation != 0xc00) {
+-			return;
++		if (rotation == 0xc00) {
++			CHEST_ARRAY[idx].tileX += 4;
+ 		}
++		{
++			extern void dwItemsOutOfChests(void); /* port: an item placed inside it was out of reach */
+ 
+-		CHEST_ARRAY[idx].tileX += 4;
++			dwItemsOutOfChests();
++		}
+ 		return;
+ 	}
+ }

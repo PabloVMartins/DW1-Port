@@ -124,8 +124,9 @@ export async function shape({ dw1, dw2, ra }) {
   for (const q in G.clips) if (q < 46) out[q] = bring(G.clips[q]);
   for (const q of [1, 2, 3, 5, 7, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 22, 23, 24, 25, 34, 35]) if (out[q]) out[q] = clear(M, settle(M, out[q], G, G.clips[q], ![2, 3, 35].includes(q)), TAIL[0], TAIL, 1.4);
   for (const q of [2, 3, 35]) out[q] = clear(M, settle(M, stay(M, out[q], G.clips[q]), G, G.clips[q], false), TAIL[0], TAIL, 1.4);
-  for (const c of Object.values(out)) for (const p of c.loops) if (p.e <= c.N) for (let b = 1; b < M.n; b++) { c.r[p.e][b] = c.r[p.s][b].slice(); c.l[p.e][b] = c.l[p.s][b].slice(); }
   for (const q of [0, 33]) out[q] = { ...idle, bytes: undefined, sounds: out[q].sounds };
+  // the game only adds up the movements: what the last frame of a loop lacks to be the first one again piles up at every turn
+  for (const c of Object.values(out)) for (const p of c.loops) if (p.e <= c.N) for (let b = 1; b < M.n; b++) { c.r[p.e][b] = c.r[p.s][b].slice(); c.l[p.e][b] = c.l[p.s][b].slice(); }
   const { P, inside, looks, talk } = moves(M, G, out, idle);
   const far = G.clips[40], gone = mine[40];
   gone.l.forEach((l, f) => { const k = 1 - Math.max(0, Math.min(1, (f - 2) / 10)); l[0] = far.l[far.N][0].map((x) => Math.round(x * (1 - k * k) * SIZE + 1e-6)); });

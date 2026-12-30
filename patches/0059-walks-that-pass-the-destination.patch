@@ -1,0 +1,47 @@
+# port: a scripted walk ends when a step passes over the destination, instead of turning back and forth forever (bathroom of the general store)
+--- a/src/main/tamer.c
++++ b/src/main/tamer.c
+@@ -990,6 +990,33 @@
+ 	startAnimation(&TAMER_ENTITY.entity, animId);
+ }
+ 
++/* port: a walk ends on the tile of its destination. When that place is at the edge of a tile, a step may pass over it and
++      stop on the next tile, and the Digimon turned back and forth over it forever (the bathroom of the general store in
++      Great Canyon). Did the last step pass the destination? */
++static int32_t dwWalkedPast(Entity *e, VECTOR *from, VECTOR *to)
++{
++	static struct {
++		int32_t x, z, toX, toZ, on;
++	} last[10];
++	int32_t i, past;
++
++	for (i = 0; i < 10 && ENTITY_TABLE[i] != e; i++) {
++	}
++	if (i == 10) {
++		return 0;
++	}
++	past = last[i].on && last[i].toX == to->vx && last[i].toZ == to->vz &&
++	       abs(from->vx - last[i].x) < 400 && abs(from->vz - last[i].z) < 400 &&
++	       abs(to->vx - from->vx) < 400 && abs(to->vz - from->vz) < 400 &&
++	       (to->vx - last[i].x) * (to->vx - from->vx) + (to->vz - last[i].z) * (to->vz - from->vz) < 0;
++	last[i].x = from->vx;
++	last[i].z = from->vz;
++	last[i].toX = to->vx;
++	last[i].toZ = to->vz;
++	last[i].on = !past;
++	return past;
++}
++
+ // clang-format off
+ int32_t tickEntityWalkTo(scriptId, targetId, x, z, useCamera)
+ 	uint8_t scriptId;
+@@ -1045,7 +1072,8 @@
+ 		col = entityCheckCollision(0, e, 0, 0);
+ 	}
+ 
+-	if (((fromTileX == toTileX) && (fromTileY == toTileY)) || ((col != -1) && (col < 9))) {
++	if (((fromTileX == toTileX) && (fromTileY == toTileY)) || ((col != -1) && (col < 9)) ||
++	    (targetId == 0xFF && dwWalkedPast(e, &from, &to))) {
+ 		PREVIOUS_CAMERA_POS_INITIALIZED = 0;
+ 
+ 		if (scriptId >= 2) {
