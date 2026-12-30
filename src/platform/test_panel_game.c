@@ -482,6 +482,7 @@ int dwc_command(const char *name, int a, int b)
 		for (k = 2; k < 10; k++) if (ENTITY_TABLE[k]) ((DigimonEntity *)ENTITY_TABLE[k])->stats.current.currentHP = 1;
 		return 1;
 	}
+	if (!strcmp(name, "roll")) { extern int dw_roll; dw_roll = a; return 1; }   /* every number a script draws is a (-1 = chance again) */
 	if (!strcmp(name, "mash")) { mash = a != 0; return 1; }
 	if (!strcmp(name, "finishers")) {   /* in a battle: the enemies' finisher bars become full (1 = the partner's) */
 		int k;
@@ -708,6 +709,29 @@ static int blocked_items(void)
 	return n;
 }
 
+/* Mamemon, MetalMamemon and Piximon (as characters of the map) that are here */
+static int rare_here(void)
+{
+	int i, n = 0;
+	for (i = 2; i < 10; i++) {
+		Entity *e = ENTITY_TABLE[i];
+		if (e && (e->type == 0x89 || e->type == 0x95 || e->type == 0xAD)) n++;
+	}
+	return n;
+}
+
+/* and those whose name is not the one of their species */
+static int wrong_names(void)
+{
+	int i, n = 0;
+	for (i = 2; i < 10; i++) {
+		Entity *e = ENTITY_TABLE[i];
+		int s = !e ? 0 : e->type == 0x89 ? 13 : e->type == 0x95 ? 27 : e->type == 0xAD ? 55 : 0;
+		if (s && strcmp(DIGIMON_NAME(e->type), DIGIMON_NAME(s))) n++;
+	}
+	return n;
+}
+
 /* what only the expectations of the scenarios can ask for: the recordings keep the text above */
 void dwc_care_state(char *out, int n)
 {
@@ -720,10 +744,10 @@ void dwc_care_state(char *out, int n)
 		dx = (int)(t->posData->location.vx - q->posData->location.vx);
 		dz = (int)(t->posData->location.vz - q->posData->location.vz);
 	}
-	snprintf(out, (size_t)n, " scenery=%d discipline=%d happiness=%d animation=%d figure=%d voice=%d voice_daily=%d near=%d still=%d smooth=%d in_margin=%d popped_in=%d blocked_items=%d drift=%d menu_shake=%d", (int)dwSpriteNpcCount(), (int)PARTNER_PARA.discipline, (int)PARTNER_PARA.happiness,
+	snprintf(out, (size_t)n, " scenery=%d discipline=%d happiness=%d animation=%d figure=%d voice=%d voice_daily=%d near=%d still=%d smooth=%d in_margin=%d popped_in=%d blocked_items=%d drift=%d menu_shake=%d rare=%d wrong_names=%d", (int)dwSpriteNpcCount(), (int)PARTNER_PARA.discipline, (int)PARTNER_PARA.happiness,
 	         (int)PARTNER_ENTITY.digimonEntity.entity.anim.animId, (int)PARTNER_ENTITY.digimonEntity.entity.flatSprite, voice_size(VHB_HEADER_VBALL_0), voice_size(VHB_HEADER_VLALL),
 	         abs(dx) < 800 && abs(dz) < 800 && dx * dx + dz * dz < 800 * 800,
-	         was_x[3] == was_x[0] && was_z[3] == was_z[0], smooth(), in_margin(), popped_in(), blocked_items(), drift_now, dw_menu_shake);
+	         was_x[3] == was_x[0] && was_z[3] == was_z[0], smooth(), in_margin(), popped_in(), blocked_items(), drift_now, dw_menu_shake, rare_here(), wrong_names());
 }
 
 /* test hook: DW_TEST_PANEL_TEST="frame:group:item:dir[:big];..." runs actions at given frames */

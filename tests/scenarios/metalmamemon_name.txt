@@ -1,0 +1,29 @@
+# The MetalMamemon of map 153 is called MetalMamemon, not MetalGreymon; Piximon and Mamemon have the right names too (patch 0065)
+set videos 0
+set no_sound 1
+set expanded 1
+set widescreen 1
+set rare_encounters 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+210 0
+do 480 flag 213 0
+do 480 flag 227 0
+do 480 flag 255 0
+do 500 roll 9
+do 505 teleport 12 0
+expect 700 map=12 rare=1 wrong_names=0
+do 725 teleport 19 0
+expect 920 map=19 rare=1 wrong_names=0
+do 945 teleport 153 0
+expect 1140 map=153 rare=1 wrong_names=0
+end 1165

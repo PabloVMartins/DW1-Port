@@ -27,6 +27,21 @@ int dw_is_world_object(int id)
     }
 }
 
+/* Rare encounters: Piximon (map 12), Mamemon (19) and MetalMamemon (153) are in their maps when a number from 0 to 99, drawn
+   as the player comes in, is 2 or less: 3%. The option makes it 10%. Called for every number that a script draws (patch 0064);
+   next = what the script does with it: IF number <= 2 [and he is not in the city yet], ELSE jump, LOAD him. */
+int dw_mod_rare = 1;
+int dw_roll = -1;   /* scenario action: every number drawn is this one */
+int dw_script_random(int value, int max, const unsigned char *next)
+{
+    if (dw_roll >= 0) value = dw_roll > max ? max : dw_roll;
+    if (!dw_mod_rare || max != 99 || value <= 2 || value > 9) return value;
+    if (next[0] != 0x19 || next[2] != 0x0B || next[5] != 2) return value;
+    next += next[6] == 0x81 ? 10 : 6;
+    if (next[0] != 0x18 || next[4] != 0x19 || next[6] != 0x46) return value;
+    return next[7] == 0xAD || next[7] == 0x89 || next[7] == 0x95 ? 0 : value;
+}
+
 /* In the arena (tournament and versus: GAME_STATE 4 and 5) nothing updates isOnScreen by position:
    the game turns it off to hide someone (the tamer, the partner on the bracket screen). */
 int dw_hidden_on_purpose(void)

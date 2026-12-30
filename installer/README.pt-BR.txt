@@ -27,6 +27,8 @@ CONTROLES
   A musica continua tocando entre telas que usam a mesma musica.
   Digimon que o jogo desenhava como figura plana (como o do sofa na casa do Jijimon)
   aparecem com o modelo 3D do proprio jogo; da para desligar em Ajustes > Jogo.
+  Mamemon, MetalMamemon e Piximon aparecem 10% das vezes nos mapas deles, em vez de 3%
+  (Ajustes > Jogo).
   F1, ou Select no controle (L3+R3 na batalha) = configuracoes durante o jogo.
   Alt+Enter = tela cheia. F12 = salva uma foto da tela em PNG na pasta Screenshots. Feche pelo X da janela.
 

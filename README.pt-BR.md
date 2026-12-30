@@ -41,6 +41,7 @@ exceção) e endereços fixos de RAM (janela de 2 MB em `0x80000000`).
   barraca de itens de File City, o grupo do começo e do final do jogo) aparecem com
   os modelos 3D do próprio jogo.
 - **Correr no R1** no mapa e **velocidade da batalha x1/x2 no R2**.
+- **Encontros raros:** Mamemon, MetalMamemon e Piximon aparecem nos mapas deles 10% das vezes, em vez de 3%, até entrarem na cidade.
 - **Bonus Try com super ajuda** (do Vicen04).
 
 ## Jogar
@@ -69,7 +70,7 @@ Para um release ser oferecido, a tag precisa ser `v<versão>` e ele precisa ter 
 
 ### Digimon novos
 
-O launcher tem três modos, escolhidos na página **Início**, que também mostra o que cada um tem. O **Original** é como o jogo do PlayStation (4:3, 1x, 20 quadros por segundo, sem adições), com as correções de erros. O **Expandido** liga todas as melhorias (16:9, 4x, 60 fps, correr, velocidade da batalha, Digimon 3D, evoluções expandidas) e acrescenta Digimon novos; os mods (Bonus Try com super ajuda e painel de testes) ficam desligados. O **Custom** aparece quando você muda uma dessas opções nos Ajustes e fica guardado se você trocar de modo; volume, controles, janela e idioma não contam. Os Digimon novos são feitos dos seus outros discos: a página Arquivos pede *Digimon Rumble Arena* (EUA, SLUS-01404), *Digimon Digital Card Battle* (EUA, SLUS-01328) e *Digimon World 2* (EUA, SLUS-01193), confere os três e monta os arquivos em `New Digimon` (alguns segundos). Depois os discos não são mais necessários, a não ser que uma versão nova traga mais Digimon. O modo Expandido tem o próprio memory card, `Saves/card1_expanded.mcd`, que começa como uma cópia do `card1.mcd`; nele as evoluções expandidas ficam sempre ligadas.
+O launcher tem três modos, escolhidos na página **Início**, que também mostra o que cada um tem. O **Original** é como o jogo do PlayStation (4:3, 1x, 20 quadros por segundo, sem adições), com as correções de erros. O **Expandido** liga todas as melhorias (16:9, 4x, 60 fps, correr, velocidade da batalha, Digimon 3D, encontros raros, evoluções expandidas) e acrescenta Digimon novos; os mods (Bonus Try com super ajuda e painel de testes) ficam desligados. O **Custom** aparece quando você muda uma dessas opções nos Ajustes e fica guardado se você trocar de modo; volume, controles, janela e idioma não contam. Os Digimon novos são feitos dos seus outros discos: a página Arquivos pede *Digimon Rumble Arena* (EUA, SLUS-01404), *Digimon Digital Card Battle* (EUA, SLUS-01328) e *Digimon World 2* (EUA, SLUS-01193), confere os três e monta os arquivos em `New Digimon` (alguns segundos). Depois os discos não são mais necessários, a não ser que uma versão nova traga mais Digimon. O modo Expandido tem o próprio memory card, `Saves/card1_expanded.mcd`, que começa como uma cópia do `card1.mcd`; nele as evoluções expandidas ficam sempre ligadas.
 
 Nada desses jogos acompanha o port. As receitas em `converter/` têm só o que é nosso (ajustes, animações e modelos próprios, pixel art) e leem todo o resto dos discos; elas rodam em um motor JavaScript embutido (`src/platform/converter.c`), e cada arquivo é comparado com o aprovado antes de ser salvo. Sem o launcher: `DigimonWorld.exe --install-species <Digimon World> <Rumble Arena> <Digital Card Battle> <Digimon World 2> <pasta>`.
 
