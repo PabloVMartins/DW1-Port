@@ -65,7 +65,7 @@ Every key is explained at the top of `src/platform/new_digimon.c`. What is easy 
   techniques by place in this list: after a release, do not remove or reorder them. Adding one moves the finisher, which comes last: warn the user.
 - `finisher`, `finisher_effect`, `finisher_power` (so far 170 and 180 in Rookies, 340 in Ultimates; look at the ones of the same level), `finisher_reach` when it touches.
 - **`training` and `bubble` are needed in every species that fights;** without them it trains with the attack of the lender and the balloons are off its head.
-- `mouth`, `hit`: where the techniques leave from. `loose`: tail and ears that go from one pose to another little by little.
+- `mouth`, `hit`: where the techniques leave from. `loose`: tail and ears that go from one pose to another little by little. `glide`: animations of one that flies, which the whole body enters and leaves little by little.
 - Babies: no `moves` and no finisher, they use the technique of `body`.
 
 ## Evolutions

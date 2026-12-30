@@ -31,6 +31,8 @@
  *   bubble     bone, x, y, z: where its balloons and signs (hungry, poisoned...) appear, in the axes of the bone
  *   loose      first and last bone of its loose parts (tail, ears): when the animation changes, they go from one pose to the
  *              other little by little
+ *   glide      animations of one that flies (2, 3, 4 to follow the player; 35, 36 in battle): the whole body goes little by little
+ *              into them and out of them, as she comes down to stand
  *   training   animation, frame: attack of the offense training and when it hits; without them, the ones of `body`
  *   hit        move, bone, x, y, z: origin of one technique; one line for each. Bone 0 = the Digimon itself, that
  *              faces -z. Without it, the ones that touch hit 2.5 times the radius ahead
@@ -53,6 +55,7 @@
  * Compiled with the decomp (see tools/build_game.sh). */
 #include <stdio.h>
 #include <stdlib.h>
+#include <math.h>
 #include <string.h>
 #include <strings.h>
 #include <dirent.h>
@@ -105,6 +108,7 @@ typedef struct {
 	int has_bubble;
 	SVECTOR bubble;                          /* pad = bone */
 	int loose, loose_end;                    /* bones; 0 = none */
+	uint8_t glide[128];                      /* by animation */
 	struct { int move; EfeTechBoneOffset at; } hits[16];
 	int n_hits;
 	int has_egg, egg_shape;
@@ -360,6 +364,7 @@ static void load_one(const char *root, const char *folder, int t)
 			d->bubble.pad = (int16_t)v[0]; d->bubble.vx = (int16_t)v[1]; d->bubble.vy = (int16_t)v[2]; d->bubble.vz = (int16_t)v[3];
 		} else if (!strcmp(k, "loose") && n == 2 && v[0] > 0 && v[1] >= v[0] && v[1] < bones && v[1] - v[0] < MAX_LOOSE) {
 			d->loose = v[0]; d->loose_end = v[1];
+		} else if (!strcmp(k, "glide")) { for (i = 0; i < n; i++) if (v[i] >= 0 && v[i] < 128) d->glide[v[i]] = 1;
 		} else if (!strcmp(k, "training") && n == 2 && v[0] < 0x71 && anim_exists(d, v[0])) {
 			TRN_TRAINING_ANIM_IDS[t][0] = TRN2_TRAINING_ANIM_IDS[t][0] = (int8_t)v[0];
 			TRN_TRAINING_ANIM_IDS[t][1] = TRN2_TRAINING_ANIM_IDS[t][1] = (int8_t)v[1];
@@ -475,11 +480,101 @@ static int loose_slot(Entity *e, const NewDigimon **d)
 	for (i = 0; i < ENTITY_MAX && ENTITY_TABLE[i] != e; i++) ;
 	return i < ENTITY_MAX ? i : -1;
 }
+/* ---- the whole body, into and out of the animations of `glide` ----
+ * Between the pose it had and the one of the new animation, for a few ticks. The fields of the bones hold the pose that is drawn;
+ * `off` is how far it is from the one of the animation, which goes on adding its steps to them. */
+#define GLIDE_TICKS 9
+static struct { Entity *e; int type, anim, left; struct { float q[4]; int loc[3], drawn[3], off[6]; } b[64]; } glide[ENTITY_MAX];
+static int glide_slot(Entity *e)
+{
+	int i;
+	const NewDigimon *d = get(e->type);
+	if (!d || !memchr(d->glide, 1, sizeof d->glide)) return -1;
+	for (i = 0; i < ENTITY_MAX && ENTITY_TABLE[i] != e; i++) ;
+	return i < ENTITY_MAX ? i : -1;
+}
+static int turn(int from, int to) { return (int)((uint32_t)(to - from) << 20) >> 20; }   /* the shortest way */
+/* the game turns a bone by x * y * z */
+static void quat(const int *r, float *q)
+{
+	float x = (float)r[0] * 0.000766990394f, y = (float)r[1] * 0.000766990394f, z = (float)r[2] * 0.000766990394f;
+	float a = sinf(x), b = cosf(x), c = sinf(y), d = cosf(y), e = sinf(z), f = cosf(z);
+	q[0] = b * d * f - a * c * e; q[1] = a * d * f + b * c * e; q[2] = b * c * f - a * d * e; q[3] = b * d * e + a * c * f;
+}
+/* angles of a turn, the ones closest to `near` */
+static void angles_of(const float *q, const int *near, int *out)
+{
+	float w = q[0], x = q[1], y = q[2], z = q[3], s = 2 * (x * z + w * y), u = 651.898647f;
+	int a[2][3], k, j, cost[2] = { 0, 0 };
+	s = s > 1 ? 1 : s < -1 ? -1 : s;
+	a[0][0] = (int)lroundf(u * atan2f(2 * (w * x - y * z), 1 - 2 * (x * x + y * y)));
+	a[0][1] = (int)lroundf(u * asinf(s));
+	a[0][2] = (int)lroundf(u * atan2f(2 * (w * z - x * y), 1 - 2 * (y * y + z * z)));
+	a[1][0] = a[0][0] + 2048; a[1][1] = 2048 - a[0][1]; a[1][2] = a[0][2] + 2048;
+	for (k = 0; k < 2; k++) for (j = 0; j < 3; j++) { a[k][j] = near[j] + turn(near[j], a[k][j]); cost[k] += abs(a[k][j] - near[j]); }
+	memcpy(out, a[cost[1] < cost[0]], sizeof a[0]);
+}
+static void glide_draw(Entity *e, int i)
+{
+	int b, j, n = DIGIMON_DATA[e->type].boneCount;
+	float t = 1 - (float)glide[i].left / GLIDE_TICKS, k = t * t * (3 - 2 * t);
+	for (b = 1; b < n && b < 64; b++) {
+		PositionData *p = &e->posData[b];
+		int own[6] = { p->rotation.vx, p->rotation.vy, p->rotation.vz, (int)p->location.vx, (int)p->location.vy, (int)p->location.vz }, show[6];
+		float q[4], *was = glide[i].b[b].q, dot = 0, len = 0;
+		for (j = 0; j < 6; j++) show[j] = own[j] -= glide[i].b[b].off[j];
+		if (glide[i].left > 0) {
+			quat(own, q);
+			for (j = 0; j < 4; j++) dot += q[j] * was[j];
+			for (j = 0; j < 4; j++) { q[j] = (dot < 0 ? -was[j] : was[j]) * (1 - k) + q[j] * k; len += q[j] * q[j]; }
+			len = sqrtf(len);
+			for (j = 0; j < 4; j++) q[j] /= len;
+			angles_of(q, glide[i].b[b].drawn, show);
+			for (j = 0; j < 3; j++) show[j + 3] = (int)lroundf((float)glide[i].b[b].loc[j] * (1 - k) + (float)own[j + 3] * k);
+		}
+		for (j = 0; j < 6; j++) glide[i].b[b].off[j] = show[j] - own[j];
+		memcpy(glide[i].b[b].drawn, show, sizeof glide[i].b[b].drawn);
+		p->rotation.vx = (int16_t)show[0]; p->rotation.vy = (int16_t)show[1]; p->rotation.vz = (int16_t)show[2];
+		p->location.vx = show[3]; p->location.vy = show[4]; p->location.vz = show[5];
+		setupModelMatrix(p);
+	}
+}
+static void glide_keep(Entity *e)
+{
+	int i = glide_slot(e), b, j, n = DIGIMON_DATA[e->type].boneCount;
+	if (i < 0) return;
+	for (b = 1; b < n && b < 64; b++) {
+		const PositionData *p = &e->posData[b];
+		int r[3] = { p->rotation.vx, p->rotation.vy, p->rotation.vz };
+		quat(r, glide[i].b[b].q);
+		for (j = 0; j < 3; j++) glide[i].b[b].drawn[j] = r[j];
+		glide[i].b[b].loc[0] = (int)p->location.vx; glide[i].b[b].loc[1] = (int)p->location.vy; glide[i].b[b].loc[2] = (int)p->location.vz;
+	}
+}
+static void glide_start(Entity *e)
+{
+	int i = glide_slot(e), b, to = e->anim.animId;
+	const NewDigimon *d = get(e->type);
+	if (i < 0) return;
+	for (b = 0; b < 64; b++) memset(glide[i].b[b].off, 0, sizeof glide[i].b[b].off);
+	glide[i].left = glide[i].e == e && glide[i].type == e->type && to != glide[i].anim && to < 128 && (d->glide[to] || d->glide[glide[i].anim & 127]) ? GLIDE_TICKS - 1 : 0;
+	glide[i].e = e; glide[i].type = e->type; glide[i].anim = to;
+	if (glide[i].left) glide_draw(e, i);
+}
+static void glide_tick(Entity *e)
+{
+	int i = glide_slot(e);
+	if (i < 0 || glide[i].e != e || glide[i].type != e->type || !glide[i].left) return;
+	glide[i].left--;
+	glide_draw(e, i);
+}
+
 void dwLooseBonesKeep(void *entity)
 {
 	const NewDigimon *d;
 	Entity *e = entity;
 	int i = loose_slot(e, &d), b;
+	glide_keep(e);
 	if (i >= 0) for (b = d->loose; b <= d->loose_end; b++) memcpy(loose[i].was[b - d->loose], &e->posData[b].rotation, 6);
 }
 void dwLooseBonesStart(void *entity)
@@ -487,6 +582,7 @@ void dwLooseBonesStart(void *entity)
 	const NewDigimon *d;
 	Entity *e = entity;
 	int i = loose_slot(e, &d), b, j, same;
+	glide_start(e);
 	if (i < 0) return;
 	same = loose[i].e == e && loose[i].type == e->type;   /* else what was there is not a pose of this model */
 	loose[i].e = e; loose[i].type = e->type;
@@ -505,6 +601,7 @@ void dwLooseBonesTick(void *entity)
 	const NewDigimon *d;
 	Entity *e = entity;
 	int i = loose_slot(e, &d), b, j;
+	glide_tick(e);
 	if (i < 0 || loose[i].e != e || loose[i].type != e->type) return;
 	for (b = d->loose; b <= d->loose_end; b++) {
 		int16_t *r = &e->posData[b].rotation.vx;

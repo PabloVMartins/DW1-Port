@@ -20,15 +20,15 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const X = (a) => [1, 0, 0, 0, Math.cos(a), -Math.sin(a), 0, Math.sin(a), Math.cos(a)], Y = (a) => [Math.cos(a), 0, Math.sin(a), 0, 1, 0, -Math.sin(a), 0, Math.cos(a)], Z = (a) => [Math.cos(a), -Math.sin(a), 0, Math.sin(a), Math.cos(a), 0, 0, 0, 1];
 const turn = ([x, y, z]) => A.mul(Y(y * D), A.mul(X(x * D), Z(z * D)));
 // axes of a direction and of the side that looks to `n`
-const basis = (g, n) => { const a = unit(g), c = unit(cross(a, n)), b = cross(c, a); return [a[0], b[0], c[0], a[1], b[1], c[1], a[2], b[2], c[2]]; };
-const align = (a, b) => {
+export const basis = (g, n) => { const a = unit(g), c = unit(cross(a, n)), b = cross(c, a); return [a[0], b[0], c[0], a[1], b[1], c[1], a[2], b[2], c[2]]; };
+export const align = (a, b) => {
   const u = unit(a), v = unit(b), c = cross(u, v), s = len(c), k = Math.atan2(s, dot(u, v)) / 2;
   return s < 1e-6 ? [1, 0, 0, 0, 1, 0, 0, 0, 1] : A.qm([...c.map((x) => x / s * Math.sin(k)), Math.cos(k)]);
 };
 const copy = (c) => ({ ...c, bytes: undefined, r: c.r.map((f) => f.map((x) => x.slice())), l: c.l.map((f) => f.map((x) => x.slice())) });
 
 // value of a channel at a frame, going smoothly through its keys and never past them; `loop`: [first, last] frame of a cycle
-function track(keys, f, loop) {
+export function track(keys, f, loop) {
   let K = keys;
   if (loop) { const T = loop[1] - loop[0]; K = [-1, 0, 1].flatMap((n) => keys.map(([x, v]) => [x + n * T, v])).filter((k, i, a) => !i || k[0] > a[i - 1][0]); }
   if (f <= K[0][0]) return K[0][1];

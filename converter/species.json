@@ -163,10 +163,26 @@
     ],
     "files": {
       "TAILMON.MMD": "1412d4325486348f3c46e24aa1c2ff4e2b197f06",
-      "TAILMON.TIM": "7f51d07795c0c16e6255a85597c4045906bcde46",
+      "TAILMON.TIM": "5d9ec75db87f1e3e2acc81c8fca3f6fe59b1dfb0",
       "TAILMON_skeleton.bin": "4b5291c5fb7ad814b2dd7a30b86d0fe46b84f46d",
-      "icon.tim": "e5c254db69bc827011eb69be4456e72e5f1c2b91",
-      "digimon.txt": "db8036e37fe981f076e08f320ee7303b7f42fdd1"
+      "icon.tim": "7259b11033a1460990c38334a3f4157dadef7c8f",
+      "digimon.txt": "5f0716406cdbd08eff3a7cfd999809fc95dc51e9"
+    }
+  },
+  {
+    "number": 191,
+    "name": "Angewomon",
+    "recipe": "angewomon",
+    "discs": [
+      "dcb",
+      "dw2"
+    ],
+    "files": {
+      "ANGEWOMON.MMD": "ba49201cbe1fbd9832171c2b3cf8c0e2abf7ac03",
+      "ANGEWOMON.TIM": "13638c98b2f72ebaf4a08cfaa42ce3376d1d585a",
+      "ANGEWOMON_skeleton.bin": "48d7e1fc17c0fb2fba611dff8cf15c2cd5e4f3ae",
+      "icon.tim": "c1e60f30c0dce45b773a4afff4a694a8e4695b53",
+      "digimon.txt": "adccf2fa86052a635a0dc7419ce255677a0e749b"
     }
   }
 ]
