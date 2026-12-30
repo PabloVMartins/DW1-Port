@@ -1,0 +1,131 @@
+# port: Leomon comes in from the left when he saves Patamon, instead of appearing out of nothing in the wide picture
+--- a/src/main/script_interp.c
++++ b/src/main/script_interp.c
+@@ -310,6 +310,10 @@
+ uint8_t TEXTBOX_LINES_BUFFER[0x540];
+ ScriptCameraMovement SCRIPT_MOVEMENT[22];
+ jmp_buf SCRIPT_JMP_BUF;
++static int32_t dwEntering;
++static int32_t dwComingIn(void);
++void setEntityPosition(int32_t entityId, int32_t x, int32_t y, int32_t z);
++void setupEntityMatrix(int32_t entityId);
+ int32_t LOADED_DIGIMON_MODELS[8];
+ TextBoxTable TEXTBOX_DATA;
+ DialogueSelection DIALOGUE_SELECTION;
+@@ -519,7 +523,7 @@
+ found:;
+ 			}
+ 		} else {
+-			if (SCRIPT_MOVEMENT[WAIT_FOR_ENTITY_ID].type == 0xff) {
++			if (SCRIPT_MOVEMENT[WAIT_FOR_ENTITY_ID].type == 0xff && !dwComingIn()) {
+ 				ACTIVE_INSTRUCTION = 0;
+ 			}
+ 		}
+@@ -1359,6 +1363,91 @@
+ 	}
+ }
+ 
++/* port: Leomon appears when he saves Patamon at the left edge of the 4:3 picture, before the camera goes there. In the wide
++      picture all of him is seen, and he came out of nothing. There he comes in from the left, and the wait for the camera waits for him too. */
++static int32_t dwEntering = -1; /* the entity on its way in */
++static VECTOR dwEnterAt; /* and where it stops */
++
++static void dwComeIn(uint8_t type, uint8_t slot)
++{
++	extern int dw_ws_margin_px(void);
++	extern MATRIX GsWSMATRIX;
++	extern int32_t DRAWING_OFFSET_X;
++	int32_t m = dw_ws_margin_px(), k, a, sx, camX, best = 0, dx = 0, dz = 0, score;
++	int32_t e = slot + 2;
++	SVECTOR p;
++	DVECTOR s, o;
++	VECTOR *at;
++
++	if (m == 0 || type != 0xa6 || *SCRIPT_POINTER != SCRIPT_OP_MOVE_CAMERA_TO || ENTITY_TABLE[e] == NULL) {
++		return;
++	}
++	at = &ENTITY_TABLE[e]->posData->location;
++	GsSetLsMatrix(&GsWSMATRIX);
++	p.vy = at->vy;
++	p.vx = *(int16_t *)(SCRIPT_POINTER + 2);
++	p.vz = *(int16_t *)(SCRIPT_POINTER + 4);
++	gte_ldv0(&p);
++	gte_rtps();
++	gte_stsxy((long *)&s);
++	camX = s.vx; /* what will be in the middle of the picture */
++	p.vx = at->vx;
++	p.vz = at->vz;
++	gte_ldv0(&p);
++	gte_rtps();
++	gte_stsxy((long *)&o);
++	for (a = 0; a < 0x1000; a += 0x80) { /* which way is left on the screen? */
++		p.vx = at->vx + rsin(a) * 300 / 4096;
++		p.vz = at->vz + rcos(a) * 300 / 4096;
++		gte_ldv0(&p);
++		gte_rtps();
++		gte_stsxy((long *)&s);
++		score = o.vx - s.vx - 2 * abs(s.vy - o.vy);
++		if (score > best) {
++			best = score;
++			dx = rsin(a);
++			dz = rcos(a);
++		}
++	}
++	for (k = 100; k < 2500; k += 100) {
++		p.vx = at->vx + dx * k / 4096;
++		p.vz = at->vz + dz * k / 4096;
++		gte_ldv0(&p);
++		gte_rtps();
++		gte_stsxy((long *)&s);
++		sx = s.vx;
++		if (sx - camX < -(160 + m + 40) && sx + DRAWING_OFFSET_X - 160 < -(160 + m + 40)) {
++			break;
++		}
++	}
++	SCRIPT_MOVEMENT[e].type = 2;
++	SCRIPT_MOVEMENT[e].entityId = NPC_ENTITIES[slot].scriptId;
++	SCRIPT_MOVEMENT[e].posX = at->vx;
++	SCRIPT_MOVEMENT[e].posY = at->vz;
++	dwEnterAt = *at;
++	setEntityPosition(e, p.vx, at->vy, p.vz);
++	setupEntityMatrix(e);
++	scriptSetEntityWalking(NPC_ENTITIES[slot].scriptId, 1);
++	dwEntering = e;
++}
++
++/* still on its way? At the end it stands exactly where the scene wants it */
++static int32_t dwComingIn(void)
++{
++	int32_t e = dwEntering;
++
++	if (e < 0) {
++		return 0;
++	}
++	if (SCRIPT_MOVEMENT[e].type != 0xff) {
++		return 1;
++	}
++	dwEntering = -1;
++	setEntityPosition(e, dwEnterAt.vx, dwEnterAt.vy, dwEnterAt.vz);
++	setupEntityMatrix(e);
++	return 0;
++}
++
+ // clang-format off
+ void scriptInstruction46to58(op)
+ 	uint8_t op;
+@@ -1383,6 +1472,7 @@
+ 		pollNextScriptUByte(&byteArg1);
+ 		pollNextTwoScriptBytes(&byteArg2, &byteArg3);
+ 		scriptSetDigimon(byteArg1, byteArg2, byteArg3);
++		dwComeIn(byteArg1, byteArg2);
+ 		break;
+ 	case SCRIPT_OP_UNLOAD_ENTITY:
+ 		scriptPauseGame(0xff);
+@@ -2367,6 +2457,7 @@
+ 	MAIN_D_80134FEC = 0;
+ 	MAIN_D_80134FF0 = 0;
+ 	IS_SCRIPT_PAUSED = 0;
++	dwEntering = -1;
+ 	SOME_SCRIPT_SYNC_BIT = 1;
+ 	MAIN_D_80134F9C = TALKED_TO_ENTITY;
+ 	for (i = 0; i < 0x16; i++) {

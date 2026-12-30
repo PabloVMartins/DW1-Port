@@ -1,0 +1,24 @@
+# An item that the map places inside the block of a chest appears in front of it, where the player can take it (patch 0060)
+set videos 0
+set no_sound 1
+set expanded 1
+set widescreen 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+210 0
+do 500 teleport 21 0
+do 700 place_item 69 8449
+expect 720 map=21 blocked_items=0
+do 740 teleport 234 0
+do 940 place_item 69 5942
+expect 960 map=234 blocked_items=0
+end 970

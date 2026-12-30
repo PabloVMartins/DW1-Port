@@ -580,6 +580,20 @@ int dwc_command(const char *name, int a, int b)
 		addObject(0x7FF, 0, run_tournament, NULL);   /* it takes many frames: it must run inside the game loop */
 		return 1;
 	}
+	if (!strcmp(name, "place_item")) {   /* item a appears on tile b (100 * column + row), as when the map's script draws it */
+		extern void spawnItem(ItemId itemId, int16_t tileX, int16_t tileY);
+		if (!item_ok(a) || b < 0 || b > 9999) return -1;
+		if (!in_field() || !IS_SCRIPT_PAUSED) return 0;
+		spawnItem((ItemId)a, (int16_t)(b / 100), (int16_t)(b % 100));
+		return 1;
+	}
+	if (!strcmp(name, "bathroom")) {   /* the partner uses the bathroom of this map, as when the player steps on its tile */
+		if (!in_field() || !IS_SCRIPT_PAUSED) return 0;
+		if (MAP_ENTRIES[CURRENT_SCREEN].toiletId == 0) return -1;
+		PARTNER_PARA.condition |= 8;
+		callScriptSection(0, 0x4e2, 0);
+		return 1;
+	}
 	if (!strcmp(name, "section")) {   /* section a of the map's script */
 		if (!in_field() || !IS_SCRIPT_PAUSED) return 0;
 		callScriptSection(CURRENT_SCRIPT_ID, a, 0);
@@ -622,6 +636,53 @@ static int smooth(void)          /* it did not go up or down more than 25 in a t
 	return 1;
 }
 
+/* characters of the map that stand in the margins of the wide picture, out of the 4:3 one */
+static int in_margin(void)
+{
+	extern int dw_ws_margin_px(void);
+	extern int32_t entityIsOffScreen(Entity *entity, int32_t width, int32_t height);
+	int i, n = 0, m = dw_ws_margin_px();
+	for (i = 2; i < 10; i++) {
+		Entity *e = ENTITY_TABLE[i];
+		if (e && e->posData && e->isOnMap && e->anim.animId == 0 && entityIsOffScreen(e, 320, 240) && !entityIsOffScreen(e, 320 + 2 * m, 240)) n++;
+	}
+	return n;
+}
+
+/* characters of the map that appeared already inside the picture, margins included, in the last 60 frames */
+static int popped[10];
+static void watch_popped(void)
+{
+	extern int dw_ws_margin_px(void);
+	extern int32_t entityIsOffScreen(Entity *entity, int32_t width, int32_t height);
+	static int was_on[10];
+	int i, m = dw_ws_margin_px();
+	for (i = 2; i < 10; i++) {
+		Entity *e = ENTITY_TABLE[i];
+		int on = e && e->posData && e->isOnMap;
+		if (popped[i]) popped[i]--;
+		if (on && !was_on[i] && !entityIsOffScreen(e, 320 + 2 * m, 240)) popped[i] = 60;
+		was_on[i] = on;
+	}
+}
+static int popped_in(void)
+{
+	int i, n = 0;
+	for (i = 2; i < 10; i++) n += popped[i] != 0;
+	return n;
+}
+
+/* items on the ground on a tile where nobody can walk */
+static int blocked_items(void)
+{
+	extern uint8_t MAP_COLLISION_DATA[];
+	extern DroppedItem DROPPED_ITEMS[11];
+	int i, n = 0;
+	for (i = 0; i < 11; i++)
+		if (DROPPED_ITEMS[i].worldItem.type != ITEM_NONE && (MAP_COLLISION_DATA[DROPPED_ITEMS[i].tileX + DROPPED_ITEMS[i].tileY * 100] & 0x80)) n++;
+	return n;
+}
+
 /* what only the expectations of the scenarios can ask for: the recordings keep the text above */
 void dwc_care_state(char *out, int n)
 {
@@ -633,10 +694,10 @@ void dwc_care_state(char *out, int n)
 		dx = (int)(t->posData->location.vx - q->posData->location.vx);
 		dz = (int)(t->posData->location.vz - q->posData->location.vz);
 	}
-	snprintf(out, (size_t)n, " scenery=%d discipline=%d happiness=%d animation=%d figure=%d voice=%d voice_daily=%d near=%d still=%d smooth=%d", (int)dwSpriteNpcCount(), (int)PARTNER_PARA.discipline, (int)PARTNER_PARA.happiness,
+	snprintf(out, (size_t)n, " scenery=%d discipline=%d happiness=%d animation=%d figure=%d voice=%d voice_daily=%d near=%d still=%d smooth=%d in_margin=%d popped_in=%d blocked_items=%d", (int)dwSpriteNpcCount(), (int)PARTNER_PARA.discipline, (int)PARTNER_PARA.happiness,
 	         (int)PARTNER_ENTITY.digimonEntity.entity.anim.animId, (int)PARTNER_ENTITY.digimonEntity.entity.flatSprite, voice_size(VHB_HEADER_VBALL_0), voice_size(VHB_HEADER_VLALL),
 	         abs(dx) < 800 && abs(dz) < 800 && dx * dx + dz * dz < 800 * 800,
-	         was_x[3] == was_x[0] && was_z[3] == was_z[0], smooth());
+	         was_x[3] == was_x[0] && was_z[3] == was_z[0], smooth(), in_margin(), popped_in(), blocked_items());
 }
 
 /* test hook: DW_TEST_PANEL_TEST="frame:group:item:dir[:big];..." runs actions at given frames */
@@ -645,6 +706,7 @@ void dwc_frame(long frame)
 	static const char *spec;
 	static int init;
 	fill_finisher();
+	watch_popped();
 	if (ENTITY_TABLE[1] && ENTITY_TABLE[1]->posData) {
 		memmove(hip, hip + 1, sizeof hip - sizeof hip[0]);
 		hip[HIP - 1] = (int)ENTITY_TABLE[1]->posData[1].location.vy;

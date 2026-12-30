@@ -1,0 +1,28 @@
+# port: who leaves a scene while the others go on talking (Leomon, after he saves Patamon) also walks until it is out of the wide picture
+--- a/src/main/script_interp.c
++++ b/src/main/script_interp.c
+@@ -1251,8 +1251,23 @@
+ 	uint8_t *p = SCRIPT_POINTER;
+ 	int32_t i;
+ 
+-	for (i = 0; i < 24; i++) {
++	for (i = 0; i < 40; i++) {
+ 		switch (*p) {
++		case SCRIPT_OP_SET_DIALOG_OWNER:
++			p += 2;
++			break;
++		case SCRIPT_OP_SHOW_TEXTBOX: /* the others go on talking: the text ends with a zero in an even place */
++			for (p += 2; p[0] != 0 || p[1] != 0; p += 2) {
++			}
++			p += 2;
++			break;
++		case SCRIPT_OP_ENTITY_WALK_TO: /* and somebody else may leave behind it */
++		case SCRIPT_OP_ENTITY_MOVE_TO:
++			if (p[1] == scriptId) {
++				return 0;
++			}
++			p += 8;
++			break;
+ 		case SCRIPT_OP_UNLOAD_ENTITY:
+ 			if (p[1] == scriptId) {
+ 				return 1;
