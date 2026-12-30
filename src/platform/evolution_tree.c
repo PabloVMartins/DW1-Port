@@ -19,6 +19,7 @@
 #include <dw/evl.h>
 #include "evolution_tree.h"
 #include "new_digimon.h"
+int32_t dwDigimonFigure(int32_t type);        /* new_digimon.c: `care` of a new species */
 
 extern int8_t ITEM_TAKE_DISTANCE[];          /* by type - 1 */
 extern uint8_t DIGIMON_VLALL_SOUND_ID[];
@@ -304,11 +305,29 @@ int32_t dwRaisedTrigger(int32_t type)
 	return find(type) ? 717 + type - NEW_FIRST : -1;
 }
 
-/* The cups list who can enter by species. A new partner enters where the Digimon that stands for it does */
-int32_t dwCupType(int32_t type)
+/* The cups list who can enter by species. A new partner enters where the Digimon that stands for it does; a Fresh or
+ * In-Training one enters nowhere, as in the original. The species from the folders (180..) borrow `care` of their
+ * level; the Ultimates often borrow only its numbers, so the original Digimon they evolve into comes first
+ * (AtlurKabuterimon enters where HerculesKabuterimon does). CUPS has the cups
+ * where that does not suit the species */
+int32_t dwCupType(int32_t type, int32_t cup)
 {
 	static const uint8_t by_level[7] = { 0, 0, 0, 3, 5, 12, 12 };
+	static const struct { uint8_t type, cup, stands; } CUPS[] = {   /* stands: a species of the list of that cup; 0 = does not enter */
+		{ 182, 16,  0 },                     /* AeroVeedramon: not the Metallic Cup */
+		{ 189, 19,  0 }, { 189, 20, 48 },    /* Salamon: the Animal Cup, not the Wing Cup */
+		{ 190, 21,  0 },                     /* Tailmon: not the Human Cup */
+		{ 191, 21, 20 },                     /* Angewomon: the Human Cup, as Angemon */
+	};
 	const NewPartner *n = find(type);
-	if (!n) return type;
-	return DIGIMON_DATA[n->care].level == n->level ? n->care : by_level[n->level];
+	int care, level, to;
+	for (to = 0; to < (int)(sizeof CUPS / sizeof CUPS[0]); to++) if (CUPS[to].type == type && CUPS[to].cup == cup) return CUPS[to].stands;
+	if (n) { care = n->care; level = n->level; }
+	else if (dw_new_species(type)) {
+		care = dwDigimonFigure(type); level = DIGIMON_DATA[type].level;
+		if (level < 3) return 0;
+		if (level >= 5)
+			for (to = 3; to < NEW_FIRST; to++) if (to != 62 && dw_new_species_link(type, to)) return to;   /* 62 = WereGarurumon: in no cup */
+	} else return type;
+	return DIGIMON_DATA[care].level == level ? care : by_level[level];
 }

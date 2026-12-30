@@ -1,0 +1,99 @@
+# The new species can enter the tournaments: each cup lists who can, by species, and the new ones are in no list
+# (`dwCupType` gives the one that stands for them). The Fresh and In-Training ones enter nowhere, as in the original.
+set videos 0
+set expanded 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+985 0
+do 850 teleport 208 0
+# Veemon
+do 1000 become 180
+do 1040 cup 0
+do 1040 cup 1
+do 1040 cup 2
+do 1040 cup 3
+do 1040 cup 4
+do 1040 cup 5
+do 1040 cup 6
+do 1040 no_cup 8
+# Veedramon
+do 1100 become 181
+do 1140 cup 0
+do 1140 cup 1
+do 1140 cup 6
+do 1140 cup 18
+do 1140 no_cup 8
+# AeroVeedramon
+do 1200 become 182
+do 1240 cup 2
+do 1240 cup 3
+do 1240 cup 4
+do 1240 cup 18
+do 1240 cup 19
+do 1240 no_cup 16
+do 1240 no_cup 17
+# Garudamon
+do 1300 become 185
+do 1340 cup 2
+do 1340 cup 4
+do 1340 cup 13
+do 1340 cup 19
+do 1340 no_cup 16
+do 1340 no_cup 21
+# AtlurKabuterimon
+do 1400 become 186
+do 1440 cup 2
+do 1440 cup 4
+do 1440 cup 15
+do 1440 cup 19
+do 1440 cup 22
+do 1440 no_cup 16
+# Salamon
+do 1500 become 189
+do 1540 cup 0
+do 1540 cup 1
+do 1540 cup 2
+do 1540 cup 3
+do 1540 no_cup 16
+do 1540 cup 8
+do 1540 cup 12
+do 1540 cup 20
+do 1540 no_cup 19
+# Tailmon
+do 1600 become 190
+do 1640 cup 0
+do 1640 cup 2
+do 1640 cup 4
+do 1640 cup 20
+do 1640 no_cup 16
+do 1640 cup 9
+do 1640 cup 12
+do 1640 no_cup 21
+# Angewomon
+do 1700 become 191
+do 1740 cup 2
+do 1740 cup 3
+do 1740 cup 4
+do 1740 cup 13
+do 1740 cup 19
+do 1740 cup 21
+do 1740 no_cup 16
+# Chicomon
+do 1800 become 183
+do 1840 no_cup 0
+do 1840 no_cup 2
+# Nyaromon
+do 1900 become 188
+do 1940 no_cup 0
+do 1940 no_cup 2
+expect 2050 map=208 digimon=188
+end 2060

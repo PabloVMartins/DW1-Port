@@ -1,0 +1,90 @@
+# port: calendar of the tournaments: each cup under its own day (the text of the US version has letters of different widths), and no day 31
+--- a/src/main/script_textbox.c
++++ b/src/main/script_textbox.c
+@@ -693,6 +693,14 @@
+ 			clearTextSubArea(&rect);
+ 			pos = 0xa0;
+ 			break;
++		case 0x1d: /* port: goes to a column (in units of 4 pixels): the letters have different widths */
++			rem = *str++ * 4;
++			if (rem > pos) {
++				setRECT(&rect, x + pos, y, rem - pos, 0xc);
++				clearTextSubArea(&rect);
++			}
++			pos = rem;
++			break;
+ 		case 0x1c:
+ 			str++;
+ 			setRECT(&rect, x + pos, y, 0x64, 0xc);
+--- a/src/dget/dget.c
++++ b/src/dget/dget.c
+@@ -166,11 +166,9 @@
+ 		*str++ = 0xfa;
+ #else
+ 		dayOfMonth = day % 30;
++		*str++ = 0x1d; /* port: each day in its own cell (16 pixels) */
++		*str++ = i * 4;
+ 		str = (uint8_t *)intToStringSJIS(str, dayOfMonth + 1, 2, 0);
+-		if ((i == 0) && ((dayOfMonth + 1) < 10)) {
+-			*str++ = 0x81;
+-			*str++ = 0x40;
+-		}
+ #endif
+ 	}
+ 
+@@ -208,6 +206,8 @@
+ 		textStart = textPtr;
+ 		entryPtr = (uint8_t *)(DGET_BUFFER + i);
+ 		for (col = 0; col < 5; ++col, entryPtr += 6) {
++			*textPtr++ = 0x1d; /* port: each cup in the cell of its day (12 pixels) */
++			*textPtr++ = col * 3;
+ 			*textPtr++ = '\x01';
+ 			entry = *entryPtr;
+ 			if (entry != 0xff) {
+@@ -689,7 +689,7 @@
+ 		setTrigger(TRIGGER_39);
+ 		value = DAY;
+ 		if (TOURNAMENT_SELECTED_COLUMN != 0) {
+-			value = (value + 1) | 0x80;
++			value = (value >= 29 ? 0 : value + 1) | 0x80; /* port: after day 30 comes day 1 */
+ 		}
+ 		writePStat(PSTAT_TOURNAMENT_DAY, value);
+ 		writePStat(PSTAT_TOURNAMENT_DIGIMON,
+--- a/src/trn/trn_reward.c
++++ b/src/trn/trn_reward.c
+@@ -738,7 +738,7 @@
+ 		dailyPStatTrigger();
+ 		HOUR -= 0x18;
+ 		CURRENT_FRAME -= 0x7080;
+-		if (DAY >= 0x1f) {
++		if (DAY >= 30) { /* port: was 31, a day that does not exist */
+ 			DAY = 0;
+ 			YEAR++;
+ 			if (YEAR >= 0x64) {
+--- a/src/trn2/trn2_hud.c
++++ b/src/trn2/trn2_hud.c
+@@ -264,7 +264,7 @@
+ 		dailyPStatTrigger();
+ 		HOUR -= 0x18;
+ 		CURRENT_FRAME -= 0x7080;
+-		if (DAY >= 0x1f) {
++		if (DAY >= 30) { /* port: was 31, a day that does not exist */
+ 			DAY = 0;
+ 			YEAR++;
+ 			if (YEAR >= 0x64) {
+--- a/src/main/tamer.c
++++ b/src/main/tamer.c
+@@ -920,6 +920,13 @@
+ 
+ 		if (0x17 < HOUR) {
+ 			++DAY;
++			{ /* port: a cup of "tomorrow" is now of today, as in dailyPStatTrigger */
++				extern uint8_t readPStat(int32_t id);
++				uint8_t cupDay = readPStat(2);
++				if (cupDay != 0xff) {
++					writePStat(2, cupDay & 0x7f);
++				}
++			}
+ 			HOUR = 0;
+ 			CURRENT_FRAME = MINUTE * 20;
+ 			if (0x1d < DAY) {

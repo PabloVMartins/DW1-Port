@@ -38,6 +38,9 @@ Actions:
 | `finish` | ends the run as soon as the player is free |
 | `section N` | runs section N of the map's script |
 | `tournament CUP` | plays a whole tournament (in map 208, with Digimon recruited) |
+| `calendar` | with the calendar of the tournaments open: fails if a cup is not under its own day |
+| `pstat N VALUE` | fails if value N of the scripts is another one |
+| `cup CUP`, `no_cup CUP` | fails if the partner cannot (or can) enter this cup, 0 to 22 |
 | `evolve DIGIMON` | evolves the partner (nothing happens if it already is this Digimon) |
 | `become DIGIMON` | the partner becomes this Digimon at once, without the scene (it starts a new life) |
 | `partner_age HOURS` | hours since the last evolution, so that the next natural evolution comes by itself |

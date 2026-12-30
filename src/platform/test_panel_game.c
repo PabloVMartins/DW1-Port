@@ -15,9 +15,11 @@
 #include <dw/tamer.h>
 #include <dw/combat.h>
 #include <dw/world_object.h>
+#include <dw/ui.h>
 #include "test_panel.h"
 #include "evolution_tree.h"
 #include "recording.h"
+#include "../gpu/gpu.h"
 
 extern int8_t GAME_STATE;
 extern int8_t PARTNER_STATE;
@@ -581,6 +583,35 @@ int dwc_command(const char *name, int a, int b)
 		addObject(0x7FF, 0, run_tournament, NULL);   /* it takes many frames: it must run inside the game loop */
 		return 1;
 	}
+	if (!strcmp(name, "cup") || !strcmp(name, "no_cup")) {   /* the partner can (or cannot) enter cup a: reads the lists of the arena's script */
+		extern uint8_t *getCupDataJumpTable(uint8_t section, uint8_t id);
+		extern uint8_t *getCupDataJumpTableEntry(uint8_t *scriptPtr, uint8_t id);
+		extern int32_t dwCupType(int32_t type, int32_t cup);
+		extern uint8_t *getScript(uint16_t mapId);
+		extern uint16_t ACTIVE_MAP_SCRIPT;
+		uint16_t script = ACTIVE_MAP_SCRIPT;
+		const uint8_t *p;
+		int type, found = 0;
+		if (a < 0 || a > 22) return -1;
+		if (!in_field() || !IS_SCRIPT_PAUSED) return 0;
+		getScript(102);
+		type = dwCupType(PARTNER_ENTITY.digimonEntity.entity.type, a);
+		for (p = getCupDataJumpTableEntry(getCupDataJumpTable(10, (uint8_t)a), 3) + 2; *p < 0xfe; p++) if (*p == type) found = 1;
+		getScript(script);
+		return found == (name[0] == 'c') ? 1 : -1;
+	}
+	if (!strcmp(name, "calendar")) {   /* with the calendar of the cups open: each day has its number and each cup is in the cell of its day (the text page is at 704, 256) */
+		extern uint8_t *DGET_BUFFER;
+		int row, col, x, y;
+		if (UI_BOX_DATA[2].state != 1 || !DGET_BUFFER) return 0;
+		for (row = -1; row < 6; row++) for (col = 0; col < 5; col++) {   /* 4 pixels in each word; days: row 9, 16 pixels; cups: rows 10 to 15, 12 pixels */
+			int w = row < 0 ? 4 : 3, ink = 0, cup = row < 0 || DGET_BUFFER[col * 6 + row] != 0xFF;
+			for (y = 0; y < 12; y++) for (x = 0; x < w; x++) if (dw_gpu.vram[256 + (10 + row) * 12 + y][704 + col * w + x]) ink = 1;
+			if (ink != cup) { fprintf(stderr, "[replay] calendar: line %d, day %d: %s\n", row, col, ink ? "a cup of another day" : "its text is missing"); return -1; }
+		}
+		return 1;
+	}
+	if (!strcmp(name, "pstat")) return a < 0 || a > 255 || readPStat(a) != b ? -1 : 1;   /* fails if the value a of the scripts is not b */
 	if (!strcmp(name, "place_item")) {   /* item a appears on tile b (100 * column + row), as when the map's script draws it */
 		extern void spawnItem(ItemId itemId, int16_t tileX, int16_t tileY);
 		if (!item_ok(a) || b < 0 || b > 9999) return -1;
