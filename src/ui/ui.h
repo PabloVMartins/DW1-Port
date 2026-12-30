@@ -14,13 +14,16 @@ enum { UI_NONE, UI_PLAY, UI_QUIT, UI_OPEN_FOLDER, UI_OPEN_URL, UI_BACKUP_CARD, U
 /* updates: not checked, looking, none, could not look, newer version, downloading, download failed */
 enum { UP_IDLE, UP_CHECKING, UP_CURRENT, UP_OFFLINE, UP_AVAILABLE, UP_DOWNLOADING, UP_FAILED };
 #define UI_MAXROM 4
-enum { UI_PAGE_PLAY, UI_PAGE_IMAGE, UI_PAGE_SOUND, UI_PAGE_CONTROLS, UI_PAGE_SAVES, UI_PAGE_MODS, UI_PAGE_ABOUT, UI_NPAGES };
+enum { UI_PAGE_HOME, UI_PAGE_SETTINGS, UI_PAGE_FILES, UI_PAGE_SAVES, UI_PAGE_ABOUT, UI_NPAGES };
+enum { UI_TAB_GAME, UI_TAB_VIDEO, UI_TAB_GRAPHICS, UI_TAB_AUDIO, UI_TAB_CONTROLS, UI_TAB_MODS, UI_TAB_INTERFACE, UI_NTABS };   /* tabs of the Settings page */
 
 typedef struct {
     float mx, my;        /* mouse in logical coordinates */
     int mdown, mclick, mrelease;
     float wheel;
     int key_enter, key_esc, key_back;
+    int key_left, key_right, key_home, key_end, key_del, key_all, key_copy, key_cut, shift;   /* editing of a text field */
+    int tab_prev, tab_next;     /* Q / W, LB / RB: tabs of the Settings page */
     char text[1100];        /* text typed/pasted in this frame (UTF-8) */
     const char *key_name;   /* key pressed (SDL name) during the capture */
     const char *pad_name;   /* controller button (.ini name) during the capture */
@@ -29,15 +32,16 @@ typedef struct {
 } UiInput;
 
 typedef struct {
-    int page;
+    int page, tab;                     /* UI_PAGE_*, UI_TAB_* */
     int capturing, cap_row, cap_pad;   /* key/button capture on the Controls page */
     int drag;                          /* slider being dragged (id) */
+    int more;                          /* the menu beside Play is open */
     int action;
     char message[160];                 /* notice on the Saves page etc. */
     /* information shown (filled in by the window) */
     int data_ok;
-    int need_species;                  /* expanded mode chosen, but its Digimon were not built yet: asks for the other discs */
-    /* ROMs needed by the game (filled by the window; one entry for each game the port uses) */
+    int species_ok;                    /* the new Digimon are built */
+    /* ROMs used by the port (filled by the window): the first is the game, the others are for the new Digimon */
     int nrom;
     struct {
         const char *title;      /* e.g. "Digimon World (USA)" */
@@ -46,6 +50,8 @@ typedef struct {
         int state;              /* 0 = empty, 1 = valid, 2 = cannot open, 3 = wrong game */
     } rom[UI_MAXROM];
     int rom_focus;              /* text field with the keyboard focus (-1 = none) */
+    int caret, sel, view;       /* of that field, in bytes: cursor, other end of the selection, first byte shown */
+    char clip[1100];            /* text to put in the clipboard (the window empties it) */
     int rom_act;                /* row of the last browse / change action */
     int installing, inst_pct, inst_err;   /* install running / progress / error code (0 = none) */
     int up_state, up_pct, up_err;         /* UP_*, progress, DW_UP_* code of the failure */

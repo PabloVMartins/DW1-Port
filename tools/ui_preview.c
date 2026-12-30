@@ -50,41 +50,47 @@ int main(int argc, char **argv)
     ui.data_ok = 1; ui.card_exists = 1; ui.card_saves = 1; ui.card_blocks = 1;
     snprintf(ui.card_path, sizeof ui.card_path, "C:\\Users\\Pablo\\AppData\\Local\\Programs\\Digimon World\\card1.mcd");
     snprintf(ui.pad_name, sizeof ui.pad_name, "8BitDo Pro 2");
-    if (getenv("UI_NODATA")) {   /* first run: ask for the disc */
-        const char *st = getenv("UI_NODATA");
-        ui.data_ok = 0; ui.nrom = 1; ui.rom[0].title = "Digimon World"; ui.rom[0].serial = "SLUS-01032";
-        ui.rom_focus = 0;
-        if (st[0] == '1') { snprintf(ui.rom[0].path, sizeof ui.rom[0].path, "Z:\\Jogos\\Emuladores\\PS1\\Rom\\Digimon World 1.bin"); ui.rom[0].state = 1; }
-        if (st[0] == '2') { snprintf(ui.rom[0].path, sizeof ui.rom[0].path, "Z:\\Jogos\\Outro Jogo.bin"); ui.rom[0].state = 3; }
-        if (st[0] == '3') { snprintf(ui.rom[0].path, sizeof ui.rom[0].path, "Z:\\Jogos\\Emuladores\\PS1\\Rom\\Digimon World 1.bin"); ui.rom[0].state = 1; ui.installing = 1; ui.inst_pct = 43; }
+    ui.species_ok = 1; ui.nrom = 4;
+    for (p = 0; p < 4; p++) {
+        static const char *const disc[4][2] = { { "Digimon World", "SLUS-01032" }, { "Digimon Rumble Arena", "SLUS-01404" },
+            { "Digimon Digital Card Battle", "SLUS-01328" }, { "Digimon World 2", "SLUS-01193" } };
+        ui.rom[p].title = disc[p][0]; ui.rom[p].serial = disc[p][1];
+    }
+    if (getenv("UI_MODE")) dw_mode_set(atoi(getenv("UI_MODE")));   /* DW_MODE_* */
+    if (getenv("UI_DISCS")) {   /* 0 = nothing installed, 1 = the game is, 2 = one disc wrong, 3 = installing, 4 = failed */
+        int st = atoi(getenv("UI_DISCS"));
+        ui.data_ok = st > 0; ui.species_ok = 0;
+        if (st > 1) for (p = 0; p < 4; p++) {
+            snprintf(ui.rom[p].path, sizeof ui.rom[p].path, "D:\\Jogos\\Emuladores\\PlayStation\\Imagens de disco\\%s (USA)\\%s (USA).bin", ui.rom[p].title, ui.rom[p].title);
+            ui.rom[p].state = st == 2 && p == 2 ? 3 : 1;
+        }
+        if (st == 2) { ui.rom_focus = 1; ui.sel = 20; ui.caret = 40; }
+        if (st == 3) { ui.installing = 1; ui.inst_pct = 43; }
+        if (st == 4) ui.inst_err = 5;
     }
     if (getenv("UI_UPDATE")) {   /* UP_* state of the updates */
         ui.up_state = atoi(getenv("UI_UPDATE")); ui.up_pct = 43; ui.up_err = 1;
         snprintf(ui.up_version, sizeof ui.up_version, "0.9.58");
     }
-    if (getenv("UI_EXPANDED")) {   /* expanded mode: 0 = ready, 1 = discs still missing, 2 = one of them wrong, 3 = installing, 4 = failed */
-        int st = atoi(getenv("UI_EXPANDED"));
-        dw_cfg.new_species = 1;
-        if (st) {
-            ui.need_species = 1; ui.nrom = 2; ui.rom_focus = 0;
-            ui.rom[0].title = "Digimon Rumble Arena"; ui.rom[0].serial = "SLUS-01404";
-            ui.rom[1].title = "Digimon Digital Card Battle"; ui.rom[1].serial = "SLUS-01328";
-            if (st > 1) for (p = 0; p < 2; p++) { snprintf(ui.rom[p].path, sizeof ui.rom[p].path, "D:\\Jogos\\PS1\\%s (USA).bin", ui.rom[p].title); ui.rom[p].state = st == 2 && p ? 3 : 1; }
-            if (st == 3) { ui.installing = 1; ui.inst_pct = 43; }
-            if (st == 4) ui.inst_err = 5;
-        }
-    }
-    for (p = 0; p < UI_NPAGES; p++) {
+    for (p = 0; p < UI_NPAGES + UI_NTABS; p++) {   /* the pages, then the tabs of Settings */
         memset(&in, 0, sizeof in);
         in.mx = -1; in.my = -1;
-        ui.page = p;
-        if (p == UI_PAGE_CONTROLS) { ui.capturing = 1; ui.cap_row = 4; ui.cap_pad = 1; }
-        else ui.capturing = 0;
-        if (p == UI_PAGE_PLAY) { in.mx = 900; in.my = 610; }    /* hover no Jogar */
+        ui.page = p < UI_NPAGES ? p : UI_PAGE_SETTINGS;
+        ui.tab = p < UI_NPAGES ? 0 : p - UI_NPAGES;
+        ui.capturing = p == UI_NPAGES + UI_TAB_CONTROLS;
+        ui.cap_row = 4; ui.cap_pad = 1;
+        if (p == UI_PAGE_HOME) { in.mx = 900; in.my = 610; }    /* hover no Jogar */
+        if (p == UI_PAGE_FILES && getenv("UI_DISCS") && atoi(getenv("UI_DISCS")) == 2) ui.rom_focus = 1;
         ui_frame(&ui, fb, w, h, sc, &in);
-        snprintf(fn, sizeof fn, "%s_%d.ppm", argv[1], p);
+        snprintf(fn, sizeof fn, p < UI_NPAGES ? "%s_%d.ppm" : "%s_tab%d.ppm", argv[1], p < UI_NPAGES ? p : p - UI_NPAGES);
         save(fn, fb, w, h);
     }
+    memset(&in, 0, sizeof in);
+    in.mx = 800; in.my = 545;
+    ui.page = UI_PAGE_HOME; ui.more = 1;   /* menu beside Play */
+    ui_frame(&ui, fb, w, h, sc, &in);
+    snprintf(fn, sizeof fn, "%s_more.ppm", argv[1]);
+    save(fn, fb, w, h);
     for (p = 0; p < 6; p++) {   /* F1 panel: each settings group, then waiting for a key */
         CheatIn ci;
         memset(&ci, 0, sizeof ci);

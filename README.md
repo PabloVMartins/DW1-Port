@@ -23,14 +23,14 @@ Experimental, but playable through everything tested so far:
   interpreter, on top of an emulated SPU (24 ADPCM voices, ADSR, reverb);
 - STR movies (MDEC + XA audio), memory card in a `.mcd` file (emulator format),
   keyboard and controller (SDL3);
-- a launcher menu (image, sound, controls, saves, mods) and a first-run install (the launcher asks for your disc and copies the data)
+- a launcher menu (game modes, settings, disc files, saves) and a first-run install (the launcher asks for your disc and copies the data)
   from the user's disc image.
 
 PS1 behaviours the game relies on and that the port emulates: reads and writes through null
 pointers (on the PS1 address 0 is RAM), division by zero (MIPS result instead of an exception)
 and fixed RAM addresses (2 MB window at `0x80000000`).
 
-### Mods (optional, in the launcher's Mods tab)
+### Additions (optional, in the launcher's Settings: Game and Mods tabs)
 
 - **Expanded evolutions:** 23 Digimon that the original game only uses as opponents can be raised
   (Tentomon, Myotismon, WaruMonzaemon...), with their own requirements, and there is a **Mega** level after
@@ -45,31 +45,30 @@ and fixed RAM addresses (2 MB window at `0x80000000`).
 
 ## Playing
 
-Run the installer (`Instalar Digimon World.exe`), then open the game. The first time, the launcher
-opens directly with Play disabled and asks for the disc of each required game (today only
-Digimon World, US): paste the path of the image (`.bin`/`.cue`/`.img`/`.iso`) or use Browse, then press
-**Install**. The data is copied once to `DigimonWorld.dat`; when it finishes, the button becomes **Play**.
+Run the installer (`Instalar Digimon World.exe`), then open the game. The first time, choose
+the mode and open the **Files** page: paste or edit the path of the image of each disc
+(`.bin`/`.cue`/`.img`/`.iso`) or use Browse, then press **Install**. Only Digimon World (US) is required. The data is copied once to `DigimonWorld.dat`; when it finishes, the button becomes **Play**.
 Or run it directly with the image:
 
 ```
 DigimonWorld.exe "path\Digimon World.bin" [--no-sound] [--no-videos] [--card file.mcd]
 ```
 
-Debugging: the launcher's Saves tab has **"Play while recording"** (play while
-recording), which saves the controls, the log and the starting memory card in the `Debug`
+Debugging: the arrow beside the launcher's Play button (and the Saves tab) has **"Play while recording"**,
+which saves the controls, the log and the starting memory card in the `Debug`
 folder. `--record inputs.txt` records the controls frame by frame and `--replay`
 replays the session, including the settings and the test panel actions, on a copy of the card
 (format and test scenarios: [docs/RECORDINGS.md](docs/RECORDINGS.md)); `--debug` writes a detailed log.
 
 ### Updates
 
-When the launcher opens, it looks at the releases of this repository. If there is a newer version, **Update** downloads the installer, checks its SHA-256 against the one GitHub publishes, installs it in the same folder and opens the launcher again. Saves, settings and game data are kept. It can be turned off in the About tab (`check_updates = 0` in `DigimonWorld.ini`).
+When the launcher opens, it looks at the releases of this repository. If there is a newer version, **Update** downloads the installer, checks its SHA-256 against the one GitHub publishes, installs it in the same folder and opens the launcher again. Saves, settings and game data are kept. It can be turned off in Settings > Interface (`check_updates = 0` in `DigimonWorld.ini`).
 
 For a release to be offered, its tag must be `v<version>` and it must have the file `Install_Digimon_World_<version>.zip` with the installer inside (pre-releases count, drafts do not). The code is in `src/platform/updater.c`; `tests/test_updater.sh` tests it without the network.
 
 ### New Digimon
 
-The launcher has two modes, chosen on the **Play** page. **Original** has only the Digimon of the Digimon World disc. **Expanded** adds new Digimon built from your other discs: the first time, it asks for *Digimon Rumble Arena* (USA, SLUS-01404), *Digimon Digital Card Battle* (USA, SLUS-01328) and *Digimon World 2* (USA, SLUS-01193), checks them and builds the files in `New Digimon` (a few seconds). The discs are not needed afterwards, unless a new version brings more Digimon. The expanded mode has its own memory card, `Saves/card1_expanded.mcd`, which starts as a copy of `card1.mcd`; the expanded evolutions are always on in it.
+The launcher has three modes, chosen on the **Home** page, which also lists what each one has. **Original** plays like the PlayStation game (4:3, 1x, 20 frames per second, no additions), with the bug fixes. **Expanded** turns on every improvement (16:9, 4x, 60 fps, running, battle speed, 3D Digimon, expanded evolutions) and adds new Digimon; the mods (Bonus Try super help and the test panel) stay off. **Custom** appears when you change one of those options in Settings, and is kept when you switch to another mode; volume, controls, window and language do not count. The new Digimon are built from your other discs: the Files page asks for *Digimon Rumble Arena* (USA, SLUS-01404), *Digimon Digital Card Battle* (USA, SLUS-01328) and *Digimon World 2* (USA, SLUS-01193), checks them and builds the files in `New Digimon` (a few seconds). The discs are not needed afterwards, unless a new version brings more Digimon. The expanded mode has its own memory card, `Saves/card1_expanded.mcd`, which starts as a copy of `card1.mcd`; the expanded evolutions are always on in it.
 
 Nothing from those games comes with the port. The recipes in `converter/` hold only our own work (adjustments, animations and models of our own, pixel art) and read everything else from the discs; they run in an embedded JavaScript engine (`src/platform/converter.c`) and each file is compared with the approved one before it is saved. Without the launcher: `DigimonWorld.exe --install-species <Digimon World> <Rumble Arena> <Digital Card Battle> <Digimon World 2> <folder>`.
 
@@ -81,7 +80,7 @@ Press **F1** on the keyboard or **Select** on the controller while playing to ch
 
 ### Test panel
 
-Turn on **Test panel** in the launcher's Mods tab or in the Extras group of F1 (`test_panel = 1` in `DigimonWorld.ini`) to get more groups in the F1 panel (keyboard, mouse and controller). They only show with a game in progress, not on the title screen. **Tab** changes group, **Up/Down** picks a row, **Left/Right** changes the value (**Shift** = big step), **Enter** runs an action. Click a number to type it. Long lists (Digimon, moves, maps, items) open a searchable picker. Groups: partner stats and care, evolution and moves, teleport and time (plus story flags), items and money. **Full chart** shows every Digimon in the chart without changing the save. **Finisher always ready** keeps the partner's finisher bar full in battles. Evolution and teleport only work in the field, outside menus and scenes. Changes apply directly to the current save.
+Turn on **Test panel** in the launcher (Settings > Mods) or in the Extras group of F1 (`test_panel = 1` in `DigimonWorld.ini`) to get more groups in the F1 panel (keyboard, mouse and controller). They only show with a game in progress, not on the title screen. **Tab** changes group, **Up/Down** picks a row, **Left/Right** changes the value (**Shift** = big step), **Enter** runs an action. Click a number to type it. Long lists (Digimon, moves, maps, items) open a searchable picker. Groups: partner stats and care, evolution and moves, teleport and time (plus story flags), items and money. **Full chart** shows every Digimon in the chart without changing the save. **Finisher always ready** keeps the partner's finisher bar full in battles. Evolution and teleport only work in the field, outside menus and scenes. Changes apply directly to the current save.
 
 ## Building
 
@@ -146,7 +145,7 @@ Some older code comments and the in-game launcher are still in Portuguese.
 
 The readers of the other games in `converter/` were written from the MIT projects listed in `converter/CREDITS.txt`; they run in **quickjs-ng** (MIT) and use the zlib reader of **fflate** (MIT).
 
-The "Bonus Try super help" mod (launcher Mods tab) comes from **Vicen04/Dw1DataAndPatches**.
+The "Bonus Try super help" mod (launcher, Settings > Mods) comes from **Vicen04/Dw1DataAndPatches**.
 The icon is a crop of artwork made by the project author (installer/art/).
 
 The 60 fps mode (20 Hz logic with interpolated frames), the gcc fixes and several bug fixes for

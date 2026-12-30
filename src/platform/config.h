@@ -4,6 +4,11 @@
    square, triangle, l1, r1, l2, r2, start, select. */
 #define DW_NBUTTONS 14
 
+/* Game modes of the launcher. A mode is a set of values for the options below (config.c); Custom is any other
+   combination, and the last one used is kept so that the player can go back to it. */
+enum { DW_MODE_ORIGINAL, DW_MODE_EXPANDED, DW_MODE_CUSTOM, DW_NMODES };
+#define DW_NMODEOPTS 11
+
 typedef struct {
     int show_launcher;
     int window_scale, fullscreen, smooth_filter, aspect, resolution;
@@ -21,9 +26,10 @@ typedef struct {
     int mod_sprite_npcs; /* mod: Digimon drawn as 2D pictures use their 3D models */
     int mod_test_panel;  /* mod: in-game test panel (F1) */
     int new_species;     /* expanded mode: new Digimon built from other discs, with a memory card of its own */
-    char disc_path[3][1024]; /* where the images of the other discs were: Rumble Arena, Digital Card Battle, Digimon World 2 */
+    char disc_path[4][1024]; /* where the images of the discs were (DW_DISC_* of converter.h) */
     int check_updates;     /* look for a newer version when the launcher opens */
     int language;          /* launcher language: -1 = auto (system), 0 = pt-BR, 1 = English */
+    int has_custom, custom[DW_NMODEOPTS];   /* values of the Custom mode, once there is one */
 } DwConfig;
 
 extern DwConfig dw_cfg;
@@ -31,5 +37,9 @@ extern DwConfig dw_cfg_defaults;   /* factory values */
 extern const char *const dw_cfg_button_names[DW_NBUTTONS];
 void dw_config_load(const char *path);
 void dw_config_save(const char *path);
+extern int dw_cfg_fresh;           /* the .ini had no settings yet: the launcher starts in the Original mode */
+int dw_mode_current(void);         /* DW_MODE_* that the settings amount to */
+void dw_mode_set(int mode);
+void dw_mode_keep_custom(void);    /* remembers the settings if they are a Custom mode */
 
 #endif
