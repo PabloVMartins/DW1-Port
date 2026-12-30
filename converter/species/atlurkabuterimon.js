@@ -159,8 +159,9 @@ async function shape({ dw2, dcb, dw1 }) {
   const above = (W, p) => Math.max(0, floor - Math.max(...p.map((x) => x[1])));
   out[9] = { ...LEG_BONES.reduce((o, L) => apart(M, o, rest, L, above, [[0, 1, 0]], 72), bent), sounds: out[9].sounds };
   out[11] = { ...join(M, shell(world2(11)), guard, 3, 6, false), sounds: G.clips[11].sounds };
-  // guards with the four arms: the upper hands in front of the forehead, the lower ones in front of the jaw
-  const cover = (c) => ARM_BONES.reduce((o, L) => high4.includes(L) ? guardWith(M, o, L, 3, [112, -60, -54], [-0.6, -0.1, -0.65], 4) : guardWith(M, o, L, 3, [96, 95, -55], [-0.5, 0, -0.8], 4), c);
+  // guards with the four arms: the upper hands in front of the forehead, the lower ones in front of the jaw, from the first
+  // frame on: the game starts it at the blow
+  const cover = (c) => ARM_BONES.reduce((o, L) => high4.includes(L) ? guardWith(M, o, L, 3, [112, -60, -54], [-0.6, -0.1, -0.65], 1) : guardWith(M, o, L, 3, [96, 95, -55], [-0.5, 0, -0.8], 1), c);
   out[37] = { ...cover(free(shell(world2(37)))), sounds: G.clips[37].sounds };
   // she crouches without the hop of the original
   mine[47] = hands(M, dive(M, direct(M, mine[47], 1, 11), guard, floor));

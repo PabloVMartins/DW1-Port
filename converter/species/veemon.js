@@ -135,7 +135,8 @@ async function takes({ dcbList, raList, dwList }) {
       return r;
     };
     const G = shield([12, 38, -10, 10, -4, 6]), hit = shield([12, 38, -10, 10, -9, 5]);
-    T[37] = { frames: Array.from({ length: 9 }, (_, i) => i < 4 ? mix(guard, G, smooth((i + 1) / 4)) : i < 6 ? mix(G, hit, smooth((i - 3) / 2)) : mix(hit, G, smooth((i - 5) / 3))) };
+    // the game starts it at the blow: as in the originals, the first frame is already the whole guard; then the blow pushes him
+    T[37] = { frames: Array.from({ length: 9 }, (_, i) => i < 4 ? mix(G, hit, smooth(Math.min(1, i / 2))) : mix(hit, G, smooth(Math.min(1, (i - 3) / 3)))) };
   }
   T[40] = { frames: cut(4, 41, [[1, 0], [41, 58]], { inn: 2, out: 4 }), sounds: [[9, 258]] };
   T[42] = { frames: cut(6, 58, [[1, 0], [58, 99]], { inn: 3, out: 5 }), sounds: [[8, 1077], [42, 1077]] };
