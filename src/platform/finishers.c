@@ -45,6 +45,9 @@ void playSound(int32_t bank, uint32_t id);
 #define PAW_X 6.0f                           /* middle of the left glove of Tailmon, from its bone */
 #define PAW_Y 32.0f
 #define PAW_Z 0.0f
+#define BOW_X 0.0f                           /* middle of the small bow on the left arm of Angewomon, from its bone */
+#define BOW_Y -20.0f
+#define BOW_Z 0.0f
 
 typedef struct { float x, y, z; } P3;
 typedef struct { int r, g, b; } Col;
@@ -869,6 +872,121 @@ static void draw_neko_punch(float t, float after)
 	}
 }
 
+/* ---- 8: a bow of light grows from the small bow of her left arm, the right hand draws the string and the arrow with it. The arrow
+ * goes through the enemy: rings open along its way, a column of light rises and feathers of light come down ---- */
+static const Col ROSE_LIGHT = { 255, 90, 170 }, AMETHYST = { 140, 90, 255 }, PEARL = { 235, 245, 255 };
+/* thick from end to end, unlike a streak */
+static void beam(P3 a, P3 b, float w, Col ca, Col cb) { streak(a, b, w, ca, cb); streak(b, a, w, cb, ca); }
+/* a feather of light: the quill from p to q and the soft edge on both sides of it */
+static void feather(P3 p, P3 q, float w, Col edge, float k)
+{
+	P3 m = add(p, v3(q.x - p.x, q.y - p.y, q.z - p.z), 0.35f);
+	streak(m, p, w * 0.8f, dim(edge, k), dim(edge, 0.4f * k)); streak(m, q, w, dim(edge, k), BLACK); streak(p, q, w * 0.25f, dim(PEARL, k), BLACK);
+}
+/* the bow, seen from the side: d = where it points, open = how much of it is there, `nock` = where the hand has the string */
+static void light_bow(P3 grip, P3 d, P3 up, float r, float open, P3 nock, float bend, float k)
+{
+	int side, i, n = 8;
+	for (side = -1; side <= 1; side += 2) {
+		P3 last = add(grip, d, 34), tip = last;
+		for (i = 1; i <= n; i++) {
+			float x = open * (float)i / (float)n, w = 20 * (1 - 0.75f * x);
+			P3 at = add(add(grip, up, (float)side * r * (x - 0.10f * bend * x * x)), d, 34 + 42 * sinf(3.1416f * x) - (70 + 60 * bend) * x * x + 46 * x * x * x * x * x * x);
+			quad3(add(last, d, -w), add(at, d, -w), last, at, BLACK, BLACK, dim(ROSE_LIGHT, k), dim(ROSE_LIGHT, k));
+			quad3(last, at, add(last, d, w), add(at, d, w), dim(PEARL, k), dim(PEARL, k), BLACK, BLACK);
+			beam(last, at, w * 0.55f, dim(ROSE_LIGHT, 0.7f * k), dim(ROSE_LIGHT, 0.7f * k));
+			beam(last, at, w * 0.22f, dim(PEARL, 0.9f * k), dim(PEARL, 0.9f * k));
+			if (i == 3 || i == 5 || i == 7)                    /* its feathers, towards the tip and forward */
+				feather(at, add(add(at, up, (float)side * (62 - 4 * (float)i)), d, 66 - 5 * (float)i), 13, AMETHYST, 0.8f * k * clamp01(2 * open - 1));
+			last = at; tip = at;
+		}
+		glow(tip, 26, dim(PEARL, 0.7f * k * open));
+		if (open > 0.95f) beam(tip, nock, 4, dim(PEARL, 0.75f * k), dim(PEARL, 0.75f * k));
+	}
+}
+static void light_arrow(P3 tail, P3 head, float w, float k)
+{
+	P3 d = v3(head.x - tail.x, head.y - tail.y, head.z - tail.z);
+	beam(tail, head, w, dim(ROSE_LIGHT, k), dim(ROSE_LIGHT, k));
+	beam(tail, head, w * 0.4f, dim(WHITE, k), dim(WHITE, k));
+	streak(add(head, d, -0.12f), add(head, d, 0.16f), w * 2.2f, dim(PEARL, k), BLACK);
+	glow(head, w * 4, dim(PEARL, 0.7f * k));
+}
+static void draw_light_bow(float t, float after)
+{
+	P3 d = fx.dir, side = v3(-d.z, 0, d.x), up = v3(0, -1, 0);
+	P3 grip = bone_point(fx.src, fx.e->bone, BOW_X, BOW_Y, BOW_Z), hand = bone_point(fx.src, 12, 1, 22, -5);
+	P3 feet = v3((float)fx.src->posData->location.vx, (float)fx.src->posData->location.vy - 6, (float)fx.src->posData->location.vz);
+	float fire = (float)fx.e->leap_frame, flight = (float)(fx.e->hit_frame - fx.e->leap_frame), pull = clamp01((t - 19) / 13);
+	int i;
+
+	if (after < 0 && t >= 8 && t < fire) {                    /* the bow opens, and the arrow is drawn */
+		float open = clamp01((t - 8) / 9), k = clamp01((t - 8) / 5), full = clamp01((t - 28) / 6);
+		P3 tip = add(grip, d, 95);
+		light_bow(grip, d, up, 215, open, t < 16 ? add(grip, d, -40) : hand, pull, k);
+		if (t >= 16) light_arrow(hand, tip, 9 + 4 * pull, clamp01((t - 16) / 4));
+		for (i = 0; i < 14; i++) {                            /* light that goes into the point */
+			float ph = t / 9.0f + noise(i, 1), f = ph - floorf(ph), a = noise(i, 2) * 6.2832f + 1.5f * f, r = 190 * (1 - f) + 8;
+			P3 q = add(add(add(tip, side, cosf(a) * r), up, sinf(a) * r), d, 80 * (1 - f));
+			if (t >= 14) streak(q, add(q, v3(tip.x - q.x, tip.y - q.y, tip.z - q.z), 0.3f), 7, dim(i & 1 ? AMETHYST : ROSE_LIGHT, sinf(3.1416f * f) * (0.4f + 0.6f * pull)), BLACK);
+		}
+		ring(add(tip, d, 40), side, up, 95 - 25 * full, 26, dim(AMETHYST, 0.75f * pull));
+		ring(add(tip, d, 90), side, up, 60 - 15 * full, 18, dim(ROSE_LIGHT, 0.8f * full));
+		star(tip, 60 + 90 * full + 10 * sinf(t * 2.1f), 0.09f, 8, t * 0.05f, dim(PEARL, 0.3f + 0.6f * full));
+		ring(feet, d, side, 150 + 40 * pull, 60, dim(AMETHYST, 0.6f * k));
+	}
+	if (t >= fire && t < fire + 9) {                          /* the bow stays for a moment, with the string trembling */
+		float k = 1 - (t - fire) / 9;
+		light_bow(grip, d, up, 215, 1, add(grip, d, -40 + 26 * k * sinf(t * 2.6f)), 0, k);
+	}
+	if (after < 0 && t >= fire) {
+		P3 from = add(grip, d, 60), to = v3((float)fx.dst->posData->location.vx, (float)(fx.dst->posData->location.vy - DIGIMON_DATA[fx.dst->type].height / 2), (float)fx.dst->posData->location.vz);
+		P3 way = v3(to.x - from.x, to.y - from.y, to.z - from.z), n, u, at;
+		float q = clamp01((t - fire + 1) / flight), l = sqrtf(way.x * way.x + way.y * way.y + way.z * way.z);
+		n = l > 1 ? v3(way.x / l, way.y / l, way.z / l) : d; u = v3(side.y * n.z - side.z * n.y, side.z * n.x - side.x * n.z, side.x * n.y - side.y * n.x);
+		at = add(from, way, q);
+		if (t < fire + 2) flash(dim(PEARL, 0.25f * (1 - (t - fire) / 2)));
+		streak(add(at, n, -60), add(from, way, q > 0.55f ? q - 0.55f : 0), 30, dim(ROSE_LIGHT, 0.7f), BLACK);
+		light_arrow(add(at, n, -210), at, 16, 1);
+		for (i = 0; i < 20; i++) {                            /* two ribbons around its way */
+			float f0 = q - 0.028f * (float)(i / 2), f1 = f0 - 0.028f, a0 = 16 * f0 + 3.1416f * (float)(i & 1), a1 = 16 * f1 + 3.1416f * (float)(i & 1), r = 46, k = 1 - (float)(i / 2) / 10;
+			if (f1 < 0) continue;
+			beam(add(add(add(from, way, f0), side, cosf(a0) * r), u, sinf(a0) * r), add(add(add(from, way, f1), side, cosf(a1) * r), u, sinf(a1) * r), 8, dim(i & 1 ? AMETHYST : GOLD, 0.8f * k), dim(i & 1 ? AMETHYST : GOLD, 0.7f * k));
+		}
+		for (i = 1; i <= 3; i++) {                            /* and the rings that it leaves in the air */
+			float b = (q - 0.25f * (float)i + 0.12f) * 4;
+			if (b > 0 && b < 2) ring(add(from, way, 0.25f * (float)i - 0.12f), side, u, 40 + 70 * b, 28, dim(AMETHYST, 0.8f * (1 - b / 2)));
+		}
+	}
+	if (after >= 0) {                                         /* it goes through */
+		P3 p = fx.target, ground = v3(p.x, (float)fx.dst->posData->location.vy - 6, p.z);
+		float a = after, f = 1 - (1 - clamp01(a / 10)) * (1 - clamp01(a / 10)), out = 1 - clamp01((a - 10) / (AFTER - 10));
+		if (a < 3) flash(dim(PEARL, 0.4f * (1 - a / 3)));
+		if (a < 6) {
+			light_arrow(add(p, d, 90 * a - 120), add(p, d, 90 * a + 120), 16, 1 - a / 6);
+			star(p, 260 + 40 * a, 0.10f, 12, 0.2f, dim(WHITE, 1 - a / 6));
+		}
+		for (i = 0; i < 3; i++) {
+			float b = a - 1.5f * (float)i;
+			if (b >= 0 && b < 9) ring(add(p, d, 70 * (float)i - 40), side, up, 50 + (34 - 6 * (float)i) * b, 60, dim(i == 1 ? GOLD : i ? AMETHYST : ROSE_LIGHT, 1 - b / 9));
+		}
+		if (a < 14) ring(ground, v3(1, 0, 0), v3(0, 0, 1), 60 + 400 * f, 110, dim(ROSE_LIGHT, 1 - a / 14));
+		for (i = -2; i <= 2; i++) {                           /* the column */
+			float w = clamp01((a - 1) / 3) * out, h = 700 * clamp01((a - 1) / 5);
+			P3 g = add(ground, side, 34.0f * (float)i);
+			if (w > 0) streak(g, add(g, up, h * (1 - 0.13f * (float)(i * i))), 60 - 9 * (float)(i * i), dim(i ? (i & 1 ? AMETHYST : ROSE_LIGHT) : PEARL, 0.55f * w), BLACK);
+		}
+		glow(p, 170 + 60 * f, dim(ROSE_LIGHT, 0.7f * out));
+		for (i = 0; i < 16; i++) {                            /* feathers: thrown up, they come down swaying */
+			float b = a - 1 - 2 * noise(i, 6), an = noise(i, 7) * 6.2832f, r = 60 + 210 * noise(i, 8) * clamp01(b / 6), y = 150 + 230 * noise(i, 9), sway = sinf(b * 0.55f + 6 * noise(i, 5));
+			P3 q;
+			if (b < 0) continue;
+			q = add(add(p, v3(cosf(an), 0, sinf(an)), r + 22 * sway), up, y * sinf(1.5708f * clamp01(b / 5)) - 11 * (b > 5 ? b - 5 : 0));
+			feather(q, add(add(q, side, 42 * sway), up, -58), 17, i % 3 == 0 ? GOLD : i % 3 == 1 ? ROSE_LIGHT : PEARL, clamp01(b / 2) * out);
+		}
+	}
+}
+
 static const Effect EFFECTS[] = {
 	{ 0, 0, 0, 0, -1, -1, { -1, -1 }, NULL },
 	{ 21, 3, 1, 14, 1, 2, { 29, 7 }, draw_headbutt },
@@ -878,6 +996,7 @@ static const Effect EFFECTS[] = {
 	{ 48, 3, 0, 39, 1, 2, { 29, 7 }, draw_horn_buster },
 	{ 46, 3, 0, 22, 1, 2, { 29, 7 }, draw_howl },
 	{ 39, 5, 1, 32, 1, 2, { 29, 7 }, draw_neko_punch },
+	{ 49, 8, 0, 40, 1, 2, { 29, 7 }, draw_light_bow },
 };
 #define NUM_EFFECTS ((int)(sizeof EFFECTS / sizeof EFFECTS[0]))
 

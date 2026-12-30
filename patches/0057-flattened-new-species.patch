@@ -1,0 +1,13 @@
+# port: a new species attacking as a 2D picture (animation 0) read its technique before its own list, in the row of another species; when it looked like a finisher the battle stopped
+--- a/src/main/utils2.c
++++ b/src/main/utils2.c
+@@ -330,6 +330,9 @@
+ 
+ uint8_t entityGetTechFromAnim(Entity *e, uint8_t anim)
+ {
++	if (anim < 0x2e && e->type >= NUM_DIGIMON_ORIG) {
++		return 0x79;	/* port: not a technique: the projectile of the flattened Digimon */
++	}
+ 	if (anim == 0xff) {
+ 		return 0xff;
+ 	}

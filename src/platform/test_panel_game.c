@@ -613,6 +613,14 @@ static int voice_size(const uint8_t *h)
 }
 
 static int was_x[4], was_z[4];   /* where the partner was in the last frames */
+#define HIP 45
+static int hip[HIP];             /* and the height of its hip over the ground */
+static int smooth(void)          /* it did not go up or down more than 25 in a tick */
+{
+	int i;
+	for (i = 1; i < HIP; i++) if (abs(hip[i] - hip[i - 1]) > 25) return 0;
+	return 1;
+}
 
 /* what only the expectations of the scenarios can ask for: the recordings keep the text above */
 void dwc_care_state(char *out, int n)
@@ -625,10 +633,10 @@ void dwc_care_state(char *out, int n)
 		dx = (int)(t->posData->location.vx - q->posData->location.vx);
 		dz = (int)(t->posData->location.vz - q->posData->location.vz);
 	}
-	snprintf(out, (size_t)n, " scenery=%d discipline=%d happiness=%d animation=%d figure=%d voice=%d voice_daily=%d near=%d still=%d", (int)dwSpriteNpcCount(), (int)PARTNER_PARA.discipline, (int)PARTNER_PARA.happiness,
+	snprintf(out, (size_t)n, " scenery=%d discipline=%d happiness=%d animation=%d figure=%d voice=%d voice_daily=%d near=%d still=%d smooth=%d", (int)dwSpriteNpcCount(), (int)PARTNER_PARA.discipline, (int)PARTNER_PARA.happiness,
 	         (int)PARTNER_ENTITY.digimonEntity.entity.anim.animId, (int)PARTNER_ENTITY.digimonEntity.entity.flatSprite, voice_size(VHB_HEADER_VBALL_0), voice_size(VHB_HEADER_VLALL),
 	         abs(dx) < 800 && abs(dz) < 800 && dx * dx + dz * dz < 800 * 800,
-	         was_x[3] == was_x[0] && was_z[3] == was_z[0]);
+	         was_x[3] == was_x[0] && was_z[3] == was_z[0], smooth());
 }
 
 /* test hook: DW_TEST_PANEL_TEST="frame:group:item:dir[:big];..." runs actions at given frames */
@@ -638,6 +646,8 @@ void dwc_frame(long frame)
 	static int init;
 	fill_finisher();
 	if (ENTITY_TABLE[1] && ENTITY_TABLE[1]->posData) {
+		memmove(hip, hip + 1, sizeof hip - sizeof hip[0]);
+		hip[HIP - 1] = (int)ENTITY_TABLE[1]->posData[1].location.vy;
 		memmove(was_x, was_x + 1, 3 * sizeof was_x[0]);
 		memmove(was_z, was_z + 1, 3 * sizeof was_z[0]);
 		was_x[3] = (int)ENTITY_TABLE[1]->posData->location.vx;
