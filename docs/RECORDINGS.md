@@ -44,6 +44,7 @@ Actions:
 | `cup CUP`, `no_cup CUP` | fails if the partner cannot (or can) enter this cup, 0 to 22 |
 | `evolve DIGIMON` | evolves the partner (nothing happens if it already is this Digimon) |
 | `become DIGIMON` | the partner becomes this Digimon at once, without the scene (it starts a new life) |
+| `hungry ENERGY` | the partner asks for food now, with this energy (what the meals fill; from its limit on, a meal leaves it satisfied) |
 | `partner_age HOURS` | hours since the last evolution, so that the next natural evolution comes by itself |
 | `animation N [ANGLE]` | the partner stands where the player is and only plays animation N |
 | `death`, `battle_death` | plays the death scene only (it does not take a life or run the story after it) |

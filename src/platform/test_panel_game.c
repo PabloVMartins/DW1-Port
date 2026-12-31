@@ -558,6 +558,13 @@ int dwc_command(const char *name, int a, int b)
 		readMapTFS(CURRENT_SCREEN);   /* its sounds went through the buffer of the map's colors */
 		return 1;
 	}
+	if (!strcmp(name, "hungry")) {   /* the partner asks for food; its energy (what the meals fill) is a */
+		PARTNER_PARA.condition |= 4;
+		PARTNER_PARA.foodLevel = 0;
+		PARTNER_PARA.starvationTimer = 180;
+		PARTNER_PARA.energyLevel = (int16_t)a;
+		return 1;
+	}
 	if (!strcmp(name, "partner_age")) {   /* hours since the last evolution (the natural evolution comes by itself) */
 		PARTNER_PARA.evoTimer = (int16_t)a;
 		return 1;
