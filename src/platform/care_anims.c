@@ -7,7 +7,8 @@
  *   - Another skeleton: the movement of a partner is transferred. `map` says which bone of the
  *     partner moves each bone. What is transferred is the rotation in space since the standing
  *     pose, so the two models may have different proportions and bone axes. The feet
- *     (or whatever is lowest) keep their distance to the ground.
+ *     (or whatever is lowest) keep their distance to the ground. The face changes when the partner's
+ *     does, with the eyes and mouths that the opponent has for its battle animations (FACES).
  *
  * The game finds an animation through a table of offsets from the table itself, so the new table and
  * the new animations can be anywhere in memory.
@@ -22,6 +23,8 @@
 #include <dw/ids.h>
 #include <dw/params.h>
 #include <dw/entity.h>
+#include <libgte.h>
+#include <libgpu.h>
 #include <dw/model.h>
 #include "evolution_tree.h"
 #include "new_digimon.h"
@@ -49,6 +52,7 @@ typedef struct {
 	uint8_t flat;       /* the base never leaves the ground (tank treads) and the body only leans */
 	uint32_t air;       /* bones that may go through the ground (a cape, long claws): they do not hold the body up */
 	uint32_t soft;      /* limbs much longer than the partner's: they turn half as much */
+	uint32_t lowered;   /* arms that it holds up when it stands and the partner does not: they start from its tired pose (1) */
 } BoneMap;
 
 /* bone of the partner for each bone, from bone 1 */
@@ -63,8 +67,8 @@ static const BoneMap MAPS[] = {
 	{ 70, 14, { 1, 2, 4, 2, 2, 6, 6, 6, 8, 11, 13 }, 0, 0, 0 },
 	/* Tankmon, from Andromon: only the upper half */
 	{ 76, 40, { 1, STAY, STAY, 2, 3, 3, 5, 6, 9, 10, STAY, STAY, STAY, STAY, STAY, STAY }, 1, 0, 0 },
-	/* Goburimon, Sharmamon, SnowGoburimon, from Ogremon */
-	{ 80, 34, { 1, 2, 2, 3, 4, 2, 5, 6, 7, 2, 8, 9, 10, 11, 11, 12, 13, 14, 11, 15, 16, 17 }, 0, 0, 0 },
+	/* Goburimon, Sharmamon, SnowGoburimon, from Ogremon: the club is over the head */
+	{ 80, 34, { 1, 2, 2, 3, 4, 2, 5, 6, 7, 2, 8, 9, 10, 11, 11, 12, 13, 14, 11, 15, 16, 17 }, 0, BONES(9, 9) | BONES(13, 13), 0, BONES(6, 13) },
 	/* Guardromon, from Andromon */
 	{ 92, 40, { 1, 2, 2, 2, 2, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 18, 19, 20 }, 0, 0, 0 },
 	/* Otamamon, from Betamon */
@@ -77,6 +81,101 @@ static const BoneMap MAPS[] = {
 	{ 115, 5, { 1, 2, 2, 3, 3, 4, 5, 2, 2, 2, 2, 2, 2, 7, 8, 9, 11, 12, 13, 13, 13, 14, 15, 16, 17, 19, 20, 21, 23, 24, 25 }, 0, BONES(14, 21), 0 },
 };
 
+/* Faces. An animation changes the eyes by copying one of their versions, kept in the texture, over the ones in use. Each
+ * species keeps them in another place, and the opponents only use theirs in the animations of the disc: here is where they are. */
+enum { OPEN, STERN, TIRED, CLOSED, HAPPY, N_EYES };
+enum { SHUT, HALF, WIDE, N_MOUTHS };
+typedef struct { uint8_t x, y; } Spot;              /* pixels of the 256x128 texture; x in multiples of 4 */
+typedef struct {
+	uint8_t type;
+	uint8_t eye[4], eye2_x;             /* x, y, width, height of the eye in use; x of the other one, when they are apart */
+	Spot eyes[N_EYES];
+	uint8_t mouth[4];
+	Spot mouths[N_MOUTHS];
+	uint8_t no_blink;                   /* the closed eyes are a sign (SLEEP): only for sleeping or when tired */
+	uint8_t treads;                     /* its treads turn when it walks */
+	uint8_t drawn[4];                   /* eyelids drawn by the port (dwDrawEyelids): the rest of the eye, in another piece of the
+	                                     * texture; its versions are 16 pixels below the ones of `eye` */
+} Face;
+#define NO_MOUTH { 0 }, { { 0 } }
+#define ROCK(type) { type, { 0, 0, 32, 24 }, 0, { { 96, 0 }, { 96, 0 }, { 32, 0 }, { 64, 0 }, { 96, 0 } }, NO_MOUTH, 0, 0 }
+#define RIZAMON(type) { type, { 204, 52, 24, 24 }, 0, { { 232, 72 }, { 232, 0 }, { 232, 24 }, { 232, 48 }, { 232, 72 } }, NO_MOUTH, 0, 0 }
+#define BIG_EYES(type) { type, { 0, 0, 40, 40 }, 0, { { 160, 0 }, { 40, 0 }, { 80, 0 }, { 120, 0 }, { 160, 0 } }, NO_MOUTH, 0, 0 }
+#define DRAWN { { 0, 96 }, { 0, 96 }, { 32, 96 }, { 64, 96 }, { 0, 96 } }       /* a part that no model uses */
+static const Face FACES[] = {
+	/* the partners that lend the movements: Agumon, Betamon, Greymon, Ogremon, Andromon (Kabuterimon and Monzaemon have one face) */
+	{ 3, { 0, 32, 32, 24 }, 0, { { 128, 32 }, { 32, 32 }, { 64, 32 }, { 96, 32 }, { 128, 32 } }, NO_MOUTH, 0, 0 },
+	BIG_EYES(4), BIG_EYES(5),
+	{ 34, { 0, 104, 32, 14 }, 0, { { 128, 104 }, { 32, 104 }, { 64, 104 }, { 96, 104 }, { 128, 104 } }, NO_MOUTH, 0, 0 },
+	{ 40, { 8, 8, 8, 16 }, 0, { { 56, 0 }, { 32, 0 }, { 40, 0 }, { 48, 0 }, { 56, 0 } }, { 72, 2, 32, 8 }, { { 112, 16 }, { 112, 0 }, { 112, 8 } }, 0, 0 },
+	/* Gotsumon, Icemon, Meteormon */
+	ROCK(68), ROCK(94), ROCK(113),
+	/* Flarerizamon, DarkRizamon */
+	RIZAMON(69), RIZAMON(101),
+	/* Goburimon */
+	{ 80, { 72, 80, 24, 24 }, 0, { { 168, 80 }, { 96, 80 }, { 120, 80 }, { 144, 80 }, { 168, 80 } }, NO_MOUTH, 0, 0 },
+	/* Tankmon */
+	{ 76, { 76, 80, 20, 20 }, 0, { { 156, 80 }, { 96, 80 }, { 116, 80 }, { 136, 80 }, { 156, 80 } }, NO_MOUTH, 0, 1 },
+	/* Guardromon: lights on a display */
+	{ 92, { 0, 0, 40, 8 }, 0, { { 160, 0 }, { 80, 0 }, { 120, 0 }, { 120, 0 }, { 40, 0 } }, NO_MOUTH, 1, 0 },
+	/* Otamamon */
+	{ 109, { 88, 48, 32, 24 }, 0, { { 224, 32 }, { 128, 32 }, { 160, 32 }, { 192, 32 }, { 224, 32 } }, { 0, 0, 64, 32 }, { { 192, 0 }, { 128, 0 }, { 64, 0 } }, 0, 0 },
+	/* Gekomon: frowns even when it stands */
+	{ 110, { 0, 0, 48, 24 }, 0, { { 48, 0 }, { 48, 0 }, { 96, 0 }, { 144, 0 }, { 192, 0 } }, NO_MOUTH, 0, 0 },
+	/* Tentomon: only the mouth */
+	{ 111, { 0 }, 0, { { 0 } }, { 0, 0, 48, 16 }, { { 96, 0 }, { 48, 0 }, { 48, 0 } }, 0, 0 },
+	/* Myotismon */
+	{ 66, { 8, 72, 24, 16 }, 40, { { 184, 112 }, { 112, 112 }, { 136, 112 }, { 160, 112 }, { 184, 112 } }, { 0, 96, 40, 24 }, { { 152, 88 }, { 112, 88 }, { 112, 88 } }, 0, 0 },
+	/* Machinedramon: a light, on or off */
+	{ 115, { 16, 8, 16, 8 }, 0, { { 48, 16 }, { 48, 16 }, { 48, 16 }, { 48, 0 }, { 48, 16 } }, NO_MOUTH, 0, 0 },
+	/* ToyAgumon: the upper part of the eye is in the red brick, the lower one in the yellow */
+	{ 84, { 132, 8, 24, 16 }, 0, DRAWN, NO_MOUTH, 0, 0, { 100, 0, 24, 12 } },
+	/* WaruMonzaemon: the red slits, and their ends */
+	{ 70, { 12, 16, 28, 12 }, 0, DRAWN, NO_MOUTH, 0, 0, { 64, 16, 8, 12 } },
+};
+static const Face *face_of(int type)
+{
+	int i;
+	for (i = 0; i < (int)(sizeof FACES / sizeof FACES[0]); i++) if (FACES[i].type == type) return &FACES[i];
+	return NULL;
+}
+
+/* Eyelids for the ones whose only eyes on the disc are open, with the colors around the eye. `tim`: the texture that was just
+ * read, still to be sent to the video memory: a color per half byte from byte 544 on, 256 per line (patch 0072) */
+static int px(const uint8_t *t, int x, int y) { return t[544 + y * 128 + x / 2] >> (x & 1) * 4 & 15; }
+static void paint(uint8_t *t, int x, int y, int c)
+{
+	uint8_t *p = &t[544 + y * 128 + x / 2];
+	*p = (uint8_t)((*p & ~(15 << (x & 1) * 4)) | c << (x & 1) * 4);
+}
+void dwDrawEyelids(int32_t type, uint8_t *t)
+{
+	const Face *a = face_of(type);
+	int part, k, x, y;
+	if (!a || !a->drawn[2]) return;
+	for (part = 0; part < 2; part++) {
+		const uint8_t *box = part ? a->drawn : a->eye;
+		int left = box[0], top = box[1];
+		for (k = 0; k < 3; k++) for (x = left; x < left + box[2]; x++) {      /* open, tired, closed */
+			int bottom = -1;
+			if (type == 84) for (y = top; y < top + box[3]; y++) if (px(t, x, y) != px(t, left - 1, y)) bottom = y;
+			for (y = top; y < top + box[3]; y++) {
+				int c = px(t, x, y);
+				if (type == 84 && k && bottom >= 0) {
+					int skin = px(t, left - 1, y);
+					if (k == 2) c = part && y >= bottom - 1 && y <= bottom ? 11 : skin;                  /* only the lower edge of the eye */
+					else if (!part && c != skin) c = y < 17 ? skin : y < 19 ? 11 : c;
+				} else if (type == 70 && k && y > 16 && y < 25) {
+					int end = part && x > 69;
+					if (y < 20 || (k == 2 && (y > 20 || end))) c = px(t, x, y < 21 ? 16 : 25);            /* the fur above and below, with the seam */
+					else if (y == 20 && !end && x > 13) c = 15;
+				}
+				paint(t, k * 32 + x - left, 96 + part * 16 + y - top, c);
+			}
+		}
+	}
+}
+
 typedef float M3[3][3];
 typedef struct { int16_t r[MAX_BONES][3], l[MAX_BONES][3]; } Pose;
 typedef struct {
@@ -88,10 +187,13 @@ typedef struct {
 } Model;
 typedef struct { int start, end, count; } Loop;
 typedef struct { int frame; uint16_t sound; } Sound;
+typedef struct { int frame; uint8_t from_y, from_x, h, w, to_y, to_x; } Swap;      /* as in the file: x and w divided by 4 */
+#define MAX_SWAPS 400
 typedef struct {
-	int frames, n_loops, n_sounds;
+	int frames, n_loops, n_sounds, n_swaps;
 	Loop loops[16];
 	Sound sounds[16];
+	Swap swaps[MAX_SWAPS];           /* in order of frame */
 	Pose pose[MAX_FRAMES + 2];       /* by frame, from 1 */
 } Take;
 
@@ -184,7 +286,10 @@ static int record(const Model *m, int k, Take *t)
 			} else if ((w & 0xf000) == 0x2000) {
 				if (loop_at && t->n_loops < 16) t->loops[t->n_loops++] = (Loop){ rd16(p), f, loop_count };
 				p += 2;
-			} else if ((w & 0xf000) == 0x3000) p += 6;      /* texture: each model has its own */
+			} else if ((w & 0xf000) == 0x3000) {
+				if (t->n_swaps < MAX_SWAPS) t->swaps[t->n_swaps++] = (Swap){ f, p[0], p[1], p[2], p[3], p[4], p[5] };
+				p += 6;
+			}
 			else if ((w & 0xf000) == 0x4000) {
 				if (t->n_sounds < 16) t->sounds[t->n_sounds++] = (Sound){ f, (uint16_t)rd16(p) };
 				p += 2;
@@ -301,11 +406,13 @@ static void less(M3 m, float part, float max)
 }
 
 /* ---- transfer ---- */
-static void transfer(const Model *m, const Model *d, const BoneMap *bm, const Take *own, const Take *stand, const Take *in, Take *out)
+/* it falls asleep and stays on the ground (9), and gets up from there (21) */
+static int lying(int anim, int at_the_end) { return anim == (at_the_end ? 9 : 21); }
+static void transfer(int k_anim, const Model *m, const Model *d, const BoneMap *bm, const Take *own, const Pose *ref, const Take *stand, const Take *in, Take *out)
 {
 	static World wd, wd0, wt, wt0;
 	const int8_t *map = bm->to;
-	const Pose *rest = &own->pose[1], *rest_d = &stand->pose[1];
+	const Pose *rest = ref, *rest_d = &stand->pose[1];
 	float ratio, low_t, low_d;
 	int first[MAX_BONES], b, f, i, k, own_len = own->frames > 1 ? own->frames - 1 : 1;
 	whole(m, rest, &wt0); whole(d, rest_d, &wd0);
@@ -353,6 +460,21 @@ static void transfer(const Model *m, const Model *d, const BoneMap *bm, const Ta
 			o->l[1][1] = (int16_t)(o->l[1][1] + lrintf(shift));
 		}
 	}
+	/* the arms come down from where they are when it stands, and go back; not inside a loop */
+	if (bm->lowered) {
+		enum { TIME = 5 };
+		int from = out->frames, to = 1;
+		for (k = 0; k < out->n_loops; k++) { if (out->loops[k].start < from) from = out->loops[k].start; if (out->loops[k].end > to) to = out->loops[k].end; }
+		for (f = 1; f <= out->frames; f++) {
+			float part = 1;
+			if (f <= TIME && f < from && !lying(k_anim, 0)) part = (float)(f - 1) / TIME;
+			else if (f > out->frames - TIME && f > to && !lying(k_anim, 1)) part = (float)(out->frames - f) / TIME;
+			if (part < 1) for (b = 1; b < m->bones; b++) if (b <= 32 && (bm->lowered >> (b - 1) & 1)) for (i = 0; i < 3; i++) {
+				int16_t *a = &out->pose[f].r[b][i], up = own->pose[1].r[b][i];
+				*a = (int16_t)(up + lrintf(part * ((((*a - up) + 2048) & 4095) - 2048)));
+			}
+		}
+	}
 	/* an endless loop must end exactly where it starts, or the pose would drift away */
 	for (k = 0; k < out->n_loops; k++) if (out->loops[k].end <= out->frames && out->loops[k].start >= 1) {
 		const Pose *s = &out->pose[out->loops[k].start];
@@ -362,10 +484,81 @@ static void transfer(const Model *m, const Model *d, const BoneMap *bm, const Ta
 	}
 }
 
+/* ---- the face ---- */
+static void swap(Take *t, int f, const uint8_t *box, Spot from)
+{
+	int i;
+	if (!box[2] || f < 1 || f > t->frames || t->n_swaps == MAX_SWAPS) return;
+	for (i = t->n_swaps++; i > 0 && t->swaps[i - 1].frame > f; i--) t->swaps[i] = t->swaps[i - 1];
+	t->swaps[i] = (Swap){ f, from.y, (uint8_t)(from.x / 4), box[3], (uint8_t)(box[2] / 4), box[1], (uint8_t)(box[0] / 4) };
+}
+static int version_of(const Swap *s, const uint8_t *box, const Spot *of, int n)
+{
+	int i;
+	if (!box[2] || s->to_x * 4 != box[0] || s->to_y != box[1]) return -1;
+	for (i = 0; i < n; i++) if (s->from_x * 4 == of[i].x && s->from_y == of[i].y) return i;
+	return -1;
+}
+static void show_eyes(Take *t, int f, const Face *a, int v)
+{
+	uint8_t other[4];
+	Spot low = a->eyes[v];
+	swap(t, f, a->eye, a->eyes[v]);
+	memcpy(other, a->eye, 4); other[0] = a->eye2_x;
+	if (a->eye2_x) swap(t, f, other, a->eyes[v]);
+	low.y += 16;
+	swap(t, f, a->drawn, low);
+}
+/* for a body whose donor has one face */
+static void plan_eyes(Take *t, int k, const Face *a)
+{
+	int n = t->frames;
+	show_eyes(t, 1, a, k == 1 || k == 3 || k == 9 || (k >= 14 && k <= 19) || k == 34 ? TIRED : k == 21 || k == 44 ? CLOSED : OPEN);
+	if (k == 9 || k == 43) show_eyes(t, n / 2, a, CLOSED);
+	if (k == 21 || k == 44) { show_eyes(t, n / 3, a, TIRED); show_eyes(t, n * 2 / 3, a, OPEN); }
+	if (k == 11) { show_eyes(t, n / 3, a, CLOSED); show_eyes(t, n * 2 / 3, a, OPEN); }
+	if (k == 40 || k == 41) { show_eyes(t, 4, a, CLOSED); show_eyes(t, n * 3 / 4, a, OPEN); }
+}
+/* the donor's changes of eyes and mouth, with the versions of this body. A donor whose jaw is a bone does not change
+ * the mouth: it opens before the bite and with the voice */
+static void put_face(const Model *m, const Model *d, int k, const Take *in, Take *out)
+{
+	static const Spot TREADS[2][2] = { { { 180, 100 }, { 164, 44 } }, { { 200, 100 }, { 184, 44 } } };
+	static const uint8_t LEFT[4] = { 160, 100, 20, 28 }, RIGHT[4] = { 144, 44, 20, 36 };
+	const Face *a = face_of(m->type), *b = face_of(d->type);
+	int i, j, v, weary = k == 3 || k == 9 || (k >= 14 && k <= 18) || k == 21, glad = k == 5 || k == 8 || k == 11;
+	out->n_swaps = 0;
+	if (!a) return;
+	if (b) for (i = 0; i < in->n_swaps; i++) {
+		const Swap *s = &in->swaps[i];
+		if ((v = version_of(s, b->eye, b->eyes, N_EYES)) >= 0) {
+			if (a->no_blink && !weary && (v == TIRED || v == CLOSED)) v = OPEN;
+			if (glad && v == OPEN) v = HAPPY;
+			show_eyes(out, s->frame, a, v);
+		}
+		if ((v = version_of(s, b->mouth, b->mouths, N_MOUTHS)) >= 0) swap(out, s->frame, a->mouth, a->mouths[v]);
+	}
+	if (a->drawn[2] && !b) plan_eyes(out, k, a);
+	if (a->mouth[2] && !(b && b->mouth[2])) {
+		swap(out, 1, a->mouth, a->mouths[SHUT]);
+		for (i = 0; i < in->n_sounds; i++) {
+			int f = in->sounds[i].frame, bank = in->sounds[i].sound >> 8;
+			if (k == 8) {
+				swap(out, f - 6 < 2 ? 2 : f - 6, a->mouth, a->mouths[HALF]);
+				swap(out, f - 4 < 3 ? 3 : f - 4, a->mouth, a->mouths[WIDE]);
+				for (j = 0; j < 4; j++) { swap(out, f + 6 * j, a->mouth, a->mouths[SHUT]); if (j < 3) swap(out, f + 6 * j + 3, a->mouth, a->mouths[HALF]); }
+			} else if (bank == 3 || bank == 4) {
+				swap(out, f, a->mouth, a->mouths[WIDE]); swap(out, f + 6, a->mouth, a->mouths[HALF]); swap(out, f + 9, a->mouth, a->mouths[SHUT]);
+			}
+		}
+	}
+	if (a->treads && (k == 3 || k == 27)) for (i = 1; i <= out->frames; i++) { swap(out, i, LEFT, TREADS[i & 1][0]); swap(out, i, RIGHT, TREADS[i & 1][1]); }
+}
+
 /* writes a take in the game's format: one key per frame */
 static uint8_t *encode(const Model *m, const Take *t, int k)
 {
-	size_t cap = 64 + (size_t)m->bones * 12 + (size_t)t->frames * ((size_t)m->bones * 16 + 32), n = 0;
+	size_t cap = 64 + (size_t)m->bones * 12 + (size_t)t->frames * ((size_t)m->bones * 16 + 32) + (size_t)t->n_swaps * 8, n = 0;
 	int16_t *o = malloc(cap);
 	uint8_t moving[MAX_BONES];
 	int b, f, i;
@@ -392,6 +585,11 @@ static uint8_t *encode(const Model *m, const Take *t, int k)
 			W(0x8000 | 0x0fc0 | b); W(1);
 			for (i = 0; i < 3; i++) W(dr[i]);
 			for (i = 0; i < 3; i++) W(dl[i]);
+		}
+		/* after the keys: at the start of a frame the game takes any instruction with this bit for the start of a loop */
+		for (i = 0; i < t->n_swaps; i++) if (t->swaps[i].frame == f) {
+			const Swap *s = &t->swaps[i];
+			W(0x3000 | f); W(s->from_x << 8 | s->from_y); W(s->w << 8 | s->h); W(s->to_x << 8 | s->to_y);
 		}
 	}
 	W(0);
@@ -453,6 +651,7 @@ static Extra *extra_of(int type)
 {
 	static Extra *cache[NUM_DIGIMON];
 	static Take own, stand, in, out;
+	static Pose ref;
 	Extra *x = cache[type];
 	Model *m, *d;
 	const BoneMap *map = NULL;
@@ -462,20 +661,51 @@ static Extra *extra_of(int type)
 	if (!(m = model_of(type)) || !(d = model_of(donor)) || m->bones > MAX_BONES) return x;
 	place = dw_borrowed_finisher(type, &place_d);
 	if (x->done && (place < 0 || x->made[FIRST_MOVE + place])) return x;
-	body = same_body(m, d);
+	body = same_body(m, d) && type != 84;      /* ToyAgumon: Agumon's eyes would be copied over its hands */
 	if (!body) {
 		map = map_of(m, d);
 		if (!map || !record(m, 0, &own) || !record(d, 0, &stand)) { problem(type, 0, "no map of bones"); return x; }
+		ref = own.pose[1];
+		if (map->lowered && record(m, 1, &in))
+			for (k = 1; k < m->bones; k++) if (k <= 32 && (map->lowered >> (k - 1) & 1)) memcpy(ref.r[k], in.pose[1].r[k], sizeof ref.r[k]);
 	}
 	for (k = 0; k < N_ANIMS; k++) {
 		int from = k;
 		if (k >= FIRST_MOVE) { if (k - FIRST_MOVE != place) continue; from = FIRST_MOVE + place_d; }
 		if (anim_of(m, k) || x->made[k] || !anim_of(d, from)) continue;
 		if (body) x->made[k] = anim_of(d, from);
-		else if (record(d, from, &in)) { own_voice(type, &in); own_steps(m, d, &in); transfer(m, d, map, &own, &stand, &in, &out); x->made[k] = encode(m, &out, k); }
+		else if (record(d, from, &in)) { own_voice(type, &in); own_steps(m, d, &in); transfer(k, m, d, map, &own, &ref, &stand, &in, &out); put_face(m, d, k, &in, &out); x->made[k] = encode(m, &out, k); }
 	}
+	/* the animations of the disc never touch the eyes that the port draws: with the changes of the donor, which has the same ones */
+	if (face_of(type) && face_of(type)->drawn[2]) for (k = 0; k < N_ANIMS; k++)
+		if (anim_of(m, k) && !x->made[k] && record(m, k, &out)) {
+			in.n_swaps = 0;
+			if (anim_of(d, k)) record(d, k, &in);
+			put_face(m, d, k, &in, &out);
+			x->made[k] = encode(m, &out, k);
+		}
 	x->done = 1;
 	return x;
+}
+
+/* tests: which version of the eyes (or of the mouth) the partner shows now; -1 = it has only one. Without `mouth`, the sum of
+ * its whole texture goes to `sum` */
+int dw_face_now(const Entity *e, int mouth, int *sum)
+{
+	static uint16_t vram[128 * 64];
+	const Face *a = face_of(e->type);
+	const uint8_t *box = a ? mouth ? a->mouth : a->eye : NULL;
+	const Spot *of = a ? mouth ? a->mouths : a->eyes : NULL;
+	RECT r = { (int16_t)e->anim.textureX, (int16_t)e->anim.textureY, 64, 128 };
+	int i, y;
+	StoreImage(&r, (u_long *)vram);
+	if (sum) for (*sum = 0, i = 0; i < 128 * 64; i++) *sum = (*sum * 31 + vram[i]) & 0xffff;
+	if (!a || !box[2]) return -1;
+	for (i = 0; i < (mouth ? N_MOUTHS : N_EYES); i++) {
+		for (y = 0; y < box[3] && !memcmp(vram + (box[1] + y) * 64 + box[0] / 4, vram + (of[i].y + y) * 64 + of[i].x / 4, box[2] / 2); y++) ;
+		if (y == box[3]) return i;
+	}
+	return -1;
 }
 
 /* the table of animations of a model that was just loaded (patch 0036) */
@@ -491,8 +721,8 @@ long *dwAnimTable(int32_t type, int32_t entity_type, long *table)
 	t = x->table[entity_type == 3];
 	for (k = 0; k < N_ANIMS; k++) {
 		uint32_t v = k < m->n_anims ? (uint32_t)table[k] : 0;
-		t[k] = v ? (uint32_t)(uintptr_t)table + v - (uint32_t)(uintptr_t)t
-		         : x->made[k] ? (uint32_t)(uintptr_t)x->made[k] - (uint32_t)(uintptr_t)t : 0;
+		t[k] = x->made[k] ? (uint32_t)(uintptr_t)x->made[k] - (uint32_t)(uintptr_t)t
+		                  : v ? (uint32_t)(uintptr_t)table + v - (uint32_t)(uintptr_t)t : 0;
 	}
 	return (long *)t;
 }

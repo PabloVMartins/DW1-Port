@@ -1,0 +1,40 @@
+# ToyAgumon and WaruMonzaemon close the eyes that the port draws, and the animations of the disc open them again. ToyAgumon's
+# texture is then as it came: Agumon's eyes were copied over its hands
+set videos 0
+set expanded 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+210 0
+do 850 teleport 169 0
+do 1100 become 84
+do 1130 animation 9
+expect 1134 digimon=84 eyes=2
+expect 1250 animation=9 eyes=3
+do 1255 animation 0
+expect 1270 animation=0 eyes=0 texture=60429
+do 1275 animation 44
+expect 1279 eyes=3
+expect 1395 eyes=0
+do 1400 animation 46
+expect 1413 animation=46 digimon=84
+do 1440 become 70
+do 1470 animation 9
+expect 1474 digimon=70 eyes=2
+expect 1590 animation=9 eyes=3
+do 1595 animation 0
+expect 1610 animation=0 eyes=0
+do 1615 animation 44
+expect 1619 eyes=3
+expect 1735 eyes=0
+do 1740 animation 46
+expect 1753 animation=46 digimon=70
+end 1780
