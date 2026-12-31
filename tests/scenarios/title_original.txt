@@ -1,0 +1,14 @@
+# Original mode: the first two screens are the ones of the disc (the same areas as in title_custom are black).
+set videos 0
+set smooth_60 0
+set widescreen 0
+set bonus_super 0
+set run 0
+set battle_speed 0
+set digimon_3d 0
+change 5 resolution 1
+black 130 183 157 60 13
+180 800
+190 0
+black 310 197 211 15 9
+end 320

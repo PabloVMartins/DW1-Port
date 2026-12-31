@@ -1207,6 +1207,8 @@ static void ws_emit_tiles(Gpu *g)
     ws_ntiles = 0;
 }
 
+#include "gpu_picture.inc"
+
 /* ---------- packet decoding ---------- */
 static void set_texpage(Gpu *g, uint32_t tp)
 {
@@ -1480,6 +1482,8 @@ static void gp0_one(Gpu *g, const uint32_t *w, int n)
         fh = (int)((w[2] >> 16) & 0x1FF);
         gpu_fill_rect(g, x, y, fw, fh, (uint8_t)(w[0] & 0xFF), (uint8_t)((w[0] >> 8) & 0xFF), (uint8_t)((w[0] >> 16) & 0xFF));
         g->prims_drawn++;
+    } else if (cmd == 0x1F) {
+        gpu_picture(g, (int)(w[0] & 0xFFFFFF)); g->prims_drawn++;
     } else if (cmd >= 0x20 && cmd <= 0x3F) {
         poly(g, w, n); g->prims_drawn++;
     } else if (cmd >= 0x40 && cmd <= 0x5F) {

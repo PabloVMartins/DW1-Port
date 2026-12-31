@@ -122,6 +122,12 @@ done
 python3 "$ROOT/tools/embed_fonts.py" "$OBJ/fonts_data.c"
 # 2) bibliotecas do port
 python3 "$ROOT/tools/gen_menu_strings.py" "$OBJ/gen/text" "$OBJ/menu_strings.c"
+# first screens of the Ascension mode (2 MB: only when they change)
+TA="$OBJ/title_art_data.o"
+if [ ! -f "$TA" ] || [ -n "$(find "$ROOT/assets" "$ROOT/tools/embed_title_art.py" -newer "$TA" -type f | head -1)" ]; then
+  python3 "$ROOT/tools/embed_title_art.py" "$OBJ/title_art_data.c"
+  $CC -c $CFX -w -I"$ROOT/src/gpu" "$OBJ/title_art_data.c" -o "$TA"
+fi
 # converter of the new species: embedded scripts and the JavaScript engine
 python3 "$ROOT/tools/embed_converter.py" "$OBJ/converter_data.c"
 QJ="$ROOT/src/third_party/quickjs"
@@ -131,7 +137,7 @@ for t in quickjs libregexp libunicode dtoa; do   # double precision with SSE2: t
 done
 PSRC="src/gs/*.c src/gte/gte.c src/gte/libgte_math.c src/gpu/libgpu_api.c src/gpu/gpu.c \
       src/platform/psx_cd.c src/platform/psx_sys.c src/platform/psx_pad.c src/platform/psx_stubs.c src/platform/psx_card.c src/platform/psx_snd.c src/platform/psx_movie.c src/platform/install.c src/platform/converter.c src/platform/updater.c $OBJ/converter_data.c src/platform/texts.c src/platform/menu_texts.c src/platform/label_patch.c $OBJ/menu_strings.c src/platform/fatal_msg.c src/platform/config.c src/platform/png_write.c src/platform/tween.c src/ui/launcher_sdl.c src/spu/spu.c \
-      src/platform/game_main.c src/platform/recording.c src/platform/world_objects.c src/platform/psx_ram.c src/platform/nullpage.c src/platform/watchdog.c src/psx/psx_mem.c src/psx/mips.c src/disc/disc.c"
+      src/platform/game_main.c src/platform/recording.c src/platform/world_objects.c src/platform/title_art.c src/platform/psx_ram.c src/platform/nullpage.c src/platform/watchdog.c src/psx/psx_mem.c src/psx/mips.c src/disc/disc.c"
 [ -n "$SDL" ] && PSRC="$PSRC src/platform/present.c src/platform/settings.c src/ui/ui.c $OBJ/fonts_data.c"
 cd "$ROOT"
 # executable icon (Windows): DW_ICON=file.ico; without it, the port's icon (installer/DigimonWorld.ico)

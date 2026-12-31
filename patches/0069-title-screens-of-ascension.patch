@@ -1,0 +1,45 @@
+# port: the first two screens of the game are others in the Ascension and Custom modes (src/platform/title_art.c)
+--- a/src/main/main.c
++++ b/src/main/main.c
+@@ -5575,6 +5575,10 @@
+ 	CHANGED_INPUT |= held;
+ }
+ 
++/* port: art of the Ascension and Custom modes (src/platform/title_art.c) */
++int32_t dwTitlePicture(int32_t which, GsOT_TAG *ot);
++int32_t dwTitleText(int32_t axis, int32_t v);
++
+ void renderPressStartToContinue(void)
+ {
+ 	GsOT_TAG *ot;
+@@ -5592,7 +5596,7 @@
+ 
+ 	if (FIRST_SCREEN_FRAME_COUNTER < 0x1e) {
+ 		SetPolyFT4(prim);
+-		setXYWH(prim, -0x36, 0x32, 121, 10);
++		setXYWH(prim, dwTitleText(0, -0x36), dwTitleText(1, 0x32), 121, 10); /* port */
+ 		setUVWH(prim, 0, 0xf1, 121, 10);
+ #if VERSION_IS(JP)
+ 		setRGB0(prim, 0x80, 0x80, 0x80);
+@@ -5625,6 +5629,11 @@
+ 		AddPrim(ot + 30, prim++);
+ 	}
+ 
++	GsSetWorkBase((PACKET *)prim); /* port */
++	if (dwTitlePicture(0, ot + 30)) {
++		return;
++	}
++
+ 	SetPolyFT4(prim);
+ 	setXYWH(prim, -0xa0, -0x78, 256, 240);
+ 	setUVWH(prim, 0, 0, 255, 240);
+@@ -5649,6 +5658,9 @@
+ 	POLY_FT4 *prim;
+ 
+ 	ot = ACTIVE_ORDERING_TABLE->org;
++	if (dwTitlePicture(1, ot + 30)) { /* port */
++		return;
++	}
+ 	prim = (POLY_FT4 *)GsGetWorkBase();
+ 
+ 	SetPolyFT4(prim);

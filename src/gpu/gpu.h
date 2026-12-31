@@ -57,6 +57,13 @@ void gpu_store_image(Gpu *g, int x, int y, int w, int h, uint16_t *dst);
 void gpu_move_image(Gpu *g, int sx, int sy, int dx, int dy, int w, int h);
 void gpu_fill_rect(Gpu *g, int x, int y, int w, int h, uint8_t r, uint8_t gr, uint8_t b);
 
+/* Pictures of the port, drawn by the packet 0x1Fnnnnnn (gpu_picture.inc): strips of GPU_PICTURE_STRIP rows,
+   each with 256 colours (R, G, B) and then its palette indexes. Rows cover the 240 lines of the screen. */
+#define GPU_PICTURE_STRIP 32
+typedef struct { int w, h; const uint8_t *data; } GpuPicture;
+extern const GpuPicture *gpu_pictures;
+extern int gpu_npictures;
+
 /* Internal resolution scale (1 = original, up to 4). */
 void gpu_set_scale(Gpu *g, int s);
 /* A new ordering table starts: the depth of the models drawn before no longer counts. */
