@@ -1,0 +1,28 @@
+# port: the new species are among the opponents of the tournaments (src/platform/evolution_tree.c)
+--- a/src/main/utils2.c
++++ b/src/main/utils2.c
+@@ -1,3 +1,4 @@
++#include <dw/ids.h>
+ #include <libetc.h>
+ 
+ #include <dw/btl.h>
+@@ -600,7 +601,7 @@
+ 
+ 	id = readPStat(3);
+ 	t.cup = id;
+-	pool = (uint8_t *)allocateArray(0x70);
++	pool = (uint8_t *)allocateArray(NUM_RECRUITABLE_DIGIMON + NUM_DIGIMON_NEW); /* port: was 0x70 */
+ 	w = pool;
+ 	jumpTable = getCupDataJumpTable(10, id);
+ 	p = getCupDataJumpTableEntry(jumpTable, 4) + 2;
+@@ -628,6 +629,10 @@
+ 			}
+ 		}
+ 	}
++	{ /* port: and the new species */
++		int32_t dwCupRivals(uint8_t *pool, int32_t count, int32_t cup);
++		count = dwCupRivals(pool, count, id);
++	}
+ 	p = t.opponents;
+ 	if (count == 7) {
+ 		for (i = 0; i < 7; i++) {
