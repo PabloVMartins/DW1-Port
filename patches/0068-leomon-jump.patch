@@ -1,0 +1,75 @@
+# port: Leomon no longer vanishes at the start of his jump from the cliff to save Patamon: the animation puts his position on the ground far below, out of the picture, and only his body stays up. The dialogue box that hid him while he crouches is not drawn from there on
+--- a/src/main/map.c
++++ b/src/main/map.c
+@@ -4070,7 +4070,8 @@
+ 	VECTOR *loc;
+ 	int32_t j;
+ 
+-	if ((entity->type == 0x98) && (entity->anim.animId == 0x1C)) {
++	/* port: the original has this exception only for another character; the Leomon that saves Patamon (0xa6) needs it too */
++	if ((entity->type == 0x98 || entity->type == 0xa6) && (entity->anim.animId == 0x1C)) {
+ 		return 0;
+ 	}
+ 
+--- a/src/main/ui.c
++++ b/src/main/ui.c
+@@ -28,6 +28,7 @@
+ 		int32_t layer, int32_t blend);
+ 
+ extern GsOT *ACTIVE_ORDERING_TABLE;
++extern TextBoxTable TEXTBOX_DATA;
+ 
+ static void *ui_functions[] = {
+ 	renderUIBoxAnim,
+@@ -109,6 +110,31 @@
+ void dw_hud_begin(int side);
+ void dw_hud_end(void);
+ 
++/* port: Leomon crouches before he jumps to save Patamon, and the dialogue box, already answered, hid him almost whole. From
++      there on it is not drawn, until the next text; it stays open for the script. */
++int32_t dwDialogueHidden;
++
++static int32_t dwBoxHidden(int32_t box)
++{
++	static uint8_t text;
++	int32_t i;
++
++	if (box != 0) {
++		return 0;
++	}
++	if (UI_BOX_DATA[0].state == 2 || TEXTBOX_DATA.box[0].writeCount != text) {
++		dwDialogueHidden = 0;
++	}
++	for (i = 2; i < 10; i++) {
++		if (ENTITY_TABLE[i] != NULL && ENTITY_TABLE[i]->isOnMap && ENTITY_TABLE[i]->type == 0xa6 &&
++		    ENTITY_TABLE[i]->anim.animId == 0x1C) {
++			dwDialogueHidden = 1;
++		}
++	}
++	text = TEXTBOX_DATA.box[0].writeCount;
++	return dwDialogueHidden;
++}
++
+ void renderUIBoxStatic(instanceId)
+ 	int16_t instanceId;
+ {
+@@ -123,6 +149,9 @@
+ 	int16_t barTop;
+ 	int32_t wide;
+ 
++	if (dwBoxHidden(instanceId)) {
++		return;
++	}
+ 	data = &UI_BOX_DATA[instanceId];
+ 	rect = &data->finalPos;
+ 	if (data->render != NULL) {
+@@ -278,6 +307,9 @@
+ void renderUIBoxAnimated(instanceId)
+ 	int16_t instanceId;
+ {
++	if (dwBoxHidden(instanceId)) {
++		return;
++	}
+ 	if (MOD_UI_BOX_DRAW_FRAME[instanceId] >= 0) {
+ 		renderUIBoxAnim(instanceId, MOD_UI_BOX_DRAW_FRAME[instanceId]);
+ 	} else {

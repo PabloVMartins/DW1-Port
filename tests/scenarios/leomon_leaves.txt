@@ -1,6 +1,8 @@
 # Leomon leaves after he saves Patamon and the others go on talking: he walks until he is out of the wide picture,
 # instead of standing in the margin until the scene removes him (patch 0058).
 # When he arrives he comes in from the left, instead of appearing inside the picture (patch 0062)
+# He stays in the picture when he jumps from the cliff onto Goburimon (patch 0068)
+# The dialogue box does not hide him then, and comes back with the next text
 set videos 0
 set no_sound 1
 set expanded 1
@@ -30,6 +32,21 @@ expect 1210 popped_in=0
 expect 1220 popped_in=0
 expect 1230 popped_in=0
 expect 1240 popped_in=0
+expect 1360 dialogue=1
+expect 1370 hidden=0
+expect 1374 hidden=0
+expect 1378 hidden=0
+expect 1382 hidden=0
+expect 1382 dialogue=0
+expect 1386 hidden=0
+expect 1390 hidden=0
+expect 1390 dialogue=0
+expect 1394 hidden=0
+expect 1398 hidden=0
+expect 1400 dialogue=0
+expect 1402 hidden=0
+expect 1500 dialogue=0
+expect 1820 dialogue=1
 expect 1950 in_margin=0
 expect 1980 in_margin=0
 expect 2010 in_margin=0
