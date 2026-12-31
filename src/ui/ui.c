@@ -585,7 +585,7 @@ static int install_box(const Ui *ui, float y, const char *btn)
         t = T("Falta instalar o jogo", "The game still needs to be installed");
         d = T("Indique o disco de Digimon World. É feito uma vez só.", "Point to the Digimon World disc. It is done only once.");
     } else if (!ui->species_ok) {
-        t = need ? T("Falta montar os Digimon novos", "The new Digimon still need to be built") : T("Digimon novos: só para o modo Expandido", "New Digimon: only for the Expanded mode");
+        t = need ? T("Falta montar os Digimon novos", "The new Digimon still need to be built") : T("Digimon novos: só para o modo Ascension", "New Digimon: only for the Ascension mode");
         d = T("Eles são feitos a partir dos seus outros discos, uma vez só.", "They are made from your other discs, only once.");
     } else {
         t = T("Tudo instalado", "Everything is installed");
@@ -707,13 +707,13 @@ static void page_files(Ui *ui, float y)
         path_field(ui, i, MAIN_X, y + 32, MAIN_W - 130, 38);
         if (button(MAIN_X + MAIN_W - 118, y + 32, 118, 38, T("Procurar...", "Browse..."), 0) && !ui->installing) { ui->action = UI_ROM_BROWSE; ui->rom_act = i; }
     }
-    /* the footer has the Install button of what the mode needs; this one is for getting the new Digimon ready before choosing Expanded */
+    /* the footer has the Install button of what the mode needs; this one is for getting the new Digimon ready before choosing Ascension */
     if (install_box(ui, 508, !must_install(ui) && can_install(ui) ? T("Instalar", "Install") : NULL)) ui->action = UI_INSTALL;
 }
 
 static const char *mode_name(int m)
 {
-    static const char *const n[2][DW_NMODES] = { { "Original", "Expandido", "Custom" }, { "Original", "Expanded", "Custom" } };
+    static const char *const n[2][DW_NMODES] = { { "Original", "Ascension", "Custom" }, { "Original", "Ascension", "Custom" } };
     return n[dw_ui_en][m];
 }
 
@@ -866,7 +866,7 @@ static void tab_audio(Ui *ui, float y)
 
 static void tab_mods(float y)
 {
-    section(y, T("FORA DO MODO EXPANDIDO", "NOT IN THE EXPANDED MODE"), NULL);
+    section(y, T("FORA DO MODO ASCENSION", "NOT IN THE ASCENSION MODE"), NULL);
     y = toggle(y + 8, T("Bonus Try com super ajuda", "Bonus Try super help"), T("Roletas procuram o símbolo certo na volta toda (do Vicen04)", "Reels look for the right symbol all the way round (by Vicen04)"), &dw_cfg.mod_bonus_super);
     toggle(y, T("Painel de testes (F1)", "Test panel (F1)"), T("Abas a mais no F1: stats, evolução, teleporte, tempo, itens e dinheiro", "More groups in F1: stats, evolution, teleport, time, items and money"), &dw_cfg.mod_test_panel);
 }
@@ -940,7 +940,7 @@ static void page_saves(Ui *ui, float y)
     char s[200];
     rrect(MAIN_X, y, MAIN_W, 150, 12, C_PANEL, 255);
     icon(3, MAIN_X + 24, y + 26, C_ACCENT);
-    text(F_BOLD, 17, MAIN_X + 54, y + 40, C_TEXT, 0, dw_cfg.new_species ? T("Memory card do modo Expandido", "Memory card of the Expanded mode") : T("Memory card (porta 1)", "Memory card (slot 1)"));
+    text(F_BOLD, 17, MAIN_X + 54, y + 40, C_TEXT, 0, dw_cfg.new_species ? T("Memory card do modo Ascension", "Memory card of the Ascension mode") : T("Memory card (porta 1)", "Memory card (slot 1)"));
     if (ui->card_exists) {
         snprintf(s, sizeof s, T("%d %s do Digimon World  ·  %d de 15 blocos usados", "%d Digimon World %s  ·  %d of 15 blocks used"), ui->card_saves,
                  ui->card_saves == 1 ? "save" : "saves", ui->card_blocks);
@@ -954,7 +954,7 @@ static void page_saves(Ui *ui, float y)
     section(y, T("DICAS", "TIPS"), NULL);
     text(F_REG, 13.5f, MAIN_X, y + 30, C_TEXT, 0, T("• O arquivo card1.mcd tem o formato dos emuladores (DuckStation .mcd, ePSXe .mcr).", "• card1.mcd uses the emulator format (DuckStation .mcd, ePSXe .mcr)."));
     text(F_REG, 13.5f, MAIN_X, y + 54, C_TEXT, 0, T("• Para usar um save de emulador, copie o arquivo para a pasta com o nome card1.mcd.", "• To use an emulator save, copy it into the folder named card1.mcd."));
-    text(F_REG, 13.5f, MAIN_X, y + 78, C_TEXT, 0, T("• O modo Expandido usa o card1_expanded.mcd, que começa como uma cópia do card1.mcd.", "• The Expanded mode uses card1_expanded.mcd, which starts as a copy of card1.mcd."));
+    text(F_REG, 13.5f, MAIN_X, y + 78, C_TEXT, 0, T("• O modo Ascension usa o card1_expanded.mcd, que começa como uma cópia do card1.mcd.", "• The Ascension mode uses card1_expanded.mcd, which starts as a copy of card1.mcd."));
     if (ui->message[0]) text(F_MED, 13.5f, MAIN_X, y + 116, C_GREEN, 0, ui->message);
     y += 140;
     section(y, T("QUANDO ALGO DER ERRADO", "WHEN SOMETHING GOES WRONG"), NULL);

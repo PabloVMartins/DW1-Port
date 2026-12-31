@@ -10,7 +10,7 @@ PLAYING
 GAME MODES
   Choose on the Home page, which shows what each mode has.
   Original: like the PlayStation game, with the bug fixes.
-  Expanded: every improvement and addition, except the mods; also new Digimon, built from your own discs of Digimon Rumble Arena (USA),
+  Ascension: every improvement and addition, except the mods; also new Digimon, built from your own discs of Digimon Rumble Arena (USA),
   Digimon Digital Card Battle (USA) and Digimon World 2 (USA). The Files page asks for them once.
   This mode has its own memory card, Saves\card1_expanded.mcd, which starts as a copy of
   card1.mcd.
