@@ -1,0 +1,10 @@
+# Custom mode (one option is not the one of the original) in 4:3: the name of the port on the first two screens, where the
+# pictures of the disc are black.
+set videos 0
+set widescreen 0
+set run 1
+lit 130 183 157 60 13 16
+180 800
+190 0
+lit 310 197 211 15 9 16
+end 320

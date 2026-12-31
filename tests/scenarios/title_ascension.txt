@@ -1,0 +1,12 @@
+# Ascension mode in widescreen: the first two screens are the art of the port and also fill the margins, which are black
+# with the pictures of the disc (patch 0069).
+set videos 0
+set widescreen 1
+set expanded 1
+lit 130 0 69 53 31 16
+lit 130 373 69 53 33 16
+180 800
+190 0
+lit 310 0 77 53 8 16
+lit 310 373 212 35 9 16
+end 320

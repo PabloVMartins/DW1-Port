@@ -1,4 +1,5 @@
-# On day 30, a cup of the next day is of day 1 (it was day 31, that does not exist, and the registration was lost)
+# On day 30, a cup of the next day is of day 1 (it was day 31, that does not exist, and the registration was lost).
+# The partner becomes an Agumon: another one may not be allowed in the cup
 set videos 0
 38 800
 47 0
@@ -125,6 +126,7 @@ do 840 flag 309 1
 do 840 flag 310 1
 do 840 flag 311 1
 do 850 teleport 208 0
+do 1000 become 3
 panel 1030 n 2 6 29 0
 do 1060 section 81
 do 1062 mash 1
