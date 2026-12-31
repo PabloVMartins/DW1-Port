@@ -1,0 +1,30 @@
+# Grey Lord's Mansion: Devimon flies away from the stairs while the player walks. When the player arrives first, the
+# step of the flight is calculated again; with little left it was rounded to zero and the scene never ended (patch 0071).
+# It depends on the moment of the button: with this one, 2 units were left. "finish" only runs if the scene ends.
+set videos 0
+set no_sound 1
+set expanded 1
+set widescreen 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+210 0
+do 470 become 3
+do 480 flag 358 1
+do 480 flag 359 1
+do 480 flag 360 0
+do 480 flag 377 1
+do 500 teleport 52 0
+do 502 mash 1
+do 1620 mash 0
+do 1670 mash 1
+do 1700 finish
+end 2700
