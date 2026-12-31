@@ -1,0 +1,31 @@
+# port: happy with its meal, the partner celebrates to the end while the player stands still, and follows when they walk
+--- a/src/main/partner.c
++++ b/src/main/partner.c
+@@ -829,10 +829,18 @@
+ 	int32_t isUnhappy;
+ 	int8_t closeness;
+ 	int8_t collision;
++	int32_t celebrating; /* port */
++	int32_t playerWalks;
+ 
+ 	anim = &PARTNER_ENTITY.digimonEntity.entity.anim;
+ 	closeness = getPartnerTamerCloseness();
+ 	isUnhappy = PARTNER_PARA.condition & 0x10;
++	/* port: happy with its meal, it is where it took the food, too far from the player for the small ones */
++	celebrating = PARTNER_ANIMATION == 0xb && anim->animId == 0xb && (anim->animFlag & 1);
++	playerWalks = TAMER_ENTITY.entity.anim.animId == 2 || TAMER_ENTITY.entity.anim.animId == 3;
++	if (celebrating && !playerWalks) {
++		closeness = 2;
++	}
+ 
+ 	if (closeness == 0) {
+ 		if (((anim->animId == 2) || (anim->animId == 3)) &&
+@@ -864,7 +872,7 @@
+ #endif
+ 	}
+ 	else if (closeness == 1) {
+-		if (anim->animId == 4) {
++		if (anim->animId == 4 || celebrating) {
+ 			setPartnerSlowWalking();
+ 		}
+ 		else if ((anim->animId != 2) && (anim->animId != 3)) {

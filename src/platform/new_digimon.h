@@ -12,5 +12,6 @@ int dw_new_species_link(int from, int to);                    /* evolution given
 const uint16_t *dw_new_species_icon(int type, const uint8_t **pixels); /* 16 colors and 16x16 of 4 bits; NULL = it has none */
 /* finishers.c */
 int dw_finisher_key(int type, const char *key, const char *text, const int *v, int n);
+int dw_finisher_scene(int type, uint8_t *data, uint32_t size);
 int dw_own_finisher(int type);
 #endif

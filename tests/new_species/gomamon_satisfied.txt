@@ -1,0 +1,36 @@
+# Hungry, Gomamon eats enough and the player stands still: he celebrates to the end before he does anything else
+set videos 0
+set expanded 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+210 0
+do 845 become 192
+do 900 teleport 169 0
+do 1000 item 38 5
+do 1080 hungry 30
+1000 1000
+1090 4000
+1165 0
+1230 10
+1236 0
+1290 40
+1296 0
+1350 4000
+1356 0
+1410 40
+1416 0
+1470 40
+1476 0
+expect 1690 digimon=192 animation=8
+expect 1740 animation=11
+expect 1800 animation=11
+end 1810

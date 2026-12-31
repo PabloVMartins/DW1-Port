@@ -25,6 +25,7 @@
  *              (the ones with the set 0 of VLALL.VHB, as Koromon, only in battle: the daily one must come in a file)
  *   radius, height, type, level (1..6), special (up to 3), weight
  *   moves      up to 16 techniques; the first uses animation 46, the second 47...
+ *   finisher.bin   (a file) the scene of the finisher_effect 9, made by converter/lib/scene.js
  *   finisher, finisher_effect, finisher_power, finisher_reach   its own finisher (finishers.c); 200 in `moves` stands for it
  *   gains      hp, mp, offense, defense, speed, brains gained when evolving into it
  *   mouth      bone, x, y, z: origin of the techniques that `body` has no entry for
@@ -84,6 +85,7 @@ extern uint8_t STD_INTRO_DIGIMON_NAMES[][14], VS__INTRO_DIGIMON_NAMES[][14];
 #define SECTOR_BASE 400000                   /* past any CD (at most ~333000), below 99:59:74 */
 #define SECTOR_STRIDE 384
 #define TIM_SECTOR 256
+#define SCENE_MAX 0x100000                   /* finisher.bin */
 #define VHB_SECTOR 288
 #define VHB_SIZE (7 * 2048)                  /* one entry of VBALL.VHB */
 #define DAILY_SECTOR 304
@@ -281,6 +283,8 @@ static void load_one(const char *root, const char *folder, int t)
 		if (!(d->daily = read_voice(path, DAILY_SIZE, 0x7800))) problem(folder, "the _daily.VHB is not a daily voice (at most 30720 bytes)");
 		snprintf(d->daily_file, sizeof d->daily_file, "N%dD", t);
 	}
+	snprintf(path, sizeof path, "%s/%s/finisher.bin", root, folder);
+	if ((sk = read_all(path, SCENE_MAX, &sz)) != NULL && !dw_finisher_scene(t, sk, sz)) { problem(folder, "the finisher.bin is damaged"); free(sk); }
 	snprintf(path, sizeof path, "%s/%s/egg.tim", root, folder);
 	if ((d->egg_tim = read_all(path, EGG_TIM_SIZE, &sz)) != NULL && (sz != EGG_TIM_SIZE || d->egg_tim[4] != 8 || d->egg_tim[92] != 32 || d->egg_tim[94] != 80)) {
 		problem(folder, "egg.tim must be 128x80 with 2 palettes of 16 colors");

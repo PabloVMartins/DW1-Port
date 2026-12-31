@@ -5,13 +5,16 @@
  *     finisher = V-Headbutt          name
  *     finisher_effect = 1            one of EFFECTS below
  *     finisher_power = 180 1 1       power, range (1 touch, 2 short, 3 far), special (0..6)
- *     finisher_reach = 500           range 1 only: starts at this distance between the centers instead of when touching
+ *     finisher_reach = 500           distance from which it starts: between the centers in range 1 (instead of when touching),
+ *                                    between the bodies in the others (instead of 600)
  * and the number 200 in the list `moves` stands for this move.
  *
  * The clock is the frame of the attacker's animation until the hit, then the ticks since the hit. All the
- * shapes are made of triangles with light added over the picture, so no texture is needed. */
+ * shapes are made of triangles with light added over the picture, so no texture is needed; only effect 9, a scene
+ * from another disc (finisher.bin), has its own. */
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <libgs.h>
 #include <libgte.h>
@@ -987,6 +990,278 @@ static void draw_light_bow(float t, float after)
 	}
 }
 
+/* ---- 9: a scene from the disc of Digital Card Battle. converter/lib/scene.js runs the scripts of the attack and writes what they show in
+ * each frame, 60 per second, to finisher.bin of the species; here it is only played: the pictures, the pieces of the models, the
+ * rings, the lines and the sounds. Side 0 is around the attacker, side 1 around the target; both look at each other, along -z ---- */
+#define SCENE_SCALE 0.86f                    /* of the models of that disc, as in the recipes */
+#define ITEM 28
+#define PIECE_MAX 1000                       /* triangles */
+#define PAGE_X 576                           /* two of the texture pages of the effects of the disc, which do not run during a finisher; */
+#define PAGE_Y 256                           /* what is in them goes back at the end */
+static struct Scene {
+	uint8_t *data, *image[16], *piece[32], *sprite, *ring, *sound[16], *heard, **frame;
+	int frames, start, hit, images, pieces, sprites, rings, sounds, cues;
+} scenes[NUM_DIGIMON_NEW];
+static struct { struct Scene *s; int next; uint16_t kept[128 * 256]; } show;
+void dw_pcm_play(int voice, const int16_t *pcm, int n, int rate, int volume);   /* psx_snd.c */
+
+static int h16(const uint8_t *p) { return (int16_t)(p[0] | p[1] << 8); }
+static uint32_t h32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
+
+/* takes finisher.bin (which it keeps); 0 = it is damaged */
+int dw_finisher_scene(int type, uint8_t *d, uint32_t size)
+{
+	struct Scene *s = &scenes[type - NUM_DIGIMON_ORIG];
+	uint32_t o = 24, n;
+	int i;
+#define TAKE(bytes) do { n = (uint32_t)(bytes); if (n > size - o) goto bad; o += n; } while (0)
+	memset(s, 0, sizeof *s);
+	if (size < 24 || (size & 3) || memcmp(d, "DWF1", 4)) return 0;
+	s->frames = h16(d + 4); s->start = h16(d + 6); s->hit = h16(d + 8); s->images = h16(d + 10); s->pieces = h16(d + 12);
+	s->sprites = h16(d + 14); s->rings = h16(d + 16); s->sounds = h16(d + 18); s->cues = h16(d + 20);
+	if (s->frames < 1 || s->frames > 2000 || s->images < 0 || s->images > 16 || s->pieces < 0 || s->pieces > 32 || s->sprites < 0 || s->rings < 0 || s->sounds < 0 || s->sounds > 16 || s->cues < 0) goto bad;
+	for (i = 0; i < s->images; i++) {
+		s->image[i] = d + o; TAKE(8);
+		if (h16(s->image[i]) < 0 || h16(s->image[i] + 2) < 0 || h16(s->image[i] + 4) < 1 || h16(s->image[i] + 6) < 1 ||
+		    h16(s->image[i]) + h16(s->image[i] + 4) > 128 || h16(s->image[i] + 2) + h16(s->image[i] + 6) > 256) goto bad;
+		TAKE((h16(s->image[i] + 4) * h16(s->image[i] + 6) * 2 + 3) & ~3);
+	}
+	for (i = 0; i < s->pieces; i++) { s->piece[i] = d + o; TAKE(4); if (h32(s->piece[i]) > PIECE_MAX) goto bad; TAKE(h32(s->piece[i]) * 36); }
+	s->sprite = d + o; TAKE(s->sprites * 20);
+	s->ring = d + o; TAKE((s->rings * 26 + 3) & ~3);
+	for (i = 0; i < s->sounds; i++) { s->sound[i] = d + o; TAKE(12); if (h32(s->sound[i]) > 400000) goto bad; TAKE((h32(s->sound[i]) * 2 + 3) & ~3); }
+	s->heard = d + o; TAKE(s->cues * 8);
+	for (i = 0; i < s->cues; i++) if (h16(s->heard + i * 8 + 4) < 0 || h16(s->heard + i * 8 + 4) >= s->sounds) goto bad;
+	if (!(s->frame = calloc((size_t)s->frames, sizeof *s->frame))) goto bad;
+	for (i = 0; i < s->frames; i++) {
+		uint32_t k, count;
+		s->frame[i] = d + o; TAKE(4);
+		if ((count = h32(s->frame[i])) > 2000) goto bad;
+		TAKE(count * ITEM);
+		for (k = 0; k < count; k++) {
+			const uint8_t *q = s->frame[i] + 4 + k * ITEM;
+			int kind = q[0] & 15;
+			if (kind > 4 || (kind == 0 && q[1] >= s->sprites) || (kind == 1 && q[1] >= s->rings) || (kind >= 3 && q[1] >= s->pieces)) goto bad;
+		}
+	}
+	s->data = d;
+	return 1;
+#undef TAKE
+bad:
+	free(s->frame);
+	memset(s, 0, sizeof *s);
+	return 0;
+}
+
+static void scene_pictures(int back)
+{
+	RECT r;
+	int i;
+	setRECT(&r, PAGE_X, PAGE_Y, 128, 256);
+	if (back) { LoadImage(&r, (u_long *)show.kept); return; }
+	StoreImage(&r, (u_long *)show.kept);
+	for (i = 0; i < show.s->images; i++) {
+		const uint8_t *g = show.s->image[i];
+		setRECT(&r, PAGE_X + h16(g), PAGE_Y + h16(g + 2), h16(g + 4), h16(g + 6));
+		LoadImage(&r, (u_long *)(g + 8));
+	}
+}
+static void scene_start(int k) { show.s = scenes[k].data ? &scenes[k] : NULL; show.next = 0; if (show.s) scene_pictures(0); }
+static void scene_end(void) { if (show.s) scene_pictures(1); show.s = NULL; }
+static int scene_after(void) { return show.s ? (show.s->frames - show.s->hit + 2) / 3 : AFTER; }
+/* frame of the scene; three for each tick */
+static int scene_at(float t, float after) { return (int)lroundf(after < 0 ? show.s->start + 3 * (t - 1) : show.s->hit + 3 * after); }
+static void scene_sounds(float t, float after)
+{
+	const struct Scene *s = show.s;
+	int now = scene_at(t, after);
+	for (; show.next < s->cues && h16(s->heard + show.next * 8) <= now; show.next++) {
+		const uint8_t *c = s->heard + show.next * 8, *p = s->sound[h16(c + 4)];
+		dw_pcm_play(h16(c + 2), (const int16_t *)(p + 12), (int)h32(p), (int)h32(p + 4), (int)h32(p + 8));
+	}
+}
+
+/* a picture or a triangle with a texture. blend: -1 solid, 0..3 as in the console */
+static void textured(const DVECTOR *v, const uint8_t (*uv)[2], const Col *c, int n, int page, int row, int blend, int z)
+{
+	int tp = getTPage(0, blend < 0 ? 0 : blend, PAGE_X + page * 64, PAGE_Y), clut = getClut(PAGE_X + 112, PAGE_Y + row);
+	if (z < 2 || z > 4090) return;
+	if (n == 3) {
+		POLY_GT3 *p = (POLY_GT3 *)GsGetWorkBase();
+		setPolyGT3(p); setSemiTrans(p, blend >= 0);
+		setXY3(p, v[0].vx, v[0].vy, v[1].vx, v[1].vy, v[2].vx, v[2].vy);
+		setUV3(p, uv[0][0], uv[0][1], uv[1][0], uv[1][1], uv[2][0], uv[2][1]);
+		setRGB0(p, c[0].r, c[0].g, c[0].b); setRGB1(p, c[1].r, c[1].g, c[1].b); setRGB2(p, c[2].r, c[2].g, c[2].b);
+		p->tpage = tp; p->clut = clut;
+		addPrim(&ACTIVE_ORDERING_TABLE->org[z], p);
+		GsSetWorkBase((PACKET *)(p + 1));
+	} else {
+		POLY_GT4 *p = (POLY_GT4 *)GsGetWorkBase();
+		setPolyGT4(p); setSemiTrans(p, blend >= 0);
+		setXY4(p, v[0].vx, v[0].vy, v[1].vx, v[1].vy, v[2].vx, v[2].vy, v[3].vx, v[3].vy);
+		setUV4(p, uv[0][0], uv[0][1], uv[1][0], uv[1][1], uv[2][0], uv[2][1], uv[3][0], uv[3][1]);
+		setRGB0(p, c[0].r, c[0].g, c[0].b); setRGB1(p, c[1].r, c[1].g, c[1].b); setRGB2(p, c[2].r, c[2].g, c[2].b); setRGB3(p, c[3].r, c[3].g, c[3].b);
+		p->tpage = tp; p->clut = clut;
+		addPrim(&ACTIVE_ORDERING_TABLE->org[z], p);
+		GsSetWorkBase((PACKET *)(p + 1));
+	}
+}
+typedef struct { P3 o, d; float k; } Side;
+static P3 placed(const Side *s, float x, float y, float z)
+{
+	x *= s->k; y *= s->k; z *= -s->k;
+	return v3(s->o.x - s->d.z * x + s->d.x * z, s->o.y + y, s->o.z + s->d.x * x + s->d.z * z);
+}
+static P3 turned(const float *m, float x, float y, float z)
+{
+	return v3(m[0] * x + m[1] * y + m[2] * z, m[3] * x + m[4] * y + m[5] * z, m[6] * x + m[7] * y + m[8] * z);
+}
+/* X, then Y, then Z, 4096 to a turn */
+static void rotation(float *m, int x, int y, int z)
+{
+	const float q = 6.2831853f / 4096;
+	float a = cosf(x * q), b = sinf(x * q), c = cosf(y * q), d = sinf(y * q), e = cosf(z * q), f = sinf(z * q);
+	m[0] = c * e; m[1] = -c * f; m[2] = d; m[3] = a * f + b * d * e; m[4] = a * e - b * d * f; m[5] = -b * c;
+	m[6] = b * f - a * d * e; m[7] = b * e + a * d * f; m[8] = a * c;
+}
+/* a fish swims: its body bends from side to side, more and more up to the tail (+z), which goes from -200 to 200 */
+static P3 bent(const uint8_t *t, int what, int frame, float speed)
+{
+	float x = h16(t), z = h16(t + 4), s = clamp01((z + 160) / 360), a = frame * speed + what * 1.7f;
+	return v3(x + 75 * s * s * sinf(a - 2.2f * s) - 10 * (1 - s) * sinf(a), h16(t + 2), z);
+}
+static void piece(int what, const P3 *corner, int b)               /* `corner`: of all its triangles, in the world */
+{
+	const uint8_t *t = show.s->piece[what] + 4;
+	int n = (int)h32(show.s->piece[what]), j;
+	for (; n--; t += 36, corner += 3) {
+		DVECTOR p[3];
+		Col c[3];
+		uint8_t uv[3][2];
+		int z = 0, near = 0;
+		for (j = 0; j < 3; j++) {
+			int e = project(corner[j], &p[j]);
+			if (e < 8) near = 1;
+			z += e;
+			uv[j][0] = t[18 + j * 2]; uv[j][1] = t[19 + j * 2];
+			c[j].r = t[26 + j * 3] * b / 256; c[j].g = t[27 + j * 3] * b / 256; c[j].b = t[28 + j * 3] * b / 256;
+		}
+		/* only the side that faces the camera */
+		if (near || (p[1].vx - p[0].vx) * (p[2].vy - p[0].vy) - (p[1].vy - p[0].vy) * (p[2].vx - p[0].vx) >= 0) continue;
+		textured(p, uv, c, 3, t[24], t[25], -1, z / 3);
+	}
+}
+static P3 corners[PIECE_MAX * 3];
+/* out of the water and straight into the target, in an arc. v: place, size, where it hits (from the middle of the target), how much of
+ * the way is done, and where it was looking at */
+static void leaping(int what, const int *v, const Side *side, int frame)
+{
+	const uint8_t *t = show.s->piece[what] + 4;
+	const DigimonPara *size = &DIGIMON_DATA[fx.dst->type];
+	P3 d = side[0].d, a = placed(&side[0], v[0], v[1], v[2]), to = side[1].o, go, x, y, z, at;
+	float u = v[6] / 4096.0f, k = v[3] / 4096.0f * side[0].k, turn = clamp01(u * 5), l, high;
+	int n = (int)h32(show.s->piece[what]) * 3, i;
+	to = v3(to.x - d.z * v[4] - d.x * size->radius * 0.5f, to.y - size->height / 2 + v[5], to.z + d.x * v[4] - d.z * size->radius * 0.5f);
+	go = v3(to.x - a.x, to.y - a.y, to.z - a.z);
+	high = 0.3f * hypotf(go.x, go.z);
+	at = v3(a.x + go.x * u, a.y + go.y * u - 4 * high * u * (1 - u), a.z + go.z * u);
+	go.y -= 4 * high * (1 - 2 * u);
+	l = sqrtf(go.x * go.x + go.y * go.y + go.z * go.z);
+	if (l < 1) return;
+	x = v3(-d.z * v[7] - d.x * v[9], v[8], d.x * v[7] - d.z * v[9]);
+	go = v3(x.x / 4096 * (1 - turn) + go.x / l * turn, x.y / 4096 * (1 - turn) + go.y / l * turn, x.z / 4096 * (1 - turn) + go.z / l * turn);
+	l = sqrtf(go.x * go.x + go.y * go.y + go.z * go.z);
+	z = v3(-go.x / l, -go.y / l, -go.z / l);                       /* the head is at -z */
+	if ((l = hypotf(z.x, z.z)) < 0.01f) return;
+	x = v3(z.z / l, 0, -z.x / l);
+	y = v3(z.y * x.z - z.z * x.y, z.z * x.x - z.x * x.z, z.x * x.y - z.y * x.x);
+	for (i = 0; i < n; i++) {
+		P3 p = bent(t + i / 3 * 36 + i % 3 * 6, what, frame, 0.55f);
+		p.x *= k; p.y *= k; p.z *= k;
+		corners[i] = v3(at.x + x.x * p.x + y.x * p.y + z.x * p.z, at.y + x.y * p.x + y.y * p.y + z.y * p.z, at.z + x.z * p.x + y.z * p.y + z.z * p.z);
+	}
+	piece(what, corners, 256);
+}
+static void scene_item(const uint8_t *q, const Side *side, int frame)
+{
+	const struct Scene *s = show.s;
+	const Side *w = &side[q[0] >> 4 & 1];
+	int kind = q[0] & 15, face = q[0] >> 5 & 1, b = h16(q + 2), v[12], i, j;
+	float m[9];
+	for (i = 0; i < 12; i++) v[i] = h16(q + 4 + i * 2);
+	if (kind == 3) { leaping(q[1], v, side, frame); return; }
+	if (kind == 2) {
+		Col c = { v[6], v[7], v[8] };
+		streak(placed(w, v[0], v[1], v[2]), placed(w, v[3], v[4], v[5]), 3, dim(c, b / 256.0f), dim(c, b / 256.0f));
+		return;
+	}
+	if (kind == 4) {
+		const uint8_t *t = s->piece[q[1]] + 4;
+		int n = (int)h32(s->piece[q[1]]) * 3;
+		for (i = 0; i < 9; i++) m[i] = v[3 + i] / 4096.0f;
+		for (i = 0; i < n; i++) {
+			P3 a = bent(t + i / 3 * 36 + i % 3 * 6, q[1], frame, 0.22f);
+			a = turned(m, a.x, a.y, a.z);
+			corners[i] = placed(w, v[0] + a.x, v[1] + a.y + 5 * sinf(frame * 0.09f + q[1] * 2.1f), v[2] + a.z);
+		}
+		piece(q[1], corners, b);
+		return;
+	}
+	{
+		P3 at = placed(w, v[0], v[1], v[2]);
+		DVECTOR o, p[4];
+		int z;
+		float u = unit_at(at, &o, &z) * w->k * v[6] / 4096.0f, cs = cosf(v[5] * 6.2831853f / 4096), sn = sinf(v[5] * 6.2831853f / 4096);
+		if (z < 8) return;
+		rotation(m, v[3], v[4], v[5]);
+		for (i = 0; i < 9; i++) m[i] *= v[6] / 4096.0f;
+		if (kind == 0) {
+			const uint8_t *g = s->sprite + q[1] * 20;
+			int half[2] = { h16(g + 8) * 2, h16(g + 10) * 2 }, light = h16(g + 14) * b / 256;
+			Col c[4] = { { light, light, light }, { light, light, light }, { light, light, light }, { light, light, light } };
+			uint8_t uv[4][2];
+			for (i = 0; i < 4; i++) {
+				float x = i & 1 ? half[0] : -half[0], y = i & 2 ? half[1] : -half[1];
+				uv[i][0] = (uint8_t)h16(g + (i & 1) * 2); uv[i][1] = (uint8_t)h16(g + 4 + (i >> 1) * 2);
+				if (face) { p[i].vx = (short)lroundf(o.vx + (x * cs - y * sn) * u); p[i].vy = (short)lroundf(o.vy + (x * sn + y * cs) * u); }
+				else { P3 a = turned(m, x, y, 0); if (project(placed(w, v[0] + a.x, v[1] + a.y, v[2] + a.z), &p[i]) < 8) return; }
+			}
+			textured(p, uv, c, 4, h16(g + 18), h16(g + 16), h16(g + 12), z - 6);
+		} else {
+			const uint8_t *g = s->ring + q[1] * 26;
+			int n = h16(g);
+			Col c[3];
+			for (i = 0; i < 3; i++) { Col k = { h16(g + 8 + i * 6), h16(g + 10 + i * 6), h16(g + 12 + i * 6) }; c[i] = dim(k, b / 256.0f); }
+			for (i = 0; i < n; i++) for (j = 0; j < 2; j++) {
+				float a0 = i * 6.2831853f / n, a1 = (i + 1) * 6.2831853f / n, r0 = h16(g + 2 + j * 2), r1 = h16(g + 4 + j * 2);
+				float xy[4][2] = { { sinf(a0) * r0, cosf(a0) * r0 }, { sinf(a1) * r0, cosf(a1) * r0 }, { sinf(a0) * r1, cosf(a0) * r1 }, { sinf(a1) * r1, cosf(a1) * r1 } };
+				Col k[4] = { c[j], c[j], c[j + 1], c[j + 1] };
+				int e, zs = 0;
+				for (e = 0; e < 4; e++) {
+					if (face) { p[e].vx = (short)lroundf(o.vx + xy[e][0] * u); p[e].vy = (short)lroundf(o.vy + xy[e][1] * u); zs += z; }
+					else { P3 a = turned(m, xy[e][0], xy[e][1], 0); int l = project(placed(w, v[0] + a.x, v[1] + a.y - 4, v[2] + a.z), &p[e]); if (l < 8) break; zs += l; }
+				}
+				if (e == 4) quad2(p, k, zs / 4 + (face ? -8 : 20));   /* the ones on the ground go behind what stands on them */
+			}
+		}
+	}
+}
+static void draw_scene(float t, float after)
+{
+	const struct Scene *s = show.s;
+	int f, n;
+	Side side[2];
+	const uint8_t *q;
+	if (!s || (f = scene_at(t, after)) < 0 || f >= s->frames) return;
+	side[0].o = v3((float)fx.src->posData->location.vx, (float)fx.src->posData->location.vy, (float)fx.src->posData->location.vz);
+	side[0].d = fx.dir; side[0].k = SCENE_SCALE;
+	side[1].o = after < 0 ? v3((float)fx.dst->posData->location.vx, (float)fx.dst->posData->location.vy, (float)fx.dst->posData->location.vz)
+		: v3(fx.target.x, fx.target.y + DIGIMON_DATA[fx.dst->type].height / 2, fx.target.z);
+	side[1].d = v3(-fx.dir.x, 0, -fx.dir.z); side[1].k = SCENE_SCALE;
+	q = s->frame[f];
+	for (n = (int)h32(q), q += 4; n--; q += ITEM) scene_item(q, side, f);
+}
+
 static const Effect EFFECTS[] = {
 	{ 0, 0, 0, 0, -1, -1, { -1, -1 }, NULL },
 	{ 21, 3, 1, 14, 1, 2, { 29, 7 }, draw_headbutt },
@@ -997,6 +1272,7 @@ static const Effect EFFECTS[] = {
 	{ 46, 3, 0, 22, 1, 2, { 29, 7 }, draw_howl },
 	{ 39, 5, 1, 32, 1, 2, { 29, 7 }, draw_neko_punch },
 	{ 49, 8, 0, 40, 1, 2, { 29, 7 }, draw_light_bow },
+	{ 80, 3, 0, 24, -1, -1, { -1, -1 }, draw_scene },
 };
 #define NUM_EFFECTS ((int)(sizeof EFFECTS / sizeof EFFECTS[0]))
 
@@ -1007,7 +1283,7 @@ static int entity_index(Entity *e)
 	for (i = 1; i < 10; i++) if (e && ENTITY_TABLE[i] == e) return i;
 	return 0;
 }
-static void finish(void) { removeObject(OBJ_FINISHER, 0); fx.src = NULL; }
+static void finish(void) { scene_end(); removeObject(OBJ_FINISHER, 0); fx.src = NULL; }
 
 /* from the leap to the hit the attacker flies up to the target, whatever the distance it started from */
 static void leap(Entity *e, Entity *to, int left)
@@ -1025,10 +1301,12 @@ static void tick(int32_t id)
 	(void)id;
 	if (!s || !v) { finish(); return; }
 	if (fx.hit) {
-		if (++fx.after >= AFTER) finish();
+		if (++fx.after >= scene_after()) finish();
+		else if (show.s) scene_sounds(0, (float)fx.after);
 		return;
 	}
 	if (fx.src->anim.animId != fx.anim) { finish(); return; }    /* interrupted before the hit */
+	if (show.s) scene_sounds((float)fx.src->anim.animFrame, -1);
 	if (fx.src->anim.animFrame == 2 && fx.e->sound_start >= 0) playSound(8, fx.e->sound_start);
 	if (fx.src->anim.animFrame == fx.e->leap_frame && fx.e->sound_leap >= 0) playSound(8, fx.e->sound_leap);
 	if (fx.e->melee && fx.src->anim.animFrame > fx.e->leap_frame) leap(fx.src, fx.dst, fx.e->hit_frame - fx.src->anim.animFrame + 1);
@@ -1065,7 +1343,7 @@ int32_t dwOwnFinisherSlot(int32_t id)
 int32_t dwMeleeReach(int32_t move, int32_t touching)
 {
 	int k = move - NUM_MOVES_ORIG;
-	return k >= 0 && k < NUM_DIGIMON_NEW && own[k].reach > touching ? own[k].reach : touching;
+	return k >= 0 && k < NUM_DIGIMON_NEW && MOVE_DATA[move].range == 1 && own[k].reach > touching ? own[k].reach : touching;
 }
 int32_t dwStartOwnFinisher(int32_t slot)
 {
@@ -1081,11 +1359,18 @@ int32_t dwStartOwnFinisher(int32_t slot)
 	dz = (float)(fx.dst->posData->location.vz - fx.src->posData->location.vz);
 	l = hypotf(dx, dz);
 	fx.dir = l > 1 ? v3(dx / l, 0, dz / l) : v3(0, 0, -1);
+	scene_start(k);
 	addObject(OBJ_FINISHER, 0, (void *)tick, (void *)render);
-	fprintf(stderr, "[finisher] %s\n", own[k].name);
+	fprintf(stderr, "[finisher] %s, from %d\n", own[k].name, (int)l);
 	return 1;
 }
 
+/* the game keeps the attacker around this distance, squared; 0 = until they touch */
+static void reach(int k)
+{
+	Move *m = &MOVE_DATA[NUM_MOVES_ORIG + k];
+	m->distance = m->range == 1 ? 0 : own[k].reach ? own[k].reach * own[k].reach : 360000;
+}
 /* a line of digimon.txt; 1 = it was for this file */
 int dw_finisher_key(int type, const char *key, const char *text, const int *v, int n)
 {
@@ -1093,12 +1378,12 @@ int dw_finisher_key(int type, const char *key, const char *text, const int *v, i
 	Move *m = &MOVE_DATA[NUM_MOVES_ORIG + k];
 	if (!strcmp(key, "finisher")) { strncpy(own[k].name, text, sizeof own[k].name - 1); return 1; }
 	if (!strcmp(key, "finisher_effect")) { own[k].effect = (uint8_t)(n > 0 && v[0] > 0 && v[0] < NUM_EFFECTS ? v[0] : 0); return 1; }
-	if (!strcmp(key, "finisher_reach")) { own[k].reach = (int16_t)(n > 0 && v[0] > 0 && v[0] <= 2000 ? v[0] : 0); return 1; }
+	if (!strcmp(key, "finisher_reach")) { own[k].reach = (int16_t)(n > 0 && v[0] > 0 && v[0] <= 2000 ? v[0] : 0); reach(k); return 1; }
 	if (!strcmp(key, "finisher_power") && n >= 3) {
 		m->power = (int16_t)(v[0] < 0 ? 0 : v[0] > 999 ? 999 : v[0]);
 		m->range = (uint8_t)(v[1] < 1 || v[1] > 3 ? 1 : v[1]);
 		m->special = (uint8_t)(v[2] < 0 || v[2] > 6 ? 0 : v[2]);
-		m->distance = m->range == 1 ? 0 : 360000;
+		reach(k);
 		m->mpCost = 40; m->iframes = 1; m->accuracy = 100;
 		return 1;
 	}
