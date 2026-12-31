@@ -27,7 +27,7 @@ typedef struct {
     int mod_rare;        /* Mamemon, MetalMamemon and Piximon show up 10% of the time instead of 3% */
     int mod_amounts;     /* characters that sell or trade one item at a time ask for the amount */
     int mod_test_panel;  /* mod: in-game test panel (F1) */
-    int new_species;     /* expanded mode: new Digimon built from other discs, with a memory card of its own */
+    int new_species;     /* expanded mode (Ascension in the launcher): new Digimon built from other discs, with a memory card of its own */
     char disc_path[4][1024]; /* where the images of the discs were (DW_DISC_* of converter.h) */
     int check_updates;     /* look for a newer version when the launcher opens */
     int language;          /* launcher language: -1 = auto (system), 0 = pt-BR, 1 = English */

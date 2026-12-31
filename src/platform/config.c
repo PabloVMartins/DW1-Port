@@ -114,7 +114,7 @@ void dw_config_save(const char *path)
         "language = %s\n"
         "; 1 = the menu looks for a newer version on GitHub when it opens\n"
         "check_updates = %d\n"
-        "; original, or expanded: new Digimon built from your other discs, with a memory card of its own\n"
+        "; original, or expanded (Ascension in the launcher): new Digimon built from your other discs, with a memory card of its own\n"
         "mode = %s\n\n"
         "[window]\n"
         "; initial window size (1 = 320x240, 2 = 640x480, 3 = 960x720...)\n"

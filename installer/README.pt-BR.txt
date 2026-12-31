@@ -10,7 +10,7 @@ JOGAR
 MODOS DE JOGO
   Escolha na pagina Inicio, que mostra o que cada modo tem.
   Original: como o jogo do PlayStation, com as correcoes de erros.
-  Expandido: todas as melhorias e adicoes, menos os mods; tambem Digimon novos, feitos dos seus proprios discos de Digimon Rumble Arena
+  Ascension: todas as melhorias e adicoes, menos os mods; tambem Digimon novos, feitos dos seus proprios discos de Digimon Rumble Arena
   (EUA), Digimon Digital Card Battle (EUA) e Digimon World 2 (EUA). A pagina Arquivos pede os
   tres uma vez so. Este modo tem o proprio memory card, Saves\card1_expanded.mcd, que comeca como uma copia
   do card1.mcd.
