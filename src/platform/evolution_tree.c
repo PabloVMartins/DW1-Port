@@ -331,3 +331,25 @@ int32_t dwCupType(int32_t type, int32_t cup)
 	} else return type;
 	return DIGIMON_DATA[care].level == level ? care : by_level[level];
 }
+
+/* The opponents of a cup come from a list of species of the disc, among the ones that live in the city. Nobody recruits the species
+ * from the folders, so they are always there: in the cups they could enter, if at least a tenth of the list has their level (grade
+ * D has only Rookies, grade A a single one). An empty list is everybody. Adds them to `pool`, returns how many it has */
+int dw_cup_only;     /* for the scenarios: 1 = only the new species, or the number of one */
+int32_t dwCupRivals(uint8_t *pool, int32_t count, int32_t cup)
+{
+	extern uint8_t *getCupDataJumpTable(uint8_t section, uint8_t id);
+	extern uint8_t *getCupDataJumpTableEntry(uint8_t *scriptPtr, uint8_t id);
+	const uint8_t *data = getCupDataJumpTable(10, (uint8_t)cup), *p;
+	int t, n = count;
+	if (!dw_expanded) return count;
+	if (dw_cup_only) n = 0;
+	for (t = NUM_DIGIMON_ORIG; t < NUM_DIGIMON; t++) {
+		int stands, enters = 0, all = 0, same = 0;
+		if (!dw_new_species(t) || (dw_cup_only > 1 && t != dw_cup_only) || (stands = dwCupType(t, cup)) <= 0) continue;
+		for (p = getCupDataJumpTableEntry((uint8_t *)data, 3) + 2; *p < 0xfe; p++) enters |= *p == stands;
+		for (p = getCupDataJumpTableEntry((uint8_t *)data, 4) + 2; *p < 0xfe; p++) { all++; same += DIGIMON_DATA[*p].level == DIGIMON_DATA[t].level; }
+		if (enters && same * 10 >= all) pool[n++] = (uint8_t)t;
+	}
+	return n > 0 ? n : count;
+}

@@ -420,6 +420,8 @@ extern int32_t IS_SCRIPT_PAUSED;
 extern uint16_t CURRENT_SCRIPT_ID;
 extern int8_t TALKED_TO_ENTITY;
 
+extern int dw_cup_only;            /* evolution_tree.c */
+int dw_bracket_rivals(void);       /* species_icons.c */
 static void run_tournament(int32_t i)
 {
 	extern void startTournament(void);
@@ -590,8 +592,14 @@ int dwc_command(const char *name, int a, int b)
 	if (!strcmp(name, "tournament")) {   /* plays cup a from start to end; run it in the arena (map 208) */
 		if (!in_field() || !IS_SCRIPT_PAUSED) return 0;
 		writePStat(3, (uint8_t)a);
+		dw_cup_only = b;
 		addObject(0x7FF, 0, run_tournament, NULL);   /* it takes many frames: it must run inside the game loop */
 		return 1;
+	}
+	if (!strcmp(name, "rivals")) {   /* in a tournament: at least a of the opponents are new species, each with its own icon */
+		int n = GAME_STATE == 5 ? dw_bracket_rivals() : 0;
+		fprintf(stderr, "[replay] new species among the opponents: %d\n", n);
+		return n >= a ? 1 : -1;
 	}
 	if (!strcmp(name, "cup") || !strcmp(name, "no_cup")) {   /* the partner can (or cannot) enter cup a: reads the lists of the arena's script */
 		extern uint8_t *getCupDataJumpTable(uint8_t section, uint8_t id);

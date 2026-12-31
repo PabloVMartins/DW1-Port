@@ -193,8 +193,8 @@
  	loadTIMFile(STD_GRADES[arg[0]], GENERAL_BUFFER_PTR);
  	STD_loadTIMToVRAM(STD_PATH_STDDAT_STDTIM_BIN);
 +	{ /* port: colors that the disc lacks */
-+		void dwBracketIcons(void);
-+		dwBracketIcons();
++		void dwBracketIcons(const uint8_t *opponents);
++		dwBracketIcons(arg + 1);
 +	}
  	loadTIMFile(STD_PATH_STDDAT_TIME_TIM, GENERAL_BUFFER);
  	STD_initializeFinisherAuraModel(STD_FINISHER_TIM, STD_FINISHER_MODEL);

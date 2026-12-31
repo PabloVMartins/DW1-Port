@@ -78,7 +78,7 @@ extern int16_t ORIGINAL_DIGIMON_TYPES[];
 extern int8_t ITEM_TAKE_DISTANCE[];          /* by type - 1 */
 extern uint8_t DIGIMON_VLALL_SOUND_ID[], DIGIMON_VBALL_SOUND_ID[];
 extern int8_t TRN_TRAINING_ANIM_IDS[][2], TRN2_TRAINING_ANIM_IDS[][2];
-extern uint8_t STD_INTRO_DIGIMON_NAMES[][14], VS__INTRO_DIGIMON_NAMES[][14];
+extern uint8_t STD_INTRO_DIGIMON_NAMES[][14], VS__INTRO_DIGIMON_NAMES[][14], STD_BRACKET_PROJECTILE_ICONS[];
 
 #define MMD_MAX 0x80000                      /* 512 KB (0x18800 on the PS1); up to TIM_SECTOR sectors */
 #define TIM_SIZE 0x4800
@@ -198,6 +198,7 @@ static void copy_rows(int t, int body, int care)
 	memcpy(TRN2_TRAINING_ANIM_IDS[t], TRN2_TRAINING_ANIM_IDS[body], 2);
 	memcpy(STD_INTRO_DIGIMON_NAMES[t], STD_INTRO_DIGIMON_NAMES[care], 14);
 	memcpy(VS__INTRO_DIGIMON_NAMES[t], VS__INTRO_DIGIMON_NAMES[care], 14);
+	STD_BRACKET_PROJECTILE_ICONS[t] = STD_BRACKET_PROJECTILE_ICONS[care];   /* what its icon throws in the bracket */
 	DIGIMON_SKELETONS[t] = DIGIMON_SKELETONS[body];
 	PTR_DIGIMON_FILE_NAMES[t] = PTR_DIGIMON_FILE_NAMES[body];
 }
