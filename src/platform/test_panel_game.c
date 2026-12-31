@@ -708,6 +708,32 @@ static int popped_in(void)
 	return n;
 }
 
+/* characters of the map that the game does not draw although their body is in the picture: in a jump the position may stay on the
+   ground far below, and only the body goes up */
+static int hidden(void)
+{
+	extern int dw_ws_margin_px(void);
+	extern int32_t entityIsOffScreen(Entity *entity, int32_t width, int32_t height);
+	int i, n = 0, w = 320 + 2 * dw_ws_margin_px();
+	for (i = 2; i < 10; i++) {
+		Entity *e = ENTITY_TABLE[i];
+		int32_t y, up;
+		if (!e || !e->posData || !e->isOnMap || (up = e->posData[1].location.vy) > -500 || !entityIsOffScreen(e, w, 240)) continue;
+		y = e->posData->location.vy;
+		e->posData->location.vy += up;
+		n += !entityIsOffScreen(e, w, 240);
+		e->posData->location.vy = y;
+	}
+	return n;
+}
+
+/* a dialogue box is drawn */
+static int dialogue(void)
+{
+	extern int32_t dwDialogueHidden;
+	return UI_BOX_DATA[0].state != 0 && !dwDialogueHidden;
+}
+
 /* how far the bones of the partner are from where they were one turn of the animation ago (4096 = a whole turn): the game only adds
    up the movements, so a loop that does not end in the pose it began with twists the body a little more every time */
 static int drift_now;
@@ -779,10 +805,10 @@ void dwc_care_state(char *out, int n)
 		dx = (int)(t->posData->location.vx - q->posData->location.vx);
 		dz = (int)(t->posData->location.vz - q->posData->location.vz);
 	}
-	snprintf(out, (size_t)n, " scenery=%d discipline=%d happiness=%d animation=%d figure=%d voice=%d voice_daily=%d near=%d still=%d smooth=%d in_margin=%d popped_in=%d blocked_items=%d drift=%d menu_shake=%d rare=%d wrong_names=%d", (int)dwSpriteNpcCount(), (int)PARTNER_PARA.discipline, (int)PARTNER_PARA.happiness,
+	snprintf(out, (size_t)n, " scenery=%d discipline=%d happiness=%d animation=%d figure=%d voice=%d voice_daily=%d near=%d still=%d smooth=%d in_margin=%d popped_in=%d hidden=%d dialogue=%d blocked_items=%d drift=%d menu_shake=%d rare=%d wrong_names=%d", (int)dwSpriteNpcCount(), (int)PARTNER_PARA.discipline, (int)PARTNER_PARA.happiness,
 	         (int)PARTNER_ENTITY.digimonEntity.entity.anim.animId, (int)PARTNER_ENTITY.digimonEntity.entity.flatSprite, voice_size(VHB_HEADER_VBALL_0), voice_size(VHB_HEADER_VLALL),
 	         abs(dx) < 800 && abs(dz) < 800 && dx * dx + dz * dz < 800 * 800,
-	         was_x[3] == was_x[0] && was_z[3] == was_z[0], smooth(), in_margin(), popped_in(), blocked_items(), drift_now, dw_menu_shake, rare_here(), wrong_names());
+	         was_x[3] == was_x[0] && was_z[3] == was_z[0], smooth(), in_margin(), popped_in(), hidden(), dialogue(), blocked_items(), drift_now, dw_menu_shake, rare_here(), wrong_names());
 }
 
 /* test hook: DW_TEST_PANEL_TEST="frame:group:item:dir[:big];..." runs actions at given frames */
