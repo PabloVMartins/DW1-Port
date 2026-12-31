@@ -19,12 +19,13 @@
 #include <dw/partner.h>
 #include "evolution_tree.h"
 #include "new_digimon.h"
+#include "../gpu/gpu.h"
 
 extern uint8_t STD_DIGIMON_SPRITE_CLUT[];
 uint8_t *dw_cd_read_file(const char *path, uint32_t *size);   /* psx_cd.c */
 
 enum { DISC_PALETTES = 7, LAST_PICTURE = 112, NEW_PALETTES = 9 };
-enum { NEW_PICTURE = 120, NEW_PALETTE_Y = 489 };   /* bracket: free place in the second page and in the palettes */
+enum { NEW_PICTURE = 120, NEW_PALETTE_Y = 489 };   /* bracket: the first of 8 free places in the second page and in the palettes */
 #define C(r, g, b) (uint16_t)(0x8000 | (r) >> 3 | ((g) >> 3) << 5 | ((b) >> 3) << 10)
 #define OUTLINE C(32, 16, 8)
 
@@ -172,40 +173,80 @@ int dw_species_icon(int type, int frame, uint8_t out[16][8])
 	return palette ? palette : type < 112 ? STD_DIGIMON_SPRITE_CLUT[type] : 0;
 }
 
-/* ---- bracket of the tournament (patch 0037) ---- */
-void dwBracketIcons(void)
+/* ---- bracket of the tournament (patch 0037) ----
+ * Each new species in it, the partner or an opponent, has a place of its own: picture 120 + k of the second page and row 489 + k
+ * of the palettes. Up to eight, as many as take part */
+static uint8_t placed[8];
+static int n_placed;
+static int bracket_place(int type)
+{
+	int k;
+	for (k = 0; k < n_placed; k++) if (placed[k] == type) return k;
+	return -1;
+}
+static void bracket_part(int k, int part, RECT *r)      /* one of the four pictures of a place */
+{
+	int n = NEW_PICTURE - 1 + k;
+	setRECT(r, 0x3C0 + (n % 8 * 32 + (part & 1) * 16) / 4, n % 64 / 8 * 32 + (part >> 1) * 16, 4, 16);
+}
+void dwBracketIcons(const uint8_t *opponents)
 {
 	RECT r;
+	int i, k;
+	static uint8_t second[8][16 * 8];
 	load();
-	int k, type = PARTNER_ENTITY.digimonEntity.entity.type;
-	const uint8_t *pixels;
-	static uint8_t second[16 * 8];
-	const uint16_t *colors = dw_new_species_icon(type, &pixels);
 	setRECT(&r, 288, 480 + DISC_PALETTES, 16, NEW_PALETTES - DISC_PALETTES);
 	LoadImage(&r, (u_long *)palettes[DISC_PALETTES]);
-	if (colors) {
-		setRECT(&r, 288, NEW_PALETTE_Y, 16, 1);
+	n_placed = 0;
+	for (i = -1; i < 7; i++) {
+		int type = i < 0 ? (int)PARTNER_ENTITY.digimonEntity.entity.type : opponents[i];
+		const uint8_t *pixels;
+		const uint16_t *colors = dw_new_species_icon(type, &pixels);
+		if (!colors || bracket_place(type) >= 0) continue;
+		k = n_placed++;
+		placed[k] = (uint8_t)type;
+		setRECT(&r, 288, NEW_PALETTE_Y + k, 16, 1);
 		LoadImage(&r, (u_long *)colors);
-		second_picture(pixels, second);
-		for (k = 0; k < 4; k++) {               /* the four pictures of the bracket */
-			setRECT(&r, 0x3C0 + ((NEW_PICTURE - 1) % 8 * 32 + (k & 1) * 16) / 4, (NEW_PICTURE - 1) % 64 / 8 * 32 + (k >> 1) * 16, 4, 16);
-			LoadImage(&r, (u_long *)(k & 1 ? second : pixels));
+		second_picture(pixels, second[k]);
+		for (int part = 0; part < 4; part++) {
+			bracket_part(k, part, &r);
+			LoadImage(&r, (u_long *)(part & 1 ? second[k] : pixels));
 		}
 	}
 	DrawSync(0);
 }
+/* for the scenarios: new species among the opponents of the bracket; -1 = the pictures or the colors of one are damaged */
+int dw_bracket_rivals(void)
+{
+	extern uint8_t PARTICIPANT_TYPES[8];
+	int i, part, y, n = 0;
+	for (i = 0; i < 8; i++) {
+		const uint8_t *pixels;
+		const uint16_t *colors = dw_new_species_icon(PARTICIPANT_TYPES[i], &pixels);
+		int k = bracket_place(PARTICIPANT_TYPES[i]);
+		RECT r;
+		if (!colors) continue;
+		if (k < 0 || memcmp(&dw_gpu.vram[NEW_PALETTE_Y + k][288], colors, 32)) return -1;
+		for (part = 0; part < 4; part += 2) {
+			bracket_part(k, part, &r);
+			for (y = 0; y < 16; y++) if (memcmp(&dw_gpu.vram[r.y + y][r.x], pixels + y * 8, 8)) return -1;
+		}
+		n += PARTICIPANT_TYPES[i] != PARTNER_ENTITY.digimonEntity.entity.type;
+	}
+	return n;
+}
 int32_t dwBracketPicture(int32_t type)
 {
-	int k;
-	if (dw_new_species_icon(type, NULL)) return NEW_PICTURE;
+	int k = bracket_place(type);
+	if (k >= 0) return NEW_PICTURE + k;
 	type = dwDigimonFigure(type);
 	for (k = 0; k < N_OTHER; k++) if (OTHER[k].type == type) return OTHER[k].picture;
 	return type;
 }
 void dwBracketIcon(POLY_FT4 *p, int32_t type)
 {
-	int k;
-	if (dw_new_species_icon(type, NULL)) { p->clut = GetClut(288, NEW_PALETTE_Y); return; }
+	int k = bracket_place(type);
+	if (k >= 0) { p->clut = GetClut(288, NEW_PALETTE_Y + k); return; }
 	if (type == 64) p->tpage = GetTPage(0, 1, 0x380, 0);        /* the last of the first page, not the first of the second */
 	for (k = 0; k < N_OTHER; k++) if (OTHER[k].type == type && OTHER[k].palette) p->clut = GetClut(288, 480 + OTHER[k].palette);
 }

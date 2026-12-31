@@ -37,7 +37,8 @@ Actions:
 | `mash 0/1` | presses Cross again and again outside battles |
 | `finish` | ends the run as soon as the player is free |
 | `section N` | runs section N of the map's script |
-| `tournament CUP` | plays a whole tournament (in map 208, with Digimon recruited) |
+| `tournament CUP [N]` | plays a whole tournament (in map 208, with Digimon recruited). N = 1: only new species among the opponents; N from 180 on: only that one |
+| `rivals N` | in the bracket of a tournament, fails if fewer than N opponents are new species, or if an icon of theirs is damaged |
 | `calendar` | with the calendar of the tournaments open: fails if a cup is not under its own day |
 | `pstat N VALUE` | fails if value N of the scripts is another one |
 | `has_item ID AMOUNT`, `has_merit POINTS` | fails if the player has another amount of this item, or of merit points |
