@@ -1,0 +1,27 @@
+# port: eyelids for the partners whose only eyes on the disc are open, drawn when the texture is read (src/platform/care_anims.c)
+--- a/src/main/model.c
++++ b/src/main/model.c
+@@ -38,6 +38,7 @@
+ ModelComponent *loadMMD(int32_t digiType, int32_t modelType);
+ long *dwAnimTable(int32_t type, int32_t entityType, long *table); /* port: with what the disc lacks (care_anims.c) */
+ int32_t dwModelScale(int32_t type, int32_t entityType);
++void dwDrawEyelids(int32_t type, void *tim); /* port: care_anims.c */
+ void uploadModelTexture(void *textureData, ModelComponent *component);
+ 
+ void renderFlatDigimon(Entity *entity);
+@@ -3374,6 +3375,7 @@
+ 	buffer = malloc3(0x4800);
+ 
+ 	readFileSectors(fileName, buffer, dwDigimonTexture(digiType, fileName), 9);
++	dwDrawEyelids(digiType, buffer);
+ 	uploadModelTexture(buffer, component);
+ 
+ 	free3(buffer);
+@@ -3697,6 +3699,7 @@
+ 		buffer += 4 - (buffer & 3);
+ 	}
+ 	readFileSectors(tim, (void *)buffer, dwDigimonTexture(digimonType, tim), 9);
++	dwDrawEyelids(digimonType, (void *)buffer);
+ 	modelData->imagePtr = (uint8_t *)buffer;
+ 	modelData->imageSize = 0x4800;
+ 	buffer += modelData->imageSize;

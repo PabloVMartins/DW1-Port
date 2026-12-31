@@ -1,0 +1,47 @@
+# The same for Gekomon, Machinedramon, Tankmon, Guardromon, Myotismon, Otamamon
+set videos 0
+set expanded 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+210 0
+do 850 teleport 169 0
+do 1100 become 110
+do 1130 animation 9
+expect 1275 digimon=110 animation=9 eyes=3
+do 1280 animation 5
+within 1281 1360 eyes=4
+do 1370 become 115
+do 1400 animation 9
+expect 1545 digimon=115 animation=9 eyes=3
+do 1550 animation 5
+within 1551 1630 eyes=0
+do 1640 become 76
+do 1670 animation 9
+expect 1815 digimon=76 animation=9 eyes=3
+do 1820 animation 5
+within 1821 1900 eyes=0
+do 1910 become 92
+do 1940 animation 9
+expect 2085 digimon=92 animation=9 eyes=2
+do 2090 animation 5
+within 2091 2170 eyes=4
+do 2180 become 66
+do 2210 animation 9
+expect 2355 digimon=66 animation=9 eyes=3
+do 2360 animation 5
+within 2361 2440 eyes=0
+do 2450 become 109
+do 2480 animation 9
+expect 2625 digimon=109 animation=9 eyes=3
+do 2630 animation 5
+within 2631 2710 eyes=0
+end 2720
