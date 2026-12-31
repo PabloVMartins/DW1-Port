@@ -153,6 +153,22 @@ export function swing(M, c, chain, { gain = 0.012, stiff = 0.16, damp = 0.3, mos
   for (const p of c.loops) if (p.e <= c.N) for (const b of chain) c.r[p.e][b] = c.r[p.s][b].slice();
   return c;
 }
+// Keeps a loose part (the bone `b` and the ones that hang from it) above the ground: up(f, k) raises it k steps in the frame f. It
+// is raised little by little in the frames around the ones that need it.
+export function lift(M, c, b, up, most = 16) {
+  const mine = [b], need = [0];
+  for (let i = b + 1; i < M.n; i++) if (mine.includes(M.par[i])) mine.push(i);
+  const V = M.V.map((v, i) => mine.includes(i) ? v : []), deep = (f) => A.low({ n: M.n, V }, world(M, c.r[f], c.l[f], c.s && c.s[f]));
+  for (let f = 1; f <= c.N; f++) {
+    const keep = mine.map((i) => c.r[f][i].slice());
+    let k = 0;
+    while (k < most && deep(f) > 4) { up(f, 1); k++; }
+    mine.forEach((i, j) => { c.r[f][i] = keep[j]; });
+    need[f] = k;
+  }
+  for (let f = 1; f <= c.N; f++) up(f, Math.max(...[-3, -2, -1, 0, 1, 2, 3].map((d) => (need[f + d] || 0) * (1 - Math.abs(d) / 4))));
+  for (let f = 1; f <= c.N; f++) for (const i of mine) c.r[f][i] = c.r[f][i].map(round);
+}
 // Swaps of the pieces of the texture. eyes: [frame, version]; mouths: the same
 export function faces(c, eyes, mouths, EYES, MOUTHS) {
   const one = (L, P) => L.filter((x, i) => !i || x[1] !== L[i - 1][1]).map(([f, k]) => ({ f, b: [...bytes(P[k])] }));

@@ -1,0 +1,47 @@
+# Zurumon keeps up with the player who runs (R1) as the baby it was made from does. With hops as short as its body is
+# small, it was left behind in both places.
+set videos 0
+set expanded 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+210 0
+set run 1
+do 845 become 193
+do 900 teleport 169 0
+1200 2000
+1300 8000
+1400 1000
+1500 4000
+1600 9000
+1700 6000
+1800 2008
+1900 8008
+2000 1008
+2100 4008
+2200 9008
+2300 6008
+2400 2000
+2500 8000
+2600 1000
+2700 4000
+2800 9000
+2900 6000
+3000 2008
+3100 8008
+3200 1008
+3300 4008
+3400 9008
+3500 6008
+3600 0
+expect 2450 digimon=193 near=1
+expect 3000 animation=4 near=1
+end 3010
