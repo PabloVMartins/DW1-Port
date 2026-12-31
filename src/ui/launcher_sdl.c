@@ -282,7 +282,7 @@ int dw_launcher_run(const char *ini_path, int data_ok)
         if (loc && n > 0 && loc[0] && loc[0]->language && !SDL_strncasecmp(loc[0]->language, "pt", 2)) dw_ui_en = 0;
         SDL_free(loc);
     }
-    win = SDL_CreateWindow("Digimon World (port nativo) v" DW_VERSION, UI_W, UI_H, SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    win = SDL_CreateWindow("Digimon World Ascension v" DW_VERSION, UI_W, UI_H, SDL_WINDOW_HIGH_PIXEL_DENSITY);
     ren = win ? SDL_CreateRenderer(win, NULL) : NULL;
     if (!ren) { if (win) SDL_DestroyWindow(win); return 1; }
 

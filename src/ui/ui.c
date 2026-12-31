@@ -1,5 +1,5 @@
-/* Port launcher (see ui.h). Palette taken from Digimon World 1: navy blue of the
-   text boxes, cyan of the borders, yellow/orange of the logo, green of the title-screen grid. */
+/* Port launcher (see ui.h). Palette taken from the art of the launcher: violet of the
+   wings, green to blue of the name, orange of the fire. Boxes have corners in pixel steps; titles use a pixel font of our own. */
 #include "ui.h"
 #include "../platform/config.h"
 #include "../platform/test_panel.h"
@@ -19,25 +19,30 @@ int dw_ui_en;
 #define T(pt, en) (dw_ui_en ? (en) : (pt))
 
 /* embedded fonts (generated at build time from assets/fonts) */
-extern const unsigned char dw_font_regular[], dw_font_medium[], dw_font_bold[], dw_font_logo[];
+extern const unsigned char dw_font_regular[], dw_font_medium[], dw_font_bold[];
 extern const unsigned char dw_logo[];   /* assets/logo.pal256: 256 colours + LOGO_W x LOGO_H indexes */
-enum { LOGO_W = 400, LOGO_H = 224 };
+enum { LOGO_W = 400, LOGO_H = 432 };
 
 /* ---------- cores ---------- */
-#define C_BG        0x0A1522
-#define C_SIDE      0x0D1B2B
-#define C_PANEL     0x132A3F
-#define C_PANEL2    0x183552
-#define C_LINE      0x1D3A55
-#define C_TEXT      0xEAF3F8
-#define C_MUTED     0x8FA9BC
-#define C_DIM       0x5F7A8E
-#define C_YELLOW    0xFFC20E
-#define C_ORANGE    0xF07A12
-#define C_CYAN      0x36D1D1
-#define C_GREEN     0x3DE07A
-#define C_RED       0xF0505A
-#define C_DARK      0x1A1206
+#define C_BG        0x0B0915
+#define C_SIDE      0x120E22
+#define C_PANEL     0x1C1735
+#define C_PANEL2    0x2A224D
+#define C_LINE      0x352C60
+#define C_TEXT      0xF1EEFB
+#define C_MUTED     0xA9A1CC
+#define C_DIM       0x776EA0
+#define C_ACCENT    0x4FE3A4   /* what is chosen or can be changed */
+#define C_ORANGE    0xFF7A2E
+#define C_CYAN      0x4CC3F5
+#define C_GREEN     0x4FE36A
+#define C_RED       0xFF5468
+#define C_DARK      0x100A1E
+#define C_HOVER     0x3A2F68   /* under the mouse */
+#define C_CHOSEN    0x14302F   /* inside of a chosen box */
+#define C_WAIT      0xFFC24A   /* something to do or to know */
+#define C_FIRE0     0xFFC24A   /* gradient of the main buttons */
+#define C_FIRE1     0xFF6A2A
 
 /* ---------- drawing ---------- */
 static uint32_t *FB;
@@ -63,24 +68,25 @@ static void blend(int x, int y, uint32_t c, int a)
 
 static float clampf(float v, float a, float b) { return v < a ? a : (v > b ? b : v); }
 
-/* rounded rectangle with antialiasing (logical coordinates); alpha 0..255 */
+/* rectangle with corners in pixel steps (logical coordinates); alpha 0..255.
+   r is how round it is: from 5 on, two steps of 2 units; from 3, one; below that, a plain rectangle */
 static void rrect(float x, float y, float w, float h, float r, uint32_t c, int alpha)
 {
-    float X0 = x * S, Y0 = y * S, X1 = (x + w) * S, Y1 = (y + h) * S, R = r * S;
+    float X0 = x * S, Y0 = y * S, X1 = (x + w) * S, Y1 = (y + h) * S, U = floorf(2 * S + 0.5f);
+    int steps = r >= 5 ? 2 : r >= 3 ? 1 : 0;
     int ix0 = (int)floorf(X0), iy0 = (int)floorf(Y0), ix1 = (int)ceilf(X1), iy1 = (int)ceilf(Y1), px, py;
-    if (R > (X1 - X0) / 2) R = (X1 - X0) / 2;
-    if (R > (Y1 - Y0) / 2) R = (Y1 - Y0) / 2;
+    if (U < 1) U = 1;
+    while (steps && 4 * (float)steps * U > fminf(X1 - X0, Y1 - Y0) + 0.5f) steps--;   /* small boxes keep straight sides */
     for (py = iy0; py < iy1; py++) {
         float cy = (float)py + 0.5f;
         for (px = ix0; px < ix1; px++) {
-            float cx = (float)px + 0.5f, cov, dx, dy;
+            float cx = (float)px + 0.5f, cov, dx, dy;   /* dx, dy: distance to the nearest side */
             /* coverage at the straight edges */
             float cxl = clampf(cx + 0.5f - X0, 0, 1) * clampf(X1 - (cx - 0.5f), 0, 1);
             float cyl = clampf(cy + 0.5f - Y0, 0, 1) * clampf(Y1 - (cy - 0.5f), 0, 1);
             cov = cxl * cyl;
-            dx = cx < X0 + R ? X0 + R - cx : (cx > X1 - R ? cx - (X1 - R) : 0);
-            dy = cy < Y0 + R ? Y0 + R - cy : (cy > Y1 - R ? cy - (Y1 - R) : 0);
-            if (dx > 0 && dy > 0) cov = clampf(R - sqrtf(dx * dx + dy * dy) + 0.5f, 0, 1);
+            dx = fminf(cx - X0, X1 - cx); dy = fminf(cy - Y0, Y1 - cy);
+            if (steps && floorf(fmaxf(dx, 0) / U) + floorf(fmaxf(dy, 0) / U) < (float)steps) continue;
             if (cov > 0) blend(px, py, c, (int)(cov * (float)alpha + 0.5f));
         }
     }
@@ -178,7 +184,7 @@ static float sym(int cp, float x, float base, float size, uint32_t c, int draw)
 }
 
 /* ---------- texto ---------- */
-enum { F_REG, F_MED, F_BOLD, F_LOGO, F_N };
+enum { F_REG, F_MED, F_BOLD, F_N };
 static stbtt_fontinfo fonts[F_N];
 typedef struct GlyphC { int font, px, cp, w, h, xo, yo; unsigned char *bmp; struct GlyphC *next; } GlyphC;
 static GlyphC *gcache[1024];
@@ -186,7 +192,7 @@ static GlyphC *gcache[1024];
 static void fonts_init(void)
 {
     static int done;
-    const unsigned char *src[F_N] = { dw_font_regular, dw_font_medium, dw_font_bold, dw_font_logo };
+    const unsigned char *src[F_N] = { dw_font_regular, dw_font_medium, dw_font_bold };
     int i;
     if (done) return;
     done = 1;
@@ -261,6 +267,95 @@ static float text(int f, float size, float x, float y, uint32_t c, int align, co
     return w;
 }
 
+/* ---------- pixel font ----------
+   Capitals of our own, 7 cells high, for titles and buttons; small letters are drawn as capitals.
+   Each row holds its cells from the left, in the low bits. */
+static const struct { char ch; unsigned char w, row[7]; } pixels[] = {
+    { 'A', 5, { 14, 17, 17, 31, 17, 17, 17 } },
+    { 'B', 5, { 15, 17, 17, 15, 17, 17, 15 } },
+    { 'C', 5, { 30,  1,  1,  1,  1,  1, 30 } },
+    { 'D', 5, { 15, 17, 17, 17, 17, 17, 15 } },
+    { 'E', 5, { 31,  1,  1, 15,  1,  1, 31 } },
+    { 'F', 5, { 31,  1,  1, 15,  1,  1,  1 } },
+    { 'G', 5, { 30,  1,  1, 29, 17, 17, 30 } },
+    { 'H', 5, { 17, 17, 17, 31, 17, 17, 17 } },
+    { 'I', 3, {  7,  2,  2,  2,  2,  2,  7 } },
+    { 'J', 5, { 16, 16, 16, 16, 17, 17, 14 } },
+    { 'K', 5, { 17,  9,  5,  3,  5,  9, 17 } },
+    { 'L', 5, {  1,  1,  1,  1,  1,  1, 31 } },
+    { 'M', 5, { 17, 27, 21, 21, 17, 17, 17 } },
+    { 'N', 5, { 17, 19, 19, 21, 25, 25, 17 } },
+    { 'O', 5, { 14, 17, 17, 17, 17, 17, 14 } },
+    { 'P', 5, { 15, 17, 17, 15,  1,  1,  1 } },
+    { 'Q', 5, { 14, 17, 17, 17, 21,  9, 22 } },
+    { 'R', 5, { 15, 17, 17, 15,  5,  9, 17 } },
+    { 'S', 5, { 30,  1,  1, 14, 16, 16, 15 } },
+    { 'T', 5, { 31,  4,  4,  4,  4,  4,  4 } },
+    { 'U', 5, { 17, 17, 17, 17, 17, 17, 14 } },
+    { 'V', 5, { 17, 17, 17, 17, 17, 10,  4 } },
+    { 'W', 5, { 17, 17, 17, 21, 21, 27, 17 } },
+    { 'X', 5, { 17, 17, 10,  4, 10, 17, 17 } },
+    { 'Y', 5, { 17, 17, 10,  4,  4,  4,  4 } },
+    { 'Z', 5, { 31, 16,  8,  4,  2,  1, 31 } },
+    { '0', 5, { 14, 17, 25, 21, 19, 17, 14 } },
+    { '1', 3, {  2,  3,  2,  2,  2,  2,  7 } },
+    { '2', 5, { 14, 17, 16, 12,  2,  1, 31 } },
+    { '3', 5, { 15, 16, 16, 14, 16, 16, 15 } },
+    { '4', 5, {  9,  9,  9, 31,  8,  8,  8 } },
+    { '5', 5, { 31,  1, 15, 16, 16, 17, 14 } },
+    { '6', 5, { 14,  1,  1, 15, 17, 17, 14 } },
+    { '7', 5, { 31, 16,  8,  4,  4,  4,  4 } },
+    { '8', 5, { 14, 17, 17, 14, 17, 17, 14 } },
+    { '9', 5, { 14, 17, 17, 30, 16, 16, 14 } },
+    { '%', 5, { 19, 19,  8,  4,  2, 25, 25 } },
+    { '.', 1, {  0,  0,  0,  0,  0,  0,  1 } },
+    { '-', 3, {  0,  0,  0,  7,  0,  0,  0 } },
+};
+
+/* takes the accent off a letter of Portuguese: 0 none, 1 acute, 2 grave, 3 circumflex, 4 tilde, 5 cedilla */
+static int plain(int cp, int *accent)
+{
+    static const struct { short cp; char ch, accent; } t[] = { { 0xC1, 'A', 1 }, { 0xC0, 'A', 2 }, { 0xC2, 'A', 3 }, { 0xC3, 'A', 4 }, { 0xC7, 'C', 5 },
+        { 0xC9, 'E', 1 }, { 0xCA, 'E', 3 }, { 0xCD, 'I', 1 }, { 0xD3, 'O', 1 }, { 0xD4, 'O', 3 }, { 0xD5, 'O', 4 }, { 0xDA, 'U', 1 } };
+    size_t i;
+    *accent = 0;
+    if (cp >= 'a' && cp <= 'z') return cp - 32;
+    if (cp >= 0xE0 && cp <= 0xFE) cp -= 32;
+    for (i = 0; i < sizeof t / sizeof t[0]; i++) if (t[i].cp == cp) { *accent = t[i].accent; return t[i].ch; }
+    return cp;
+}
+
+/* text in the pixel font: cell = size of one of its pixels; align and result as in text(). draw = 0 only measures */
+static float ptext(float cell, float x, float y, uint32_t c, int align, const char *s, int draw)
+{
+    static const unsigned char mark[6][2] = { { 0, 0 }, { 4, 2 }, { 1, 2 }, { 2, 5 }, { 10, 5 }, { 0, 0 } };   /* the two rows above the letter */
+    float u = floorf(cell * S + 0.5f) / S, w = 0;
+    int pass;
+    if (u <= 0) u = 1 / S;
+    for (pass = 0; pass < (draw ? 2 : 1); pass++) {
+        const char *p = s;
+        float pen = 0;
+        if (pass) { x -= align == 1 ? w / 2 : align == 2 ? w : 0; x = floorf(x * S + 0.5f) / S; y = floorf(y * S + 0.5f) / S; }
+        while (*p) {
+            int accent, ch = plain(utf8(&p), &accent), i, j;
+            size_t k;
+            for (k = 0; k < sizeof pixels / sizeof pixels[0] && pixels[k].ch != ch; k++) {}
+            if (k == sizeof pixels / sizeof pixels[0]) { pen += 3 * u; continue; }   /* a space */
+            if (pass) {
+                float gx = x + pen, off = pixels[k].w == 3 ? -1 : 0;
+                for (j = 0; j < 7; j++) for (i = 0; i < pixels[k].w; i++)
+                    if (pixels[k].row[j] >> i & 1) rrect(gx + (float)i * u, y - (float)(7 - j) * u, u, u, 0, c, 255);
+                if (accent == 5) rrect(gx + 2 * u, y, u, 2 * u, 0, c, 255);
+                else if (accent) for (j = 0; j < 2; j++) for (i = 0; i < 5; i++)
+                    if (mark[accent][j] >> i & 1) rrect(gx + ((float)i + off) * u, y - (float)(10 - j) * u, u, u, 0, c, 255);
+            }
+            pen += (float)(pixels[k].w + 1) * u;
+        }
+        w = pen > 0 ? pen - u : 0;
+    }
+    return w;
+}
+
 /* ---------- input ---------- */
 static const UiInput *IN;
 static int hover(float x, float y, float w, float h) { return IN->mx >= x && IN->mx < x + w && IN->my >= y && IN->my < y + h; }
@@ -283,8 +378,8 @@ static int segmented(float right, float y, const char *const *opts, int n, int s
     for (i = 0; i < n; i++) {
         float bw = text_w(F_MED, 13.5f, opts[i]) + 2 * pad;
         int hv = hover(x, y + 4, bw, h - 8);
-        if (i == sel) rrect(x, y + 4, bw, h - 8, 6, C_YELLOW, 255);
-        else if (hv) rrect(x, y + 4, bw, h - 8, 6, 0x21445F, 255);
+        if (i == sel) rrect(x, y + 4, bw, h - 8, 6, C_ACCENT, 255);
+        else if (hv) rrect(x, y + 4, bw, h - 8, 6, C_HOVER, 255);
         text(F_MED, 13.5f, x + bw / 2, y + 22, i == sel ? C_DARK : (hv ? C_TEXT : C_MUTED), 1, opts[i]);
         if (clicked(x, y + 4, bw, h - 8)) ret = i;
         x += bw + 2;
@@ -303,12 +398,14 @@ static void row(float y, const char *title, const char *desc)
 /* title of a group of rows; returns 1 when its link is clicked */
 static int section(float y, const char *t, const char *link)
 {
-    text(F_BOLD, 11.5f, MAIN_X, y, C_MUTED, 0, t);
+    rrect(MAIN_X, y - 8, 4, 8, 0, C_ACCENT, 255);   /* a small stair, like the corners */
+    rrect(MAIN_X + 4, y - 4, 4, 4, 0, C_CYAN, 255);
+    text(F_BOLD, 11.5f, MAIN_X + 15, y, C_MUTED, 0, t);
     if (link) {
         float w = text_w(F_MED, 13, link);
         int hv = hover(MAIN_X + MAIN_W - w - 18, y - 14, w + 18, 20);
-        text(F_MED, 13, MAIN_X + MAIN_W - 18, y, hv ? C_YELLOW : C_TEXT, 2, link);
-        tri(MAIN_X + MAIN_W - 10, y - 9, MAIN_X + MAIN_W - 10, y - 1, MAIN_X + MAIN_W - 4, y - 5, hv ? C_YELLOW : C_TEXT);
+        text(F_MED, 13, MAIN_X + MAIN_W - 18, y, hv ? C_ACCENT : C_TEXT, 2, link);
+        tri(MAIN_X + MAIN_W - 10, y - 9, MAIN_X + MAIN_W - 10, y - 1, MAIN_X + MAIN_W - 4, y - 5, hv ? C_ACCENT : C_TEXT);
         return IN->mclick && hv;
     }
     return 0;
@@ -326,7 +423,7 @@ static int slider(Ui *ui, int id, float right, float y, int v)
     }
     if (hover(x - 6, ty - 12, w + 12, 24) && IN->wheel != 0) v = (int)clampf((float)v + IN->wheel * 5, 0, 100);
     rrect(x, ty - 3, w, 6, 3, C_PANEL2, 255);
-    rrect(x, ty - 3, w * (float)v / 100, 6, 3, C_YELLOW, 255);
+    rrect(x, ty - 3, w * (float)v / 100, 6, 3, C_ACCENT, 255);
     rrect(x + w * (float)v / 100 - 9, ty - 9, 18, 18, 9, C_TEXT, 255);
     rrect(x + w * (float)v / 100 - 5, ty - 5, 10, 10, 5, C_ORANGE, 255);
     snprintf(s, sizeof s, "%d%%", v);
@@ -336,7 +433,7 @@ static int slider(Ui *ui, int id, float right, float y, int v)
 
 static void dot(float x, float y, uint32_t c, int hollow)
 {
-    if (hollow) rrect_border(x, y, 8, 8, 4, 1.4f, c, C_BG, 255);
+    if (hollow) rrect_border(x, y, 8, 8, 4, 2, c, C_BG, 255);
     else rrect(x, y, 8, 8, 4, c, 255);
 }
 
@@ -350,7 +447,7 @@ static void icon(int k, float x, float y, uint32_t c)
     case 2: rrect(x, y + 1, 8, 5, 1.5f, c, 255); rrect_border(x, y + 3.5f, 17, 11.5f, 2, 1.6f, c, C_SIDE, 255); break;   /* files (folder) */
     case 3: rrect_border(x + 1, y + 1, 14, 15, 2, 1.6f, c, C_SIDE, 255);                        /* memory card */
             rrect(x + 4, y + 4, 8, 4, 1, c, 255); break;
-    case 4: rrect_border(x, y, 16, 16, 8, 1.6f, c, C_SIDE, 255);                                /* about */
+    case 4: rrect_border(x, y, 16, 16, 8, 2, c, C_SIDE, 255);                                /* about */
             rrect(x + 7.2f, y + 7, 1.6f, 5.5f, 0.8f, c, 255); rrect(x + 7.2f, y + 3.6f, 1.6f, 1.6f, 0.8f, c, 255); break;
     }
 }
@@ -472,7 +569,7 @@ static int install_box(const Ui *ui, float y, const char *btn)
     char s[160];
     const char *t, *d;
     int need = must_install(ui), done = ui->data_ok && ui->species_ok;
-    uint32_t c = ui->inst_err ? C_RED : done ? C_GREEN : need ? C_ORANGE : C_CYAN;
+    uint32_t c = ui->inst_err ? C_RED : done ? C_GREEN : need ? C_WAIT : C_CYAN;
     rrect(MAIN_X, y, MAIN_W, 58, 10, C_PANEL, 255);
     rrect(MAIN_X, y, 4, 58, 2, c, 255);
     if (ui->installing) {
@@ -480,7 +577,7 @@ static int install_box(const Ui *ui, float y, const char *btn)
                  T("Instalando o jogo... %d%%  (não feche o menu)", "Installing the game... %d%%  (do not close the menu)"), ui->inst_pct);
         text(F_BOLD, 14, MAIN_X + 22, y + 25, C_TEXT, 0, s);
         rrect(MAIN_X + 22, y + 36, MAIN_W - 44, 10, 5, C_PANEL2, 255);
-        if (ui->inst_pct > 0) rrect(MAIN_X + 22, y + 36, (MAIN_W - 44) * (float)ui->inst_pct / 100.0f, 10, 5, C_YELLOW, 255);
+        if (ui->inst_pct > 0) rrect(MAIN_X + 22, y + 36, (MAIN_W - 44) * (float)ui->inst_pct / 100.0f, 10, 5, C_ACCENT, 255);
         return 0;
     }
     if (ui->inst_err) { t = T("A instalação falhou", "The install failed"); d = install_error(ui->inst_err); btn = NULL; }
@@ -561,7 +658,7 @@ static void path_field(Ui *ui, int i, float x, float y, float w, float h)
     } else if (IN->mclick && foc && !hv) { ui->rom_focus = -1; foc = 0; }
     if (foc && field_keys(ui, s, sizeof ui->rom[i].path)) { ui->action = UI_ROM_CHANGED; ui->rom_act = i; }
     len = (int)strlen(s);
-    rrect_border(x, y, w, h, 8, foc ? 2 : 1, foc ? C_YELLOW : (hv ? C_MUTED : C_LINE), C_BG, 255);
+    rrect_border(x, y, w, h, 8, foc ? 2 : 1, foc ? C_ACCENT : (hv ? C_MUTED : C_LINE), C_BG, 255);
     if (!foc) {
         if (len) text(F_MED, 14, tx, y + 25, C_TEXT, 0, fit_tail(F_MED, 14, s, in));
         else text(F_REG, 14, tx, y + 25, C_DIM, 0, T("Caminho do .bin, .iso ou .cue (cole aqui ou use Procurar)", "Path of the .bin, .iso or .cue (paste here or use Browse)"));
@@ -579,11 +676,11 @@ static void path_field(Ui *ui, int i, float x, float y, float w, float h)
         if (a < ui->view) a = ui->view;
         if (b > end) b = end;
         x0 = part_w(s, ui->view, a); x1 = part_w(s, ui->view, b);
-        if (x1 > x0) rrect(tx + x0, y + 9, x1 - x0, 20, 2, 0x2B5F8A, 255);
+        if (x1 > x0) rrect(tx + x0, y + 9, x1 - x0, 20, 2, 0x4A3B8C, 255);
     }
     snprintf(t, sizeof t, "%.*s", end - ui->view, s + ui->view);
     text(F_MED, 14, tx, y + 25, C_TEXT, 0, t);
-    if (!((int)(IN->time * 2) & 1)) rrect(tx + part_w(s, ui->view, ui->caret), y + 9, 2, 20, 0, C_YELLOW, 255);
+    if (!((int)(IN->time * 2) & 1)) rrect(tx + part_w(s, ui->view, ui->caret), y + 9, 2, 20, 0, C_ACCENT, 255);
 }
 
 static void page_files(Ui *ui, float y)
@@ -642,11 +739,11 @@ static void page_home(Ui *ui, float y)
         const char *t = i == DW_MODE_ORIGINAL ? T("Como no PlayStation", "Like on the PlayStation") :
                         i == DW_MODE_EXPANDED ? T("Todas as melhorias e adições", "All improvements and additions") :
                         can ? T("Do jeito que você ajustou", "The way you set it up") : T("Mude algo nos Ajustes", "Change something in Settings");
-        rrect_border(x, y, w, 72, 10, sel ? 2 : 1, sel ? C_YELLOW : hv ? C_MUTED : C_LINE, sel ? 0x2A2412 : can ? (hv ? C_PANEL2 : C_PANEL) : C_BG, 255);
-        text(F_BOLD, 17, x + 18, y + 32, can ? (sel ? C_YELLOW : C_TEXT) : C_DIM, 0, mode_name(i));
+        rrect_border(x, y, w, 72, 10, sel ? 2 : 1, sel ? C_ACCENT : hv ? C_MUTED : C_LINE, sel ? C_CHOSEN : can ? (hv ? C_PANEL2 : C_PANEL) : C_BG, 255);
+        ptext(2, x + 18, y + 33, can ? (sel ? C_ACCENT : C_TEXT) : C_DIM, 0, mode_name(i), 1);
         text(F_REG, 12.5f, x + 18, y + 53, can ? C_MUTED : C_DIM, 0, t);
-        rrect_border(x + w - 34, y + 16, 18, 18, 9, 1.6f, sel ? C_YELLOW : can ? C_MUTED : C_LINE, sel ? 0x2A2412 : C_BG, 255);
-        if (sel) rrect(x + w - 30, y + 20, 10, 10, 5, C_YELLOW, 255);
+        rrect_border(x + w - 34, y + 16, 18, 18, 9, 2, sel ? C_ACCENT : can ? C_MUTED : C_LINE, sel ? C_CHOSEN : C_BG, 255);
+        if (sel) rrect(x + w - 30, y + 20, 10, 10, 5, C_ACCENT, 255);
         if (hv && IN->mclick) dw_mode_set(i);
     }
     cur = dw_mode_current();
@@ -778,11 +875,11 @@ static void chip(float x, float y, float w, const char *s, int active, int hv, d
 {
     if (active) {
         int a = (int)(160 + 95 * sin(t * 6));
-        rrect_border(x, y, w, 26, 7, 1.5f, C_YELLOW, 0x2A2412, 255);
-        text(F_MED, 12.5f, x + w / 2, y + 17.5f, C_YELLOW, 1, s);
+        rrect_border(x, y, w, 26, 7, 1.5f, C_ACCENT, C_CHOSEN, 255);
+        text(F_MED, 12.5f, x + w / 2, y + 17.5f, C_ACCENT, 1, s);
         (void)a;
     } else {
-        rrect(x, y, w, 26, 7, hv ? 0x21445F : C_PANEL, 255);
+        rrect(x, y, w, 26, 7, hv ? C_HOVER : C_PANEL, 255);
         text(F_MED, 12.5f, x + w / 2, y + 17.5f, hv ? C_TEXT : C_MUTED, 1, s);
     }
 }
@@ -798,7 +895,7 @@ static void page_controls(Ui *ui, float y)
     {
         float w = text_w(F_MED, 12.5f, T("Restaurar padrão", "Restore defaults"));
         int hv = hover(MAIN_X + MAIN_W - w, 50, w, 20);
-        text(F_MED, 13, MAIN_X + MAIN_W, 64, hv ? C_YELLOW : C_CYAN, 2, T("Restaurar padrão", "Restore defaults"));
+        text(F_MED, 13, MAIN_X + MAIN_W, 64, hv ? C_ACCENT : C_CYAN, 2, T("Restaurar padrão", "Restore defaults"));
         if (IN->mclick && hv && !ui->capturing) {
             for (i = 0; i < DW_NBUTTONS; i++) { strcpy(dw_cfg.keys[i], dw_cfg_defaults.keys[i]); strcpy(dw_cfg.pad[i], dw_cfg_defaults.pad[i]); }
         }
@@ -832,8 +929,8 @@ static void page_controls(Ui *ui, float y)
 static int button(float x, float y, float w, float h, const char *t, int primary)
 {
     int hv = hover(x, y, w, h);
-    if (primary) rrect_grad(x, y, w, h, 9, hv ? 0xFFD54A : C_YELLOW, hv ? 0xFF8C2A : C_ORANGE);
-    else rrect(x, y, w, h, 9, hv ? 0x274E6C : C_PANEL2, 255);
+    if (primary) rrect_grad(x, y, w, h, 9, hv ? 0xFFD98A : C_FIRE0, hv ? 0xFF8A4A : C_FIRE1);
+    else rrect(x, y, w, h, 9, hv ? C_HOVER : C_PANEL2, 255);
     text(F_MED, 14, x + w / 2, y + h / 2 + 5, primary ? C_DARK : C_TEXT, 1, t);
     return clicked(x, y, w, h);
 }
@@ -842,7 +939,7 @@ static void page_saves(Ui *ui, float y)
 {
     char s[200];
     rrect(MAIN_X, y, MAIN_W, 150, 12, C_PANEL, 255);
-    icon(3, MAIN_X + 24, y + 26, C_YELLOW);
+    icon(3, MAIN_X + 24, y + 26, C_ACCENT);
     text(F_BOLD, 17, MAIN_X + 54, y + 40, C_TEXT, 0, dw_cfg.new_species ? T("Memory card do modo Expandido", "Memory card of the Expanded mode") : T("Memory card (porta 1)", "Memory card (slot 1)"));
     if (ui->card_exists) {
         snprintf(s, sizeof s, T("%d %s do Digimon World  ·  %d de 15 blocos usados", "%d Digimon World %s  ·  %d of 15 blocks used"), ui->card_saves,
@@ -879,24 +976,24 @@ static void version_card(Ui *ui)
     int offer = ui->up_state >= UP_AVAILABLE;
     float h = offer ? 72 : 40;
     const char *st = T("experimental", "experimental");
-    rrect(10, 558, 200, h, 10, 0x2A2412, 255);
-    rrect(10, 558, 4, h, 2, C_YELLOW, 255);
+    rrect(10, 558, 200, h, 10, C_CHOSEN, 255);
+    rrect(10, 558, 4, h, 2, C_ACCENT, 255);
     if (!offer) {
         if (ui->up_state == UP_CHECKING) st = T("verificando...", "checking...");
         if (ui->up_state == UP_CURRENT) st = T("atualizado", "up to date");
         snprintf(s, sizeof s, "v%s", ui->version);
-        text(F_REG, 12, 26 + text(F_BOLD, 13.5f, 26, 583, C_YELLOW, 0, s) + 10, 583, C_MUTED, 0, st);
+        text(F_REG, 12, 26 + text(F_BOLD, 13.5f, 26, 583, C_ACCENT, 0, s) + 10, 583, C_MUTED, 0, st);
         return;
     }
     if (ui->up_state == UP_DOWNLOADING) {
         snprintf(s, sizeof s, T("Baixando v%s  %d%%", "Downloading v%s  %d%%"), ui->up_version, ui->up_pct);
         text(F_BOLD, 12.5f, 26, 583, C_TEXT, 0, s);
         rrect(26, 602, 172, 8, 4, C_PANEL2, 255);
-        if (ui->up_pct > 0) rrect(26, 602, 172 * (float)ui->up_pct / 100.0f, 8, 4, C_YELLOW, 255);
+        if (ui->up_pct > 0) rrect(26, 602, 172 * (float)ui->up_pct / 100.0f, 8, 4, C_ACCENT, 255);
         return;
     }
     snprintf(s, sizeof s, ui->up_state == UP_FAILED ? T("A atualização falhou", "The update failed") : T("v%s disponível", "v%s available"), ui->up_version);
-    text(F_BOLD, 12.5f, 26, 578, ui->up_state == UP_FAILED ? C_RED : C_YELLOW, 0, s);
+    text(F_BOLD, 12.5f, 26, 578, ui->up_state == UP_FAILED ? C_RED : C_ACCENT, 0, s);
     if (button(22, 590, 88, 30, ui->up_state == UP_FAILED ? T("De novo", "Try again") : T("Atualizar", "Update"), 1) && !ui->installing) ui->action = UI_UPDATE;
     if (button(114, 590, 92, 30, T("Novidades", "News"), 0)) ui->action = UI_UPDATE_NOTES;
 }
@@ -947,7 +1044,7 @@ static void page_settings(Ui *ui, float y)
     for (i = 0; i < 2; i++) {   /* Q and W: previous and next */
         float kx = i ? MAIN_X + MAIN_W - 36 : MAIN_X;
         int hv = hover(kx, by, 36, h);
-        text(F_BOLD, 14, kx + 18, by + 23, hv ? C_TEXT : C_YELLOW, 1, i ? "W" : "Q");
+        text(F_BOLD, 14, kx + 18, by + 23, hv ? C_TEXT : C_ACCENT, 1, i ? "W" : "Q");
         if (hv && IN->mclick) { ui->tab = (ui->tab + (i ? 1 : UI_NTABS - 1)) % UI_NTABS; ui->capturing = 0; }
     }
     for (i = 0; i < UI_NTABS; i++) gap -= text_w(F_MED, 14, tabs[i]);
@@ -956,7 +1053,7 @@ static void page_settings(Ui *ui, float y)
         float w = text_w(F_MED, 14, tabs[i]) + gap;
         int hv = hover(x, by, w, h);
         if (hv && IN->mclick) { ui->tab = i; ui->capturing = 0; }
-        if (ui->tab == i) { rrect(x, by, w, h, 0, C_PANEL2, 255); rrect(x, by + h - 3, w, 3, 0, C_YELLOW, 255); }
+        if (ui->tab == i) { rrect(x, by, w, h, 0, C_PANEL2, 255); rrect(x, by + h - 3, w, 3, 0, C_ACCENT, 255); }
         text(F_MED, 14, x + w / 2, by + 23, ui->tab == i || hv ? C_TEXT : C_MUTED, 1, tabs[i]);
         x += w;
     }
@@ -988,30 +1085,65 @@ static void page_about(Ui *ui, float y)
     section(y, T("ATALHOS NO JOGO", "IN-GAME SHORTCUTS"), NULL);
     text(F_REG, 13.5f, MAIN_X, y + 30, C_TEXT, 0, T("F1 ou Select  configurações     Alt+Enter  tela cheia     F12  foto da tela     Shift ao abrir  este menu", "F1 or Select  settings     Alt+Enter  fullscreen     F12  screenshot     Shift on start  this menu"));
     y += 38;
-    text(F_REG, 11.5f, MAIN_X, y + 20, C_DIM, 0, T("Digimon World © Bandai. Fontes Poppins e Archivo Black (SIL Open Font License).", "Digimon World © Bandai. Poppins and Archivo Black fonts (SIL Open Font License)."));
+    text(F_REG, 11.5f, MAIN_X, y + 20, C_DIM, 0, T("Digimon World © Bandai. Fonte Poppins (SIL Open Font License).", "Digimon World © Bandai. Poppins font (SIL Open Font License)."));
 }
 
-/* the banner, scaled to w x h (average of the covered pixels) with round corners */
-static void logo(float x, float y, float w, float h, float r)
+/* the banner, scaled to w x h (average of the covered pixels) with corners in steps, like the boxes */
+static void logo(float x, float y, float w, float h)
 {
-    int X0 = (int)(x * S + 0.5f), Y0 = (int)(y * S + 0.5f), WW = (int)(w * S + 0.5f), HH = (int)(h * S + 0.5f), i, j;
-    float R = r * S;
+    int X0 = (int)(x * S + 0.5f), Y0 = (int)(y * S + 0.5f), WW = (int)(w * S + 0.5f), HH = (int)(h * S + 0.5f), i, j, U = (int)(2 * S + 0.5f);
+    if (U < 1) U = 1;
     for (j = 0; j < HH; j++) {
         int v0 = j * LOGO_H / HH, v1 = (j + 1) * LOGO_H / HH;
         if (v1 <= v0) v1 = v0 + 1;
         for (i = 0; i < WW; i++) {
-            int u0 = i * LOGO_W / WW, u1 = (i + 1) * LOGO_W / WW, u, v, n = 0, c[3] = { 0, 0, 0 }, a = 255;
-            float dx = fmaxf(fmaxf(R - (i + 0.5f), (i + 0.5f) - (WW - R)), 0), dy = fmaxf(fmaxf(R - (j + 0.5f), (j + 0.5f) - (HH - R)), 0);
-            if (dx > 0 && dy > 0) { float d = R - sqrtf(dx * dx + dy * dy) + 0.5f; a = (int)(clampf(d, 0, 1) * 255); }
-            if (!a) continue;
+            int u0 = i * LOGO_W / WW, u1 = (i + 1) * LOGO_W / WW, u, v, n = 0, c[3] = { 0, 0, 0 };
+            int dx = i < WW - 1 - i ? i : WW - 1 - i, dy = j < HH - 1 - j ? j : HH - 1 - j;
+            if (dx / U + dy / U < 2) continue;
             if (u1 <= u0) u1 = u0 + 1;
             for (v = v0; v < v1; v++) for (u = u0; u < u1; u++) {
                 const unsigned char *p = dw_logo + 3 * dw_logo[768 + v * LOGO_W + u];
                 c[0] += p[0]; c[1] += p[1]; c[2] += p[2]; n++;
             }
-            blend(X0 + i, Y0 + j, (uint32_t)(c[0] / n) << 16 | (uint32_t)(c[1] / n) << 8 | (uint32_t)(c[2] / n), a);
+            blend(X0 + i, Y0 + j, (uint32_t)(c[0] / n) << 16 | (uint32_t)(c[1] / n) << 8 | (uint32_t)(c[2] / n), 255);
         }
     }
+}
+
+/* mix of two colours, t from 0 to 1 */
+static uint32_t mix(uint32_t a, uint32_t b, float t)
+{
+    uint32_t c = 0;
+    int k;
+    for (k = 0; k <= 16; k += 8) c |= (uint32_t)((float)(a >> k & 255) * (1 - t) + (float)(b >> k & 255) * t) << k;
+    return c;
+}
+
+/* green to blue to violet, as the name in the art */
+static uint32_t name_color(float t) { return t < 0.5f ? mix(0x35DD7C, 0x2F8FF0, t * 2) : mix(0x2F8FF0, 0x7A3BE8, t * 2 - 1); }
+
+/* checks of the name, in a box with straight sides */
+static void checks(float x, float y, float w, float h, float cell)
+{
+    int i, j, nx = (int)(w / cell), ny = (int)(h / cell);
+    for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) {
+        uint32_t c = name_color((float)j / (float)(ny > 1 ? ny - 1 : 1));
+        rrect(x + (float)i * cell, y + (float)j * cell, cell, cell, 0, (i + j) & 1 ? mix(c, 0xFFFFFF, 0.18f) : c, 255);
+    }
+}
+
+/* behind the pages: a grid of points, pieces of data that come loose at the top right, and the edge of the sidebar */
+static void backdrop(void)
+{
+    int i, j;
+    for (j = 0; j < 36; j++) for (i = 0; i < 49; i++) rrect(228 + (float)i * 16, 8 + (float)j * 16, 1, 1, 0, C_LINE, 150);
+    for (j = 0; j < 9; j++) for (i = 0; i < 34; i++) {
+        unsigned h = (unsigned)(i * 7919 + j * 104729 + 13) * 2654435761u;
+        float near = (float)i / 34 - (float)j / 11;   /* more of them near the corner */
+        h = (h ^ h >> 15) * 2246822519u; h ^= h >> 13;
+        if ((float)(h & 255) / 255 < near * 0.6f) rrect(728 + (float)i * 8, (float)j * 8, 8, 8, 0, name_color((float)(h >> 8 & 255) / 255), (int)(near * 95));
+    }
+    checks(218, 0, 4, UI_H, 4);
 }
 
 /* ---------- frame ---------- */
@@ -1046,35 +1178,30 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
 
     /* barra lateral */
     rrect(0, 0, 220, UI_H, 0, C_SIDE, 255);
-    logo(10, 10, 200, 112, 10);
-    {
-        float sz = 21, gap = 6, wd = text_w(F_LOGO, sz, "DIGIMON"), ww = text_w(F_LOGO, sz, "WORLD"), lx = 110 - (wd + gap + ww) / 2;
-        text(F_LOGO, sz, lx + 1.5f, 149, 0x123E7A, 0, "DIGIMON");
-        text(F_LOGO, sz, lx, 147, C_YELLOW, 0, "DIGIMON");
-        text(F_LOGO, sz, lx + wd + gap, 147, C_CYAN, 0, "WORLD");
-        text(F_BOLD, 11, 110, 164, C_MUTED, 1, "DW1-PORT");
-    }
+    backdrop();
+    logo(10, 10, 200, 216);   /* the name is part of the art */
     for (i = 0; i < UI_NPAGES; i++) {
-        float iy = 180 + (float)i * 43;
+        float iy = 238 + (float)i * 43;
         int sel = ui->page == i, hv = hover(10, iy, 200, 40) && !ui->capturing;
-        if (sel) { rrect(10, iy, 200, 40, 9, C_PANEL, 255); }
-        else if (hv) rrect(10, iy, 200, 40, 9, 0x112438, 255);
-        icon(i, 26, iy + 12, sel ? C_YELLOW : (hv ? C_TEXT : C_MUTED));
-        text(sel ? F_BOLD : F_MED, 15, 54, iy + 26, sel || hv ? C_TEXT : C_MUTED, 0, page_names[i]);
+        if (sel) { rrect(10, iy, 200, 40, 9, C_PANEL2, 255); checks(14, iy + 8, 6, 24, 3); }
+        else if (hv) rrect(10, iy, 200, 40, 9, C_PANEL, 255);
+        icon(i, 32, iy + 12, sel ? C_ACCENT : (hv ? C_TEXT : C_MUTED));
+        ptext(2, 62, iy + 27, sel || hv ? C_TEXT : C_MUTED, 0, page_names[i], 1);
         if (hv && in->mclick) { ui->page = i; ui->drag = 0; }
     }
     /* cards in the sidebar footer */
     {
         int hv = hover(10, 494, 200, 54);
-        rrect(10, 494, 200, 54, 10, hv ? 0x1C5577 : 0x17496A, 255);
+        rrect(10, 494, 200, 54, 10, hv ? C_HOVER : C_PANEL2, 255);
         text(F_BOLD, 13, 24, 516, C_TEXT, 0, T("Código no GitHub", "Code on GitHub"));
-        text(F_REG, 11, 24, 534, 0xBFE6F2, 0, "PabloVMartins/DW1-Port");
+        text(F_REG, 11, 24, 534, C_MUTED, 0, "PabloVMartins/DW1-Port");
         if (hv && in->mclick) ui->action = UI_OPEN_URL;
     }
     version_card(ui);
 
     /* cabecalho */
-    text(F_BOLD, 30, MAIN_X, 66, C_TEXT, 0, page_names[ui->page]);
+    ptext(4, MAIN_X + 3, 69, 0x4A2FA0, 0, page_names[ui->page], 1);
+    ptext(4, MAIN_X, 66, C_TEXT, 0, page_names[ui->page], 1);
     if (ui->page != UI_PAGE_SETTINGS) {   /* there, the tabs take this place */
     text(F_REG, 13.5f, MAIN_X, 92, C_MUTED, 0, T("Digimon World  ·  PlayStation (EUA, SLUS-01032)", "Digimon World  ·  PlayStation (US, SLUS-01032)"));
         float x = MAIN_X;
@@ -1082,7 +1209,7 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
         dot(x, 108, ui->data_ok ? C_GREEN : C_RED, 0);
         x += 14 + text(F_REG, 13, x + 14, 116, C_TEXT, 0, ui->data_ok ? T("Dados do jogo", "Game data") : T("Dados do jogo não encontrados", "Game data not found")) + 22;
         if (ui->card_exists) { snprintf(s, sizeof s, "Memory card · %d %s", ui->card_saves, ui->card_saves == 1 ? "save" : "saves"); dot(x, 108, C_GREEN, 0); }
-        else { snprintf(s, sizeof s, T("Memory card · novo", "Memory card · new")); dot(x, 108, C_YELLOW, 0); }
+        else { snprintf(s, sizeof s, T("Memory card · novo", "Memory card · new")); dot(x, 108, C_ACCENT, 0); }
         x += 14 + text(F_REG, 13, x + 14, 116, C_TEXT, 0, s) + 22;
         if (ui->pad_name[0]) { snprintf(s, sizeof s, T("Controle · %s", "Controller · %s"), ui->pad_name); dot(x, 108, C_CYAN, 0); }
         else { snprintf(s, sizeof s, T("Nenhum controle (teclado)", "No controller (keyboard)")); dot(x, 108, C_MUTED, 1); }
@@ -1103,7 +1230,7 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
     rrect(220, UI_H - 62, UI_W - 220, 1, 0, C_LINE, 255);
     {
         float w = text(F_REG, 13, MAIN_X, UI_H - 25, C_MUTED, 0, T("Modo de jogo", "Game mode"));
-        text(F_BOLD, 13.5f, MAIN_X + w + 8, UI_H - 25, C_YELLOW, 0, mode_name(dw_mode_current()));
+        text(F_BOLD, 13.5f, MAIN_X + w + 8, UI_H - 25, C_ACCENT, 0, mode_name(dw_mode_current()));
     }
     if (button(UI_W - 32 - 190 - 110, UI_H - 52, 100, 42, T("Sair", "Quit"), 0)) ui->action = UI_QUIT;
     {
@@ -1112,30 +1239,31 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
         if (must_install(ui)) {   /* the big button is Install until everything the mode needs exists */
             int can = can_install(ui) || (!ui->installing && ui->page != UI_PAGE_FILES);   /* without the discs, it goes to where they are asked for */
             char lb[48];
-            if (can) rrect_grad(bx, by, 190, 42, 10, hv ? 0xFFD54A : C_YELLOW, hv ? 0xFF8C2A : C_ORANGE);
+            if (can) rrect_grad(bx, by, 190, 42, 10, hv ? 0xFFD98A : C_FIRE0, hv ? 0xFF8A4A : C_FIRE1);
             else rrect(bx, by, 190, 42, 10, C_PANEL2, 255);
             if (ui->installing) snprintf(lb, sizeof lb, T("Instalando %d%%", "Installing %d%%"), ui->inst_pct);
             else snprintf(lb, sizeof lb, "%s", !can_install(ui) && ui->page != UI_PAGE_FILES ? T("Indicar os discos", "Add the discs") : T("Instalar", "Install"));
-            text(F_BOLD, 16, bx + 95, by + 27, can ? C_DARK : C_DIM, 1, lb);
+            if (ptext(2, 0, 0, 0, 0, lb, 0) > 166) text(F_BOLD, 16, bx + 95, by + 27, can ? C_DARK : C_DIM, 1, lb);   /* too long for the pixel font */
+            else ptext(2, bx + 95, by + 28, can ? C_DARK : C_DIM, 1, lb, 1);
             if (can && clicked(bx, by, 190, 42)) {
                 if (can_install(ui)) ui->action = UI_INSTALL;
                 else ui->page = UI_PAGE_FILES;
             }
         } else {
         int off = ui->up_state == UP_DOWNLOADING;   /* the update is about to close the launcher */
-        float w = off ? 190 : 146, mx = bx + w + 3, tx = bx + w / 2 - 33;   /* Play and, beside it, the button of the other ways to play */
+        float w = off ? 190 : 146, mx = bx + w + 3, tx = bx + w / 2 - (ptext(2, 0, 0, 0, 0, T("Jogar", "Play"), 0) + 22) / 2;   /* Play and, beside it, the button of the other ways to play */
         if (off) rrect(bx, by, w, 42, 10, C_PANEL2, 255);
         else {
             int hm = hover(mx, by, 41, 42) || menu;
             hv = hover(bx, by, w, 42);
-            rrect_grad(bx, by, w, 42, 10, hv ? 0xFFD54A : C_YELLOW, hv ? 0xFF8C2A : C_ORANGE);
-            rrect_grad(mx, by, 41, 42, 10, hm ? 0xFFD54A : C_YELLOW, hm ? 0xFF8C2A : C_ORANGE);
+            rrect_grad(bx, by, w, 42, 10, hv ? 0xFFD98A : C_FIRE0, hv ? 0xFF8A4A : C_FIRE1);
+            rrect_grad(mx, by, 41, 42, 10, hm ? 0xFFD98A : C_FIRE0, hm ? 0xFF8A4A : C_FIRE1);
             line(mx + 14.5f, by + 24, mx + 20.8f, by + 17.5f, 2.4f, C_DARK);
             line(mx + 20.2f, by + 17.5f, mx + 26.5f, by + 24, 2.4f, C_DARK);
             if (clicked(mx, by, 41, 42)) ui->more = 1;
         }
         tri(tx, by + 14, tx, by + 28, tx + 12, by + 21, off ? C_DIM : C_DARK);
-        text(F_BOLD, 16, tx + 22, by + 27, off ? C_DIM : C_DARK, 0, T("Jogar", "Play"));
+        ptext(2, tx + 22, by + 28, off ? C_DIM : C_DARK, 0, T("Jogar", "Play"), 1);
         if (clicked(bx, by, w, 42)) ui->action = UI_PLAY;
         }
     }
@@ -1154,7 +1282,7 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
         if (must_install(ui) || ui->up_state == UP_DOWNLOADING) ui->more = 0;
         else {
             rrect_border(x, my, w, h, 10, 1, C_MUTED, C_PANEL, 255);
-            if (hv) rrect(x + 5, my + 5, w - 10, h - 10, 7, 0x274E6C, 255);
+            if (hv) rrect(x + 5, my + 5, w - 10, h - 10, 7, C_HOVER, 255);
             rrect(x + 20, my + 25, 12, 12, 6, C_RED, 255);
             text(F_MED, 14, x + 46, my + 27, C_TEXT, 0, T("Jogar gravando para depuração", "Play while recording"));
             text(F_REG, 12, x + 46, my + 45, C_MUTED, 0, T("Para relatar um problema (pasta Debug)", "To report a problem (Debug folder)"));
@@ -1255,7 +1383,7 @@ int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
     dwc_en = dw_ui_en;
     for (i = 0; i < CHEAT_W * CHEAT_H; i++) fb[i] = 0xFF000000u | C_BG;
     rrect(0, 0, 220, CHEAT_H, 0, C_SIDE, 255);
-    text(F_BOLD, 20, 20, 40, C_YELLOW, 0, T("Configurações", "Settings"));
+    ptext(2, 20, 40, C_ACCENT, 0, T("Configurações", "Settings"), 1);
     text(F_REG, 12, 20, 60, C_MUTED, 0, T("F1 ou Select (controle) fecha", "F1 or Select (controller) closes"));
     ng = pnl_ngroups();
     if (ch_group >= ng) { ch_group = ch_row = ch_top = 0; ch_pick = ch_edit = 0; }   /* the test groups went away */
@@ -1266,7 +1394,7 @@ int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
         int sel = ch_group == i, hv = hover(10, iy, 200, gh);
         if (i == nst) text(F_BOLD, 11, 20, iy - 7, C_DIM, 0, T("TESTES", "TESTS"));
         if (sel) rrect(10, iy, 200, gh, 9, C_PANEL, 255);
-        else if (hv) rrect(10, iy, 200, gh, 9, 0x112438, 255);
+        else if (hv) rrect(10, iy, 200, gh, 9, C_PANEL, 255);
         text(sel ? F_BOLD : F_MED, 14.5f, 24, iy + gh / 2 + 5, sel || hv ? C_TEXT : C_MUTED, 0, pnl_group_name(i));
         if (hv && in->mclick) { ch_group = i; ch_row = ch_top = 0; }
     }
@@ -1276,7 +1404,7 @@ int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
     text(F_REG, 11.5f, 20, CHEAT_H - 46, C_DIM, 0, T("Enter / A: ação / editar", "Enter / A: action / edit"));
     text(F_REG, 11.5f, 20, CHEAT_H - 28, C_DIM, 0, T("Tab / LB RB: troca de grupo", "Tab / LB RB: change group"));
 
-    text(F_BOLD, 22, X0, 40, C_TEXT, 0, pnl_group_name(ch_group));
+    ptext(2, X0, 40, C_TEXT, 0, pnl_group_name(ch_group), 1);
     n = pnl_nitems(ch_group);
     if (in->up) ch_row = (ch_row + n - 1) % n;
     if (in->down) ch_row = (ch_row + 1) % n;
@@ -1299,38 +1427,38 @@ int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
         int r = ch_top + k, kind = pnl_item(ch_group, r, label, sizeof label, value, sizeof value);
         float y = 60 + (float)k * ROWH, w = CHEAT_W - X0 - 24;
         int hv = hover(X0, y, w, ROWH - 4), sel = ch_row == r;
-        rrect(X0, y, w, ROWH - 4, 8, sel ? C_PANEL2 : (hv ? C_PANEL : 0x0F2033), 255);
-        if (sel) rrect(X0, y, 4, ROWH - 4, 2, C_YELLOW, 255);
+        rrect(X0, y, w, ROWH - 4, 8, sel ? C_PANEL2 : (hv ? C_PANEL : 0x151129), 255);
+        if (sel) rrect(X0, y, 4, ROWH - 4, 2, C_ACCENT, 255);
         text(F_MED, 14.5f, X0 + 16, y + 23, C_TEXT, 0, label);
         if (kind == 1) {
             float bw = 190, bx = X0 + w - bw - 10;
             int bh = hover(bx, y + 4, bw, ROWH - 12);
-            rrect(bx, y + 4, bw, ROWH - 12, 7, bh ? 0xFFD54A : C_YELLOW, 255);
+            rrect(bx, y + 4, bw, ROWH - 12, 7, bh ? 0x9AF5CC : C_ACCENT, 255);
             text(F_BOLD, 13, bx + bw / 2, y + 22, C_DARK, 1, value[0] ? value : "OK");
             if (clicked(bx, y + 4, bw, ROWH - 12)) { act_g = ch_group; act_i = r; act_dir = 0; ch_row = r; }
         } else if (kind == 0) {
             float cx = X0 + w - 175, lx = cx - 150, rx = cx + 150;   /* arrows at the ends of the value */
             int hl = hover(lx - 14, y + 2, 28, ROWH - 8), hr = hover(rx - 14, y + 2, 28, ROWH - 8);
-            tri(lx + 5, y + 10, lx + 5, y + 24, lx - 5, y + 17, hl ? C_YELLOW : C_MUTED);
-            tri(rx - 5, y + 10, rx - 5, y + 24, rx + 5, y + 17, hr ? C_YELLOW : C_MUTED);
+            tri(lx + 5, y + 10, lx + 5, y + 24, lx - 5, y + 17, hl ? C_ACCENT : C_MUTED);
+            tri(rx - 5, y + 10, rx - 5, y + 24, rx + 5, y + 17, hr ? C_ACCENT : C_MUTED);
             if (pnl_choice_count(ch_group, r) > 0) {
                 int hv2 = hover(cx - 135, y + 2, 270, ROWH - 8);
-                if (hv2) rrect(cx - 135, y + 3, 270, ROWH - 10, 6, 0x21445F, 255);
+                if (hv2) rrect(cx - 135, y + 3, 270, ROWH - 10, 6, C_HOVER, 255);
                 if (clicked(cx - 135, y + 2, 270, ROWH - 8)) { pick_open(ch_group, r); ch_row = r; }
             }
             {
                 int cur, mn, mx;
                 if (pnl_num_range(ch_group, r, &cur, &mn, &mx)) {
                     int hv2 = hover(cx - 80, y + 2, 160, ROWH - 8);
-                    if (hv2 && !(ch_edit && ch_eg == ch_group && ch_ei == r)) rrect(cx - 80, y + 3, 160, ROWH - 10, 6, 0x21445F, 255);
+                    if (hv2 && !(ch_edit && ch_eg == ch_group && ch_ei == r)) rrect(cx - 80, y + 3, 160, ROWH - 10, 6, C_HOVER, 255);
                     if (clicked(cx - 80, y + 2, 160, ROWH - 8)) { ch_edit = 1; ch_eg = ch_group; ch_ei = r; ch_efresh = 1; snprintf(ch_eb, sizeof ch_eb, "%d", cur); ch_row = r; }
                 }
             }
             if (ch_edit && ch_eg == ch_group && ch_ei == r) {
-                rrect(cx - 80, y + 3, 160, ROWH - 10, 6, 0x0A1522, 255);
-                rrect(cx - 80, y + ROWH - 8, 160, 2, 0, C_YELLOW, 255);
-                text(F_BOLD, 14, cx, y + 23, C_YELLOW, 1, ch_eb);
-                if (ch_blink / 3 & 1) rrect(cx + text_w(F_BOLD, 14, ch_eb) / 2 + 2, y + 9, 2, 18, 0, C_YELLOW, 255);
+                rrect(cx - 80, y + 3, 160, ROWH - 10, 6, C_BG, 255);
+                rrect(cx - 80, y + ROWH - 8, 160, 2, 0, C_ACCENT, 255);
+                text(F_BOLD, 14, cx, y + 23, C_ACCENT, 1, ch_eb);
+                if (ch_blink / 3 & 1) rrect(cx + text_w(F_BOLD, 14, ch_eb) / 2 + 2, y + 9, 2, 18, 0, C_ACCENT, 255);
             } else
             text(F_BOLD, 14, cx, y + 23, C_CYAN, 1, value);
             if (clicked(lx - 14, y + 2, 28, ROWH - 8)) { act_g = ch_group; act_i = r; act_dir = -1; act_big = in->shift; ch_row = r; }
@@ -1371,8 +1499,8 @@ int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
     }
     if (act_g >= 0) pnl_adjust(act_g, act_i, act_dir, act_big);
     st = ch_group < stg_ngroups() ? stg_hint(ch_group, ch_row) : dwc_status();
-    rrect(X0, CHEAT_H - 54, CHEAT_W - X0 - 24, 34, 8, 0x0F2033, 255);
-    text(F_REG, 13, X0 + 14, CHEAT_H - 32, st[0] ? C_YELLOW : C_DIM, 0, st[0] ? st : T("Alterações valem para o save atual.", "Changes apply to the current save."));
+    rrect(X0, CHEAT_H - 54, CHEAT_W - X0 - 24, 34, 8, 0x151129, 255);
+    text(F_REG, 13, X0 + 14, CHEAT_H - 32, st[0] ? C_ACCENT : C_DIM, 0, st[0] ? st : T("Alterações valem para o save atual.", "Changes apply to the current save."));
     if (ch_pick) {
         enum { PX = 190, PY = 50, PW = 520, PH = 462, PROWS = 10, PRH = 32 };
         const CheatIn *o = was_pick ? orig : &blank;
@@ -1418,17 +1546,17 @@ int ui_cheat_frame(uint32_t *fb, const CheatIn *orig)
         rrect(0, 0, CHEAT_W, CHEAT_H, 0, 0x000000, 170);
         rrect_border(PX, PY, PW, PH, 12, 2, C_CYAN, C_BG, 255);
         pnl_item(ch_pg, ch_pi, lab, sizeof lab, val, sizeof val);
-        text(F_BOLD, 18, PX + 24, PY + 38, C_YELLOW, 0, lab);
-        rrect(PX + 24, PY + 54, PW - 48, 36, 8, 0x0F2033, 255);
+        text(F_BOLD, 18, PX + 24, PY + 38, C_ACCENT, 0, lab);
+        rrect(PX + 24, PY + 54, PW - 48, 36, 8, 0x151129, 255);
         text(F_MED, 15, PX + 38, PY + 78, ch_q[0] ? C_TEXT : C_DIM, 0, ch_q[0] ? ch_q : T("Digite para buscar (nome ou número)", "Type to search (name or number)"));
-        if ((ch_blink / 3) & 1) rrect(PX + 38 + (ch_q[0] ? text_w(F_MED, 15, ch_q) : 0), PY + 62, 2, 20, 0, C_YELLOW, 255);
+        if ((ch_blink / 3) & 1) rrect(PX + 38 + (ch_q[0] ? text_w(F_MED, 15, ch_q) : 0), PY + 62, 2, 20, 0, C_ACCENT, 255);
         for (k = 0; k < PROWS && ch_ptop + k < ch_nidx; k++) {
             int r = ch_ptop + k;
             float y = PY + 100 + (float)k * PRH, w = PW - 48;
             int hv = hover(PX + 24, y, w, PRH - 2);
             pnl_choice_name(ch_pg, ch_pi, ch_idx[r], nm, sizeof nm);
-            rrect(PX + 24, y, w, PRH - 2, 6, r == ch_sel ? C_PANEL2 : (hv ? C_PANEL : 0x0F2033), 255);
-            if (r == ch_sel) rrect(PX + 24, y, 4, PRH - 2, 2, C_YELLOW, 255);
+            rrect(PX + 24, y, w, PRH - 2, 6, r == ch_sel ? C_PANEL2 : (hv ? C_PANEL : 0x151129), 255);
+            if (r == ch_sel) rrect(PX + 24, y, 4, PRH - 2, 2, C_ACCENT, 255);
             text(F_MED, 14, PX + 40, y + 21, r == ch_sel ? C_TEXT : C_MUTED, 0, nm);
             if (hv && o->mclick) { ch_sel = r; chosen = ch_idx[r]; }
         }
