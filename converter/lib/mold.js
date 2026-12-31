@@ -32,8 +32,9 @@ export function smooth(S, floor) {
   for (const p of V) p[1] = Math.min(p[1], floor);
   return { V, T };
 }
-export function resize(clips, size) {
-  for (const c of Object.values(clips)) c.l = c.l.map((f) => f && f.map((p) => p.map((x) => Math.round(x * size))));
+// steps: the animations that move forward, which keep the way ahead of the original, so that a smaller body is not left behind
+export function resize(clips, size, steps = []) {
+  for (const [k, c] of Object.entries(clips)) c.l = c.l.map((f) => f && f.map((p, b) => p.map((x, i) => b === 0 && i === 2 && steps.includes(+k) ? x : Math.round(x * size))));
   return clips;
 }
 // The pieces in the format of the game (TMD): triangles with texture and light, all with the first palette. A piece is a list of
@@ -67,4 +68,14 @@ export function tmd(pieces, size = 1) {
     at = v + (V.length + N.length) * 8;
   });
   return b;
+}
+// A closed skin over rings that go from one end to the other, each one with the same number of points; the first and the last ring
+// may be a single place. Clockwise from outside when the rings go down and the points turn from the front (-z) to the right (+x)
+export function skin(rings) {
+  const n = rings[0].length, V = rings.flat().map((p) => p.slice()), T = [];
+  for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < n; j++) {
+    const k = (j + 1) % n, a = i * n + j, b = i * n + k, c = a + n, d = b + n;
+    T.push([a, b, c], [b, d, c]);
+  }
+  return { V, T };
 }

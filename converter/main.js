@@ -22,8 +22,10 @@ import * as salamon from "./species/salamon.js";
 import * as tailmon from "./species/tailmon.js";
 import * as angewomon from "./species/angewomon.js";
 import * as gomamon from "./species/gomamon.js";
+import * as zurumon from "./species/zurumon.js";
+import * as pagumon from "./species/pagumon.js";
 
-const RECIPES = { veemon, veedramon, aeroveedramon, chicomon, chibimon, garudamon, atlurkabuterimon, yukimibotamon, nyaromon, salamon, tailmon, angewomon, gomamon }, READERS = { dw1, ra, dcb, dw2 }, ORDER = ["dw1", "ra", "dcb", "dw2"];
+const RECIPES = { veemon, veedramon, aeroveedramon, chicomon, chibimon, garudamon, atlurkabuterimon, yukimibotamon, nyaromon, salamon, tailmon, angewomon, gomamon, zurumon, pagumon }, READERS = { dw1, ra, dcb, dw2 }, ORDER = ["dw1", "ra", "dcb", "dw2"];
 
 class Image {
   constructor(disc, from, to) { this.disc = disc; this.from = from; this.to = to; this.size = to - from; }

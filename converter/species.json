@@ -201,5 +201,34 @@
       "finisher.bin": "2684bd1a6d0b67c1859e71b885a1d39f21939cd5",
       "digimon.txt": "d4f0022080b01a41b3765d9eb5e9ca78663c8502"
     }
+  },
+  {
+    "number": 193,
+    "name": "Zurumon",
+    "recipe": "zurumon",
+    "discs": [],
+    "files": {
+      "ZURUMON.MMD": "048cd308a22268ac282e6319ed77ec3bb170dfb3",
+      "ZURUMON.TIM": "32f29e3c08fba2de809bb320add7c364f432a6a9",
+      "ZURUMON_skeleton.bin": "a75876ca7974cb893c30d792203d9deab6115f14",
+      "ZURUMON_daily.VHB": "24e83d9bc6d6d15794dfc6b60671d986c048ce6d",
+      "icon.tim": "00bc055f5f8fc4e3fb57fcd00665711db53eae71",
+      "egg.tim": "5935ed78da9519d615214a5f5fd0259f6f72542f",
+      "digimon.txt": "79095a38801ca3218352c6cf76ce379b821019a9"
+    }
+  },
+  {
+    "number": 194,
+    "name": "Pagumon",
+    "recipe": "pagumon",
+    "discs": [],
+    "files": {
+      "PAGUMON.MMD": "85c0fdb19d9976177000209fc52e056e567d554c",
+      "PAGUMON.TIM": "f9731cd82603c4963e73c1cad7b2a1f5137c2fef",
+      "PAGUMON_skeleton.bin": "09d96046d71e8fbe48c980d6ff8d877fd972b79c",
+      "PAGUMON_daily.VHB": "24e83d9bc6d6d15794dfc6b60671d986c048ce6d",
+      "icon.tim": "20d748326d5beda52993a0d25aafd008ac2dc8b5",
+      "digimon.txt": "2d68c18bcc83276aa71ed6bd91aa0443817012f6"
+    }
   }
 ]
