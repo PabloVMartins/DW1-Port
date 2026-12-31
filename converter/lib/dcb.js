@@ -101,7 +101,7 @@ function chunks(b) {
   return out;
 }
 function parse(name, pak) {
-  const m = new Model(name), cs = chunks(pak), mb = cs.find((c) => c.t === 0)?.b;
+  const m = new Model(name), cs = Array.isArray(pak) ? pak : chunks(pak), mb = cs.find((c) => c.t === 0)?.b;
   if (!mb) throw new Error("PAK sem modelo");
   const tl = cs.filter((c) => c.t === 5).flatMap((c) => loadTims(m.vram, c.b)), v = dv(mb), n = v.getUint16(16, true), rest = [];
   if (!n || n > 32) throw new Error("invalid number of bones");
@@ -287,6 +287,7 @@ function clip(m, n, rest, idx, b) {
 export {
   chunks,
   detect,
+  drv,
   id,
   list,
   parse,

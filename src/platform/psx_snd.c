@@ -211,11 +211,39 @@ long SpuSetReverbDepth(void *a) { CALLN(A_SpuSetReverbDepth, P(a)); return (long
 long SpuSetReverbModeParam(void *a) { CALLN(A_SpuSetReverbModeParam, P(a)); return (long)ret_; }
 unsigned long SpuSetReverbVoice(long o, unsigned long v) { CALLN(A_SpuSetReverbVoice, S(o), (uint32_t)v); return ret_; }
 
+/* ---------- sounds of the port (scenes of the finishers): samples of their own, mixed after the SPU ---------- */
+static struct { const int16_t *pcm; int n, volume; uint32_t step; uint64_t at; } own_voice[24];
+/* 0..127 as in the console; the same voice again cuts what it was playing. The samples must stay in memory */
+void dw_pcm_play(int voice, const int16_t *pcm, int n, int rate, int volume)
+{
+    if (voice < 0 || voice >= 24) return;
+    own_voice[voice].pcm = pcm; own_voice[voice].n = n; own_voice[voice].at = 0;
+    own_voice[voice].volume = volume < 0 ? 0 : volume > 127 ? 127 : volume;
+    own_voice[voice].step = (uint32_t)((uint64_t)(rate < 1 ? 1 : rate) * 65536 / 44100);
+}
+static void own_mix(int16_t *out, int frames)
+{
+    int v, i, k;
+    for (v = 0; v < 24; v++) {
+        if (!own_voice[v].pcm) continue;
+        for (i = 0; i < frames; i++) {
+            uint32_t p = (uint32_t)(own_voice[v].at >> 16), f = (uint32_t)(own_voice[v].at & 0xffff);
+            int a, x;
+            if ((int)p + 1 >= own_voice[v].n) { own_voice[v].pcm = NULL; break; }
+            a = own_voice[v].pcm[p];
+            x = (a + (int)(((int64_t)(own_voice[v].pcm[p + 1] - a) * f) >> 16)) * own_voice[v].volume / 400;
+            for (k = 0; k < 2; k++) { int y = out[i * 2 + k] + x; out[i * 2 + k] = (int16_t)(y < -32768 ? -32768 : y > 32767 ? 32767 : y); }
+            own_voice[v].at += own_voice[v].step;
+        }
+    }
+}
+
 /* ---------- every VSync: libsnd callbacks + audio ---------- */
 static void emit(int16_t *pcm, int frames)
 {
     extern void dw_xa_mix(int16_t *pcm, int frames);
     dw_xa_mix(pcm, frames);
+    own_mix(pcm, frames);
     if (dw_cfg.volume < 100) {          /* master volume from DigimonWorld.ini */
         int i;
         for (i = 0; i < frames * 2; i++) pcm[i] = (int16_t)(pcm[i] * dw_cfg.volume / 100);

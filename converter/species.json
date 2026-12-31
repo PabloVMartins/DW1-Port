@@ -184,5 +184,22 @@
       "icon.tim": "c1e60f30c0dce45b773a4afff4a694a8e4695b53",
       "digimon.txt": "adccf2fa86052a635a0dc7419ce255677a0e749b"
     }
+  },
+  {
+    "number": 192,
+    "name": "Gomamon",
+    "recipe": "gomamon",
+    "discs": [
+      "dcb",
+      "dw2"
+    ],
+    "files": {
+      "GOMAMON.MMD": "f7a93da276a5a2b3cc4ce800a12f0cb9d0a9c142",
+      "GOMAMON.TIM": "67c05bc05cc3681cd7d842220edde33561b6d7b5",
+      "GOMAMON_skeleton.bin": "7b21dffb1f08061584df61e313acb4749120c48c",
+      "icon.tim": "a83db3177329dd1389f9a11ef54e53f662831174",
+      "finisher.bin": "2684bd1a6d0b67c1859e71b885a1d39f21939cd5",
+      "digimon.txt": "d4f0022080b01a41b3765d9eb5e9ca78663c8502"
+    }
   }
 ]
