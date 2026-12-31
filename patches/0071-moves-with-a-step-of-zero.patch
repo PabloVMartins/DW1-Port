@@ -1,0 +1,39 @@
+# port: a scripted move whose step is rounded to zero ends, instead of freezing the scene (Devimon flying away in Grey Lord's Mansion)
+--- a/src/main/tamer.c
++++ b/src/main/tamer.c
+@@ -1191,13 +1191,16 @@
+ 		                  entity->posData->location.vz + MOVE_TO_DELTA_Z);
+ 		setupEntityMatrix(scriptId1);
+ 
++		/* port: a step of zero has arrived (same fix as Vice and the Horizon mod). The step is calculated again when somebody
++		      else ends a walk in the middle of this move; with little left it is rounded to zero, and the move never
++		      ended: Devimon flying away in Grey Lord's Mansion */
+ 		finishedX = finishedZ = 0;
+ 		if (MOVE_TO_DELTA_X < 0) {
+ 			if (targetX >= entity->posData->location.vx) {
+ 				entity->posData->location.vx = targetX;
+ 				finishedX = 1;
+ 			}
+-		} else if (targetX <= entity->posData->location.vx) {
++		} else if (MOVE_TO_DELTA_X == 0 || targetX <= entity->posData->location.vx) {
+ 			entity->posData->location.vx = targetX;
+ 			finishedX = 1;
+ 		}
+@@ -1207,7 +1210,7 @@
+ 				entity->posData->location.vz = targetZ;
+ 				finishedZ = 1;
+ 			}
+-		} else if (entity->posData->location.vz >= targetZ) {
++		} else if (MOVE_TO_DELTA_Z == 0 || entity->posData->location.vz >= targetZ) {
+ 			entity->posData->location.vz = targetZ;
+ 			finishedZ = 1;
+ 		}
+@@ -1269,7 +1272,7 @@
+ 				PREVIOUS_CAMERA_POS_INITIALIZED = 0;
+ 				return 1;
+ 			}
+-		} else if (*axisValue >= target) {
++		} else if (MOVE_TO_DELTA_X == 0 || *axisValue >= target) { /* port: as in tickEntityMoveTo */
+ 			*axisValue = target;
+ 			PREVIOUS_CAMERA_POS_INITIALIZED = 0;
+ 			return 1;
