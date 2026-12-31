@@ -87,7 +87,7 @@ const APART = { w: 1, u: [0.75, 0.4, -0.6], g: [0.45, -0.45, -0.75], p: [-0.8, 0
 const SEAL = { r: [-14, 0, 0], c: [-26, 0, 0], h: [26, 0, 0], t: [8, 0] };
 const once = (N, to) => ({ N, loops: [{ s: 9, e: 10, c: 255 }], ...to });       // goes to a pose, which stays, and comes back
 
-export function moves(M, rest, idle, like) {
+export function moves(M, rest, idle, like, release) {
   const act = poser(M, rest, idle), o = {};
   // tired: one low heave in each step. The body only advances while it is off the ground
   const D3 = -288, go = (f) => D3 * Math.max(0, Math.min(1, (f - 4) / 9));
@@ -103,6 +103,25 @@ export function moves(M, rest, idle, like) {
   // yawns with his head up and only then lies down: the voice goes with the open mouth, the other sound with the chin on the ground
   const yawn = { c: [-10, 0, 0], h: [-16, 0, 0], t: [6, 0] };
   o[9] = act({ N: 61, sounds: like(9, 61).map((s) => ({ ...s, f: s.s >> 8 === 3 ? 8 : 34 })) }, { 1: "rest", 8: yawn, 13: { ...yawn, h: [-20, 0, 0] }, 19: yawn, 23: { c: [-2, 0, 0], h: [0, 0, 0], t: [0, 0] }, 35: LOW, 48: { ...LOW, c: [28, 0, 0], h: [-14, 0, 0] }, 61: LOW });
+  // needs the toilet: low, shivering with the tail up; then relieved
+  const strain = { d: [0, 2, 0], c: [7, 0, 0], h: [8, 0, 0], n: [0, 4, 0], t: [-22, 0] }, shiver = {};
+  for (let f = 11; f <= 31; f += 4) shiver[f] = { ...strain, h: [8 + f % 8 / 2, 0, f % 8 === 3 ? 4 : -4] };
+  o[10] = act({ N: 51, sounds: like(10, 51) }, { 1: "rest", 8: strain, ...shiver, 34: strain, 38: { d: [0, 0, 0], c: [-10, 0, 0], h: [-10, 0, 0], n: [0, 0, 0], t: [-4, 0] }, 43: { c: [-9, 0, 0], h: [-8, 0, 0], t: [0, 0] }, 51: "rest" });
+  // says yes with his head and his chest, his belly and his paws on the ground
+  const yes = { d: [0, 2, 0], c: [7, 0, 0], h: [20, 0, 0], n: [0, 4, -4] }, up = { d: [0, 0, 0], c: [-7, 0, 0], h: [-12, 0, 0], n: [0, 0, 0] };
+  o[22] = act({ N: 21, sounds: like(22, 21) }, { 1: "rest", 4: up, 8: yes, 12: up, 16: yes, 21: "rest" });
+  // pushes with both paws on what is ahead, a heave in each half of the cycle
+  const HEAVE = [0, 0, 0, 48, 96, 108, 120, 132];       // how far, as Patamon: what he pushes moves with him
+  const push = { r: [-6, 0, 0], c: [-10, 0, 0], h: [4, 0, 0], w: 1, a: [0, 4, -12], u: [0.12, 0.1, -1], g: [0.05, -0.97, -0.2], p: [0, -0.2, 0.97], t: [0, 0] }, heave = { r: [0, 0, 0], c: [2, 0, 0], h: [6, 0, 0], u: [0.12, -0.1, -1], t: [-8, 0] };
+  o[27] = act({ N: 17, loops: [{ s: 1, e: 17, c: 255 }], sounds: like(27, 17), go: (f) => -HEAVE[(f - 1) % 8] - 144 * Math.floor((f - 1) / 8) }, { 1: push, 5: heave, 9: push, 13: heave, 17: push });
+  // the attacks: `release` is the frame on which the effect leaves. With the head: he draws back over his hips and throws the chest and
+  // the head forward, the four paws where they are
+  const BACK_UP = { r: [-10, 0, 0], c: [-20, 0, 0], h: [-12, 0, 0], t: [6, 0] }, SPIT = { r: [0, 0, 0], d: [0, 0, -8], c: [9, 0, 0], h: [2, 0, 0], n: [0, 2, -8], t: [-14, 0] }, sounds = (k) => [{ f: 4, s: 0x436 }, { f: release[k] - 1, s: 0x437 }];
+  o[46] = act({ N: 40, sounds: sounds(46) }, { 1: "rest", 6: { c: [6, 0, 0], h: [6, 0, 0] }, 14: BACK_UP, 17: BACK_UP, 20: SPIT, 30: { ...SPIT, c: [7, 0, 0] }, 40: "rest" });
+  o[49] = act({ N: 40, sounds: sounds(49) }, { 1: "rest", 6: { c: [4, 0, 0], h: [12, 0, 0] }, 12: BACK_UP, 16: { ...BACK_UP, h: [-14, 0, 7] }, 20: { ...BACK_UP, h: [-14, 0, -7] }, 23: SPIT, 32: { ...SPIT, c: [7, 0, 0] }, 40: "rest" });
+  // with the paws: sitting on his hips he lifts them and throws them forward together, the claws ahead and the palms facing each other
+  const LIFT = { ...SEAL, h: [16, 0, 0], w: 1, u: [0.6, -0.3, -0.75], g: [0.35, -0.9, -0.25], p: [0, -0.3, 0.95] }, THROW = { r: [-8, 0, 0], c: [-12, 0, 0], h: [14, 0, 0], u: [0.1, 0.1, -1], g: [-0.05, -0.1, -1], p: [-1, 0, 0.05], t: [-12, 0] };
+  for (const k of [47, 48]) o[k] = act({ N: 40, sounds: sounds(k) }, { 1: "rest", 6: LIFT, [release[k] - 3]: LIFT, [release[k]]: THROW, 28: { ...THROW, c: [-14, 0, 0], w: 1 }, 36: { w: 0 }, 40: "rest" });
   // claps like a seal, sitting up
   const claps = [9, 13, 17, 21, 25], clap = { 1: "rest", 6: { ...SEAL, ...APART } };
   for (const f of claps) { clap[f] = { ...CLAP, h: [22, 0, 0] }; clap[f + 2] = { u: APART.u, g: APART.g, p: APART.p, h: [28, 0, f % 8 === 1 ? 7 : -7] }; }

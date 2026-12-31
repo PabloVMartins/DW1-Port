@@ -112,9 +112,8 @@ export async function shape({ dcb, dw1, dw2 }) {
   const take = (id, N, keys) => cut(w, w.clips.findIndex((c) => c.id === id), N, keys), whole = (id, N) => take(id, N, [[1, 0], [N, w.clips.find((c) => c.id === id).n - 1]]);
   const W2 = {
     0: whole(0, 2), 44: take(90, 24, [[1, 0], [24, 28]]),
-    // attacks: he draws back and strikes with the head (50: at 46; 70: at 45) or lifts the arms (80: at 57) on the frame of the effect
-    46: take(50, 40, [[1, 0], [16, 39], [20, 46], [30, 52], [40, 72]]), 47: take(80, 40, [[1, 24], [13, 57], [28, 60], [40, 69]]), 48: take(80, 40, [[1, 24], [11, 57], [28, 60], [40, 69]]),
-    49: take(50, 40, [[1, 0], [10, 30], [19, 40], [23, 46], [32, 52], [40, 72]]), 50: take(70, 40, [[1, 16], [12, 39], [16, 45], [27, 52], [40, 67]])
+    // Ice Statue: he draws back and strikes with the head on the frame of the effect (70: at 45); the other attacks are in gomamon_moves.js
+    50: take(70, 40, [[1, 16], [12, 39], [16, 45], [27, 52], [40, 67]])
   };
   const keys = Object.keys(W2), q = convert(w, Object.fromEntries(keys.map((k, i) => [i, { frames: W2[k] }])), { scale: WORLD2.scale });
   const H = A.load(q.mmd, q.sk), guard = { r: rest.r[1], l: rest.l[1] };
@@ -124,7 +123,7 @@ export async function shape({ dcb, dw1, dw2 }) {
     const c = low(M, A.transfer(M, H, WORLD2.map, H.clips[i], 1), rest, 1, false);
     out[k] = { ...join(M, c, guard, 3, 6, false), sounds: [{ f: 4, s: 0x436 }, { f: RELEASE[k] - 1, s: 0x437 }] };
   });
-  Object.assign(out, moves(M, guard, rest, like));
+  Object.assign(out, moves(M, guard, rest, like, RELEASE));
   // getting up starts where the defeat ends, and also ends the blow from the front. The mane may go into the ground, as it is under him
   const ref = (c, f) => ({ r: c.r[f], l: c.l[f] }), up = low(M, A.transfer(M, H, WORLD2.map, H.clips[keys.indexOf("44")], 1), rest, 1, true);
   out[44] = { ...low(M, join(M, join(M, up, guard, 0, 5, false), ref(out[43], 30), 6, 0, false), rest, 1, true), sounds: like(44, 24) };
