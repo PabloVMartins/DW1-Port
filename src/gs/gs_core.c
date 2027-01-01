@@ -230,7 +230,9 @@ void GsSetDrawBuffClip(void)
 /* 0x80097C98 */
 void GsSwapDispBuff(void)
 {
+    extern uint32_t dw_pgxp_pass;
     int i = PSDIDX;
+    dw_pgxp_pass++;
     GsDISPENV.disp.x = OFSX(i);
     GsDISPENV.disp.y = OFSY(i);
     GS_TRACE(GS_TR_PUTDISPENV, &GsDISPENV, 0);

@@ -181,8 +181,12 @@ static void push_sxy(int32_t sx, int32_t sy, int ok, float fx, float fy, float f
 
 /* ---------- geometry precision: address -> position-with-fraction table ---------- */
 int dw_pgxp_enabled, dw_pgxp_draw, dw_gs_model;
-typedef struct { uint32_t addr, val; float x, y, z; uint32_t id; } PgxpEnt;
+typedef struct { uint32_t addr, val; float x, y, z; uint32_t id, pass; } PgxpEnt;
 uint32_t dw_pgxp_frame;   /* incremented for every frame shown (+2) */
+/* Which drawing of the scene is being built: +1 when the buffers are swapped (the list just built is sent to the GPU right
+   after), +2 when it is thrown away. A position only counts for the list it was made for: the next ones use the same
+   addresses again, and something standing still where another one passed would take its fraction and shake. */
+uint32_t dw_pgxp_pass;
 
 /* vertex identity: source address + how many times it was already projected in this
    frame (the same source vertex can be used by several objects) */
@@ -243,7 +247,7 @@ void dw_pgxp_st(uintptr_t addr, int reg)
         PgxpEnt *e = &pgxp_tab[((uint32_t)addr >> 2) & ((1u << PGXP_BITS) - 1)];
         if (G->sxy_ok[k] && G->sxy_i[k] == (int32_t)v) {
             e->addr = (uint32_t)addr; e->val = v; e->x = G->sxy_fx[k]; e->y = G->sxy_fy[k]; e->z = dw_gs_model ? G->sxy_fz[k] : 0;
-            e->id = G->sxy_id[k];
+            e->id = G->sxy_id[k]; e->pass = dw_pgxp_pass;
         } else if (e->addr == (uint32_t)addr) e->addr = 0;
     }
 }
@@ -259,7 +263,7 @@ void dw_pgxp_move(const void *addr, uint32_t old, uint32_t val, float x, float y
     e = &pgxp_tab[((uint32_t)(uintptr_t)addr >> 2) & ((1u << PGXP_BITS) - 1)];
     /* not a vertex projected by the GTE (2D drawing): z = -1 */
     if (e->addr != (uint32_t)(uintptr_t)addr || e->val != old) { e->addr = (uint32_t)(uintptr_t)addr; e->z = -1; e->id = 0; }
-    e->val = val; e->x = x; e->y = y;
+    e->val = val; e->x = x; e->y = y; e->pass = dw_pgxp_pass;
 }
 
 void dw_pgxp_cp(void *dst, const void *src)
@@ -271,7 +275,7 @@ void dw_pgxp_cp(void *dst, const void *src)
     if (!pgxp_tab) return;
     {
         PgxpEnt *e = &pgxp_tab[((uint32_t)(uintptr_t)dst >> 2) & ((1u << PGXP_BITS) - 1)];
-        if (dw_pgxp_lookup_id(src, v, &x, &y, &z, &id)) { e->addr = (uint32_t)(uintptr_t)dst; e->val = v; e->x = x; e->y = y; e->z = z; e->id = id; }
+        if (dw_pgxp_lookup_id(src, v, &x, &y, &z, &id)) { e->addr = (uint32_t)(uintptr_t)dst; e->val = v; e->x = x; e->y = y; e->z = z; e->id = id; e->pass = dw_pgxp_pass; }
         else if (e->addr == (uint32_t)(uintptr_t)dst) e->addr = 0;
     }
 }
@@ -300,7 +304,7 @@ int dw_pgxp_lookup_id(const void *addr, uint32_t val, float *fx, float *fy, floa
     const PgxpEnt *e;
     if (!pgxp_tab) return 0;
     e = &pgxp_tab[((uint32_t)(uintptr_t)addr >> 2) & ((1u << PGXP_BITS) - 1)];
-    if (e->addr != (uint32_t)(uintptr_t)addr || e->val != val) return 0;
+    if (e->addr != (uint32_t)(uintptr_t)addr || e->val != val || dw_pgxp_pass - e->pass > 1u) return 0;
     *fx = e->x; *fy = e->y; *fz = e->z; *id = e->id;
     return 1;
 }
