@@ -25,7 +25,7 @@
  *              (the ones with the set 0 of VLALL.VHB, as Koromon, only in battle: the daily one must come in a file)
  *   radius, height, type, level (1..6), special (up to 3), weight
  *   moves      up to 16 techniques; the first uses animation 46, the second 47...
- *   finisher.bin   (a file) the scene of the finisher_effect 9, made by converter/lib/scene.js
+ *   finisher.bin   (a file) the scene of the finisher_effect 9 or 10, made by converter/lib/scene.js
  *   finisher, finisher_effect, finisher_power, finisher_reach   its own finisher (finishers.c); 200 in `moves` stands for it
  *   gains      hp, mp, offense, defense, speed, brains gained when evolving into it
  *   mouth      bone, x, y, z: origin of the techniques that `body` has no entry for

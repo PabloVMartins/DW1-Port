@@ -44,7 +44,10 @@ class Effect {                                                    // effect_obje
     const g = (n) => run.r[R[n]], v = (n) => ["x", "y", "z"].map((a) => g(`${n}.${a}`));
     Object.assign(this, { rand: run.rand, p: v("pos").map(s16), q: v("pos2").map(s16), rot0: v("rot").map(s16), drot: v("rot2").map(s16), arot: v("rotAccel").map(s16), s0: v("scale"), s1: v("scale2"), ds: v("scaleStep"), t: 0, count: 0, fade: 0, b: s16(g("brightness")) });
     for (const n of ["moveSpeed", "moveAccel", "period", "fadeMode", "speed", "mode", "wavePhase", "waveAmplitude", "waveFreq", "target"]) this[n] = s16(g(n));
-    if (this.mode < 69 || this.mode > 72 || this.mode === 71 || this.target >= 0) throw new Error(`script: movement ${this.mode}`);
+    const on = this.target, source = s16(g("source"));
+    if (this.mode < 69 || this.mode > 72 || this.mode === 71 || on >= 0 && source !== -1 && (source || on || !run.head)) throw new Error(`script: movement ${this.mode}`);
+    // what it hangs from: nothing, another effect, or the body of the attacker
+    if (on >= 0) this.parent = source ? run.fx[on].e : { frame: () => run.head(run.f) };
     const d = this.q.map((x, i) => x - this.p[i]), n = Math.hypot(...d);
     this.dir = d.map((x) => n ? x / n : 0);
     this.pos = [...this.p]; this.rot = [...this.rot0]; this.scale = [...this.s0];
@@ -62,9 +65,16 @@ class Effect {                                                    // effect_obje
     this.t++;
     if (this.period && !this.ended && this.period < this.count++) { this.ended = 1; this.fadeMode = 2; this.speed = -Math.abs(this.speed); }
   }
+  // its axes and its place in the world, also when it hangs from something
+  frame() {
+    const m = scaled(turn(...this.rot), this.scale), o = this.parent?.frame();
+    return o ? { m: mul(o.m, m), pos: at(o.m, o.pos, this.pos) } : { m, pos: this.pos };
+  }
   glow() {
     let b = this.b;
-    if (this.fadeMode === 2) b += this.speed;
+    if (this.fadeMode === 1) b = this.scale[0] > 4096 ? 256 - (this.scale[0] - 4096) / 16 : this.scale[0] / 16;
+    else if (this.fadeMode === 4) { b += this.fade ? -this.speed : this.speed; if (b > 256) this.fade = 1; else if (b < 0) this.fade = 0; }
+    else if (this.fadeMode === 2) b += this.speed;
     else if (this.fadeMode === 3) { if (!this.fade) { b += this.speed; if (b > 256) { b = 256; this.fade = 1; } } else if (this.fade === 1) { b -= this.speed; if (b < 0) { b = 0; this.fade = 2; } } }
     else if (this.fadeMode) throw new Error(`script: fade ${this.fadeMode}`);
     return this.b = Math.max(0, Math.min(256, b));
@@ -79,7 +89,7 @@ class Ring extends Effect {
     this.face = g("flags") & 1;
     this.shape = run.out.ring([g("count"), i, i + div((o - i) * m, 100), o, ...[0, 1, 2].flatMap((k) => color(run, k))]);
   }
-  tick(show) { this.move(); if (this.glow()) show({ kind: 1, face: this.face, what: this.shape, b: this.b, pos: this.pos, rot: this.rot, scale: this.scale[0] }); }
+  tick(show) { this.move(); if (this.glow()) show({ kind: 1, face: this.face, what: this.shape, b: this.b, pos: this.frame().pos, rot: this.rot, scale: this.scale[0], tall: this.scale[1] }); }
 }
 class Sprite extends Effect {
   constructor(run) {
@@ -95,7 +105,7 @@ class Sprite extends Effect {
     const s = this.sheet;
     if (this.i < 0) return;
     if (++this.timer >= s.ticks[this.i]) { this.timer -= s.ticks[this.i]; if (++this.i >= s.ticks.length && (this.i = s.loop) < 0) return; }
-    show({ kind: 0, face: this.face, what: s.first + this.i, b: this.b, pos: this.pos, rot: this.rot, scale: this.scale[0] });
+    show({ kind: 0, face: this.face, what: s.first + this.i, b: this.b, pos: this.pos, rot: this.rot, scale: this.scale[0], tall: this.scale[1] });
   }
 }
 class Streaks extends Effect {                                    // effect_prims.c
@@ -120,14 +130,17 @@ class Streaks extends Effect {                                    // effect_prim
     this.frame++;
   }
 }
+// one key for models without a movement: 32 pieces at rest, one after the other (turn, hidden, place, 0, size, 0)
+const STILL = (() => { const b = new Uint8Array(776), v = view(b); v.setUint32(0, 1, true); v.setInt16(4, 1, true); for (let i = 0; i < 32; i++) for (let j = 8; j < 11; j++) v.setInt16(8 + i * 24 + j * 2, 4096, true); return b; })();
 class Mesh extends Effect {                                       // sug_model_effect.c, model_anim.c
   constructor(run) {
     super(run);
-    const id = run.r[R.id], a = run.pak.find((c) => c.t === ANIM && c.s === id).b, v = view(a);
+    const id = run.r[R.id], still = s16(run.r[R.anim]) < 0, a = still ? STILL : run.pak.find((c) => c.t === ANIM && c.s === id).b, v = view(a);
     if (run.r[R.allBones] || run.r[R.modelTexAnimId] >= 0) throw new Error("script: kind of model");
     // the effects have their keys as they are, the Digimon compressed
     this.keys = a.length === 4 + 772 * v.getUint32(0, true) ? v : view(unpack(a));
     this.mesh = run.out.mesh(run.pak, id, run.moved);
+    this.still = still;
     this.n = this.mesh.rest.length;
     this.k = 0; this.now = this.key(0); this.on = false;
     this.next(true);
@@ -141,15 +154,17 @@ class Mesh extends Effect {                                       // sug_model_e
     this.vel = key.v.map((b, i) => b.map((x, j) => (x - this.now.v[i][j]) / key.frames));
   }
   tick(show) {
-    if (this.on && this.timer >= 0) { if (--this.timer <= 0) this.next(false); if (this.timer >= 0) this.now.v = this.now.v.map((b, i) => b.map((x, j) => x + this.vel[i][j])); }
+    if (this.on && this.timer >= 0 && !this.still) { if (--this.timer <= 0) this.next(false); if (this.timer >= 0) this.now.v = this.now.v.map((b, i) => b.map((x, j) => x + this.vel[i][j])); }
     this.on = true;
     const b = this.glow();
     this.move();
     if (!b || this.timer < 0) return;                              // at the end of its movement it is out of the picture
+    const all = this.parent && this.frame();
     this.mesh.rest.forEach((rest, i) => {
       if (this.hide[i]) return;
+      if (all) { show({ kind: 4, what: this.mesh.first + i, b, m: all.m, pos: at(all.m, all.pos, rest), slot: this.slot }); return; }
       const v = this.now.v[i], m = mul(turn(...this.rot), scaled(turn(v[0], v[1], v[2], true), v.slice(6)));
-      show({ kind: 4, what: this.mesh.first + i, b, m, pos: at(turn(...this.rot), this.pos, [0, 1, 2].map((k) => v[3 + k] + rest[k])) });
+      show({ kind: 4, what: this.mesh.first + i, b, m, pos: at(turn(...this.rot), this.pos, [0, 1, 2].map((k) => v[3 + k] + rest[k])), slot: this.slot });
     });
   }
 }
@@ -157,8 +172,8 @@ const KINDS = { 13: Ring, 15: Mesh, 16: Sprite, 17: Streaks };
 
 /* one script, from the first frame to the last thing it shows; frames[f] = what is drawn, sounds = [frame, voice, sound] */
 class Run {
-  constructor(out, code, pak, rand, frames, models) {
-    Object.assign(this, { models, out, code: decode(code), pak, rand, pc: 0, wait: 0, r: new Int32Array(0x1CC), fx: [], sprites: {}, frames: [], sounds: [], moved: {} });
+  constructor(out, code, pak, rand, frames, models, { head, skip = [] } = {}) {
+    Object.assign(this, { models, head, skip_: skip, out, code: decode(code), pak, rand, pc: 0, wait: 0, r: new Int32Array(0x1CC), fx: [], sprites: {}, frames: [], sounds: [], moved: {} });
     this.step();
     for (let f = 0; f < frames; f++) {
       const list = [];
@@ -189,12 +204,18 @@ class Run {
     switch (id) {
       case 1110: if (!this.free) { if (this.r[0] !== -1) return false; this.free = true; } this.wait = Math.max(0, x[0] - 1); return true;
       case 1108: if (this.fx[x[0]]) this.fx[x[0]].on = true; return false;
+      case 1109: if (this.fx[x[0]]) this.fx[x[0]].on = false; return false;
+      case 1103: this.sounds.push([this.f, this.sounds.length % 4, x[0]]); return false;      // without a voice of its own
+      case 1201: this.r[1] = div(Math.round(sin(x[1]) * 4096) * x[0], 4096); return false;
+      case 1202: this.r[1] = div(Math.round(cos(x[1]) * 4096) * x[0], 4096); return false;
+      case 1007: case 1008: return false;                         // the movement of the Digimon stops and goes on
       case 1203: this.sounds.push([this.f, x[0], x[1]]); return false;
       case 1200: if (x[1] === 3) return false;                    // the light of the scene: the one of the game stays
         if (x[1] === 0) return false;                             // the picture turning white: left out, it hides the battle
         if (x[1] === 15 && !this.models) return false;
+        if (this.skip_.includes(x[0])) return false;
         if (!KINDS[x[1]]) throw new Error(`script: effect ${x[1]}`);
-        this.fx[x[0]] = { e: new KINDS[x[1]](this), on: false }; return false;
+        this.fx[x[0]] = { e: new KINDS[x[1]](this), on: false }; this.fx[x[0]].e.slot = x[0]; return false;
       case 1300: this.sprites[x[0]] = this.out.sheet(this.pak, x[0]); return false;
       case 1100: case 1102: case 1114: case 1116: return false;   // textures of the Digimon, its animation, the camera
     }
@@ -216,16 +237,22 @@ function tims(b) {
   return out;
 }
 class Out {
-  constructor() { Object.assign(this, { images: [], pieces: [], sprites: [], rings: [], rows: 0, room: [] }); }
+  constructor() { Object.assign(this, { images: [], pieces: [], sprites: [], rings: [], rows: 0, room: [], taken: [] }); }
   // returns how the place of a texel and of a palette change: [page, dv, first palette]
   texture(b, y) {
-    const [{ clut, img }] = tims(b), w = img.w, spot = (w <= 48 ? [[64, 0], [64, 56]] : [[0, 0], [0, 128], [64, 128]]).find(([x, v]) => (v & 127) + img.h <= 128 && !this.room.some((r) => r.x === x && v < r.y + r.h && r.y < v + img.h));
+    const same = this.taken.find((t) => t.b.length === b.length && t.b.every((x, i) => x === b[i]));
+    if (same) return same.r;
+    const [{ clut, img }] = tims(b), w = img.w, free = (x, v) => v + img.h <= 256 && x % 64 + w <= 64 && (x < 64 || v >= 128 || w <= 48) && !this.room.some((r) => r.x === x && v < r.y + r.h && r.y < v + img.h);
+    let spot = (w <= 48 ? [[64, 0], [64, 56]] : [[0, 0], [0, 128], [64, 128]]).find(([x, v]) => (v & 127) + img.h <= 128 && !this.room.some((r) => r.x === x && v < r.y + r.h && r.y < v + img.h));
+    for (let i = 0; !spot && i < 512; i++) if (free(i >> 8 ? 64 : 0, i & 255)) spot = [i >> 8 ? 64 : 0, i & 255];
     if (!spot) throw new Error("no room for the textures");
     this.room.push({ x: spot[0], y: spot[1], h: img.h });
     this.images.push({ x: spot[0], y: spot[1], w, h: img.h, px: img.px }, { x: PALETTES[0], y: PALETTES[1] + this.rows, w: 16, h: clut.h, px: clut.px });
     this.rows += clut.h;
     if (PALETTES[1] + this.rows > 128) throw new Error("no room for the palettes");
-    return { page: spot[0] / 64, dv: spot[1] - img.y, row: this.rows - clut.h, y: clut.y };
+    const r = { page: spot[0] / 64, dv: spot[1] - img.y, row: this.rows - clut.h, y: clut.y };
+    this.taken.push({ b, r });
+    return r;
   }
   sheet(pak, id) {
     const b = pak.find((c) => c.t === SPRITE && c.s === id).b, v = view(b), tex = this.texture(pak.find((c) => c.t === TIM && c.s === id).b), n = v.getInt32(20, true), first = this.sprites.length, ticks = [];
@@ -241,7 +268,7 @@ class Out {
     const own = pak.filter((c) => c.s === id && (c.t === MODEL || c.t === TIM)), m = parse("", own), tex = this.texture(own.find((c) => c.t === TIM).b), first = this.pieces.length;
     m.bones.forEach((_, i) => this.pieces.push(m.tris.filter((t) => t.b === i).map((t) => {
       if (!t.uv) throw new Error("mesh: a triangle without a texture");
-      return { p: t.p, uv: t.uv.map(([u, v]) => [u, v + tex.dv]), row: (m.mats[t.m].clut >> 6) - tex.y + tex.row, page: tex.page, c: t.p.map((_2, k) => lit(t.c?.[k] || [128, 128, 128], t.n?.[k])) };
+      return { p: t.p, uv: t.uv.map(([u, v]) => [u, v + tex.dv]), row: (m.mats[t.m].clut >> 6) - tex.y + tex.row, page: tex.page, blend: m.mats[t.m].abr + 1, c: t.p.map((_2, k) => lit(t.c?.[k] || [128, 128, 128], t.n?.[k])) };
     })));
     if (m.bones.some((b) => b.parent >= 0)) throw new Error("mesh: loose pieces expected");
     return { first, rest: m.rest };
@@ -281,25 +308,35 @@ function sound(pak, number) {
    In the disc the models leap past the camera and come back, in the script of the target, from another side. Here the battle has only one
    picture, so each one goes straight from where it is to the target: `leaps` = [first frame, frame of the hit, x, y from the middle of
    the target] for each model. `splash` = how much further away the sprites of the attacker's script are; `burst` = how much nearer the ones of the target's, which
-   in the disc is hit from behind */
-export async function scene(dcb, { model, cast, hit, from, join, last, strike, leaps, splash, burst }) {
+   in the disc is hit from behind.
+   For things that are not fish: `stiff`: they do not swim, fly in a straight line, and what is stretched in the disc is stretched here;
+   `leaping` and `trails`: slots of the script of the attacker with what flies, one for each of `leaps`, and with what each one draws
+   behind it; `skip`: slots of the script of the target left out (there they arrive a second time); `head(frame)`: place and axes of the body
+   of the attacker, for what hangs from it; `late`: nothing of the attacker's script is seen before the first thing flies; `lower`: how much
+   lower than in the disc it is then */
+export async function scene(dcb, { model, cast, hit, from, join, last, strike, leaps, splash, burst, stiff, leaping, trails, skip, late, lower = 0, head }) {
   const drive = (n) => drv(dcb.disc, dcb.disc.find(new RegExp(`(^|/)${n}\\.DRV$`))), pak = async (d, n) => chunks(await [...d].find(([k]) => k === n)[1].get());
   const E = await drive("E"), body = await pak(await drive("F"), `${String(model).padStart(3, "0")}.PAK`), bank = await pak(await drive("A"), "SE0.PAK");
   const out = new Out();
   let seed = 1;
   const rand = (n) => { seed = Math.imul(seed, 1103515245) + 12345 | 0; n = Math.abs(n); return n ? (seed >>> 16 & 32767) % n : 0; };
-  const script = async (n, frames, models) => new Run(out, body.find((c) => c.t === SCRIPT && c.s === n).b, await pak(E, `${n}.PAK`), rand, frames, models);
-  const one = await script(cast, join + 40, true), two = await script(hit, last, false), frames = Array.from({ length: join + last }, () => []);
+  const script = async (n, frames, models, more) => new Run(out, body.find((c) => c.t === SCRIPT && c.s === n).b, await pak(E, `${n}.PAK`), rand, frames, models, more);
+  const one = await script(cast, join + 40, true, { head }), two = await script(hit, last, !!stiff, { skip }), frames = Array.from({ length: join + last }, () => []);
   // the pool fades while the target is hit: in the original the picture simply changes
-  const GONE = 5, still = leaps.map(([f], i) => one.frames[f - 1].find((x) => x.kind === 4 && x.what === i));
+  const GONE = 5, TAIL = -100, still = leaps.map(([f], i) => one.frames[f - 1].find((x) => x.kind === 4 && (leaping ? x.slot === leaping[i] : x.what === i)));
   leaps.forEach(([a, b, x, y], i) => {
     for (let f = a; f < b + GONE; f++) {                           // it grows a little on the way and goes into the target
       const u = Math.min(1, (f - a + 1) / (b - a)), m = still[i].m, size = Math.hypot(m[0], m[3], m[6]) * (1 + 0.3 * u) * (f < b ? 1 : 1 - (f - b) / GONE);
-      frames[f].push({ kind: 3, side: 0, what: i, v: [...still[i].pos, size * 4096, x, y, u * 4096, ...[2, 5, 8].map((k) => -m[k] / Math.hypot(m[2], m[5], m[8]) * 4096)] });
+      const v = [still[i].pos[0], still[i].pos[1] + lower, still[i].pos[2], size * 4096, x, y, u * 4096, ...[2, 5, 8].map((k) => -m[k] / Math.hypot(m[2], m[5], m[8]) * 4096)];
+      frames[f].push({ kind: 3, side: 0, what: still[i].what, v });
+      const tail = trails && one.frames[f].find((e) => e.kind === 4 && e.slot === trails[i]);
+      if (tail) { const long = (e, k) => Math.hypot(e.m[k], e.m[k + 3], e.m[k + 6]); frames[f].push({ kind: 3, side: 0, what: tail.what, b: tail.b, v: [...v, long(tail, 2) / long(tail, 0) * 4096, TAIL] }); }
     }
   });
   one.frames.forEach((l, f) => l.forEach((x) => {
-    if (x.kind === 4 && f >= leaps[x.what][0]) return;
+    if (late && f < leaps[0][0]) return;
+    if (lower) x = { ...x, ...(x.pos && { pos: [x.pos[0], x.pos[1] + lower, x.pos[2]] }) };
+    if (x.kind === 4 && (leaping ? [...leaping, ...trails].includes(x.slot) && f >= leaps[0][0] : f >= leaps[x.what][0])) return;
     if (x.kind === 0) x = { ...x, pos: [x.pos[0], x.pos[1], x.pos[2] - splash] };
     const k = f < join ? 1 : 1 - (f - join) / 40; frames[f].push({ ...x, side: 0, b: Math.round((x.b ?? 256) * k) });
   }));
@@ -308,9 +345,9 @@ export async function scene(dcb, { model, cast, hit, from, join, last, strike, l
   const w = [], u8 = (...v) => v.forEach((x) => w.push(x & 255)), i16 = (...v) => v.forEach((x) => { x = Math.max(-32768, Math.min(65535, Math.round(x))); u8(x, x >> 8); }), i32 = (x) => i16(x & 65535, x >>> 16), even = () => { while (w.length & 3) w.push(0); };
   const S = numbers.map((n) => sound(bank, n));
   // DWF1, then: frames, start, hit, how many of each; the lists come in the same order
-  u8(68, 87, 70, 49); i16(frames.length, from, join + strike, out.images.length, out.pieces.length, out.sprites.length, out.rings.length, S.length, heard.length, 0);
+  u8(68, 87, 70, 49); i16(frames.length, from, join + strike, out.images.length, out.pieces.length, out.sprites.length, out.rings.length, S.length, heard.length, stiff ? 1 : 0);
   for (const g of out.images) { i16(g.x, g.y, g.w, g.h); u8(...g.px); even(); }
-  for (const p of out.pieces) { i32(p.length); for (const t of p) { i16(...t.p.flat()); u8(...t.uv.flat(), t.page, t.row, ...t.c.flat(), 0); even(); } }
+  for (const p of out.pieces) { i32(p.length); for (const t of p) { i16(...t.p.flat()); u8(...t.uv.flat(), t.page, t.row, ...t.c.flat(), t.blend); even(); } }
   for (const s of out.sprites) i16(...s);
   for (const r of out.rings) i16(...r);
   even();
@@ -321,7 +358,7 @@ export async function scene(dcb, { model, cast, hit, from, join, last, strike, l
     i32(l.length);
     for (const x of l) {
       u8(x.kind | x.side << 4 | (x.face || 0) << 5, x.what || 0); i16(x.b ?? 256);
-      const v = x.kind === 4 ? [...x.pos, ...x.m.map((k) => k * 4096)] : x.kind === 2 ? [...x.a, ...x.z, ...x.c] : x.kind === 3 ? x.v : [...x.pos, ...x.rot, x.scale];
+      const v = x.kind === 4 ? [...x.pos, ...x.m.map((k) => k * 4096)] : x.kind === 2 ? [...x.a, ...x.z, ...x.c] : x.kind === 3 ? x.v : [...x.pos, ...x.rot, x.scale, ...(stiff ? [x.tall] : [])];
       i16(...v, ...Array(12 - v.length).fill(0));
     }
   }

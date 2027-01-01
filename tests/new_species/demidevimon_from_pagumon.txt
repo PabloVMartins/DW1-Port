@@ -1,0 +1,27 @@
+# Pagumon evolves to DemiDevimon, who asks for 21 to 31 kg and for MP as the highest attribute (at that weight HP or offense is Goburimon,
+# and offense, speed or brains is Tsukaimon; both come before him in the list and win a tie)
+set videos 0
+set expanded 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+210 0
+do 845 become 194
+panel 900 n 0 7 26 0
+panel 903 n 0 1 9999 0
+panel 905 n 0 2 100 0
+panel 907 n 0 3 100 0
+panel 909 n 0 4 100 0
+panel 911 n 0 5 100 0
+do 915 partner_age 24
+expect 1490 digimon=194
+expect 3400 digimon=195
+end 3410

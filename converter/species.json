@@ -228,7 +228,25 @@
       "PAGUMON_skeleton.bin": "09d96046d71e8fbe48c980d6ff8d877fd972b79c",
       "PAGUMON_daily.VHB": "24e83d9bc6d6d15794dfc6b60671d986c048ce6d",
       "icon.tim": "20d748326d5beda52993a0d25aafd008ac2dc8b5",
-      "digimon.txt": "2d68c18bcc83276aa71ed6bd91aa0443817012f6"
+      "digimon.txt": "1ee926e6a37f6ea144168fa1b41378b5bb1f2517"
+    }
+  },
+  {
+    "number": 195,
+    "name": "DemiDevimon",
+    "recipe": "demidevimon",
+    "discs": [
+      "dcb",
+      "dw2"
+    ],
+    "files": {
+      "DEMIDEVIMON.MMD": "7232cd28892a475febf007323baffce240924918",
+      "DEMIDEVIMON.TIM": "14c93360ab4f403b29ad6148dc5f2fa38ed1b421",
+      "DEMIDEVIMON_skeleton.bin": "a43318c08291d738a92a01a66be8f429103d0b1f",
+      "DEMIDEVIMON_daily.VHB": "24e83d9bc6d6d15794dfc6b60671d986c048ce6d",
+      "icon.tim": "d4e92b228a0ef02d9d486c0214e98b69d66152fb",
+      "finisher.bin": "a64a0e222d8f27c0ec04ab1dc592318d71af0891",
+      "digimon.txt": "66f038725051e1c5dd9a3b752ea12d80774af364"
     }
   }
 ]

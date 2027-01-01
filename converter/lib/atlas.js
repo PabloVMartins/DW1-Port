@@ -67,6 +67,8 @@ function pack(rs, s) {
 // spare: { tri, copies, size: [width, height] }: empty room for versions of a part of the piece of texture of that triangle
 // (an eye that opens and closes), in columns that the game can copy (multiples of 4 pixels). The places come in `eye`:
 // [x, y, width, height], the piece first.
+// A list of { piece: [x, y, width, height], from: [[x, y]...], size }: the versions are on the disc already, each at its place of the
+// same texture. All the triangles inside `piece` share it, a piece and its versions have one palette, and `eye` has the piece and its versions for each one of the list.
 function atlas(m, tris, spare) {
   const tint = (t) => {
     if (!t.c) return null;
@@ -103,7 +105,15 @@ function atlas(m, tris, spare) {
     (flat.get(c) || flat.set(c, []).get(c)).push(i);
   });
   const eyes = [];
-  if (spare) {
+  if (Array.isArray(spare)) for (const { piece: [x, y, w, h], from, size } of spare) {
+    const L = rects.filter((r) => r.x0 >= x && r.y0 >= y && r.x1 < x + w && r.y1 < y + h && r.mt.clut === (rects.find((q) => q.x0 >= x && q.y0 >= y && q.x1 < x + w && q.y1 < y + h).mt.clut));
+    const o = { ...L[0], x0: x, y0: y, x1: x + w - 1, y1: y + h - 1, t: L.flatMap((r) => r.t), align: 4, kin: `versions ${eyes.length}` };
+    for (const r of L) rects.splice(rects.indexOf(r), 1);
+    const all = [o, ...from.map(([a, b]) => ({ ...o, x0: a, y0: b, x1: a + size[0] - 1, y1: b + size[1] - 1, t: [] }))];
+    rects.push(...all);
+    eyes.push(...all);
+  }
+  else if (spare) {
     const o = rects.find((r) => r.t.includes(spare.tri));
     o.align = 4;
     eyes.push(o);
@@ -123,11 +133,11 @@ function atlas(m, tris, spare) {
   }
   let P = [];
   for (const r of rects) {
-    const key = [...r.hist.keys()].sort((a, b) => a - b).join();
+    const key = r.kin ?? [...r.hist.keys()].sort((a, b) => a - b).join();
     const o = P.find((p) => p.key === key);
     if (o) {
       o.r.push(r);
-      r.hist.forEach((w, c) => o.hist.set(c, o.hist.get(c) + w));
+      r.hist.forEach((w, c) => o.hist.set(c, (o.hist.get(c) || 0) + w));
     } else P.push({ key, r: [r], hist: new Map(r.hist) });
   }
   for (const p of P) Object.assign(p, reduce(p.hist));
