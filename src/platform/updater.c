@@ -4,7 +4,10 @@
    the .zip is only used when size and SHA-256 match. The installer inside it then runs in update
    mode (/UPDATE in installer/DigimonWorld.nsi): it waits for the launcher to close, replaces the
    files in the same folder and opens the launcher again. Saves and settings are not touched.
-   Releases without a published SHA-256 are ignored. */
+   Releases without a published SHA-256 are ignored.
+   GitHub answers 60 requests an hour per address without a login. For development, the variable
+   DW_GITHUB_TOKEN_FILE may name a text file with a token of the user's own account (5,000 an hour).
+   It is only sent with the list, never follows a redirect and is never part of the program. */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -344,9 +347,31 @@ static int buf_add(Buf *b, const void *d, size_t k, size_t max)
 
 static void progress(volatile int *pct, size_t got, long total) { if (pct && total > 0) *pct = (int)(got >= (size_t)total ? 100 : got * 100.0 / total); }
 
+/* the token in the file named by DW_GITHUB_TOKEN_FILE; 0 = none, or not a token */
+int dw_update_token(char *out, size_t n)
+{
+    const char *path = getenv("DW_GITHUB_TOKEN_FILE");
+    FILE *f = path && *path ? fopen(path, "rb") : NULL;
+    char t[300];
+    const char *s = t;
+    size_t k;
+    out[0] = 0;
+    if (!f) return 0;
+    k = fread(t, 1, sizeof t - 1, f);
+    fclose(f);
+    t[k] = 0;
+    if (!strncmp(s, "\xEF\xBB\xBF", 3)) s += 3;
+    s += strspn(s, " \t\r\n");
+    k = strspn(s, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_");
+    if (!k || k >= n || s[k + strspn(s + k, " \t\r\n")]) return 0;
+    memcpy(out, s, k);
+    out[k] = 0;
+    return 1;
+}
+
 #ifdef _WIN32
 /* certificates are checked by Windows; a redirect from https to http is refused by default */
-static int http_get(const char *url, size_t max, long total, volatile int *pct, Buf *b)
+static int http_get(const char *url, const char *token, size_t max, long total, volatile int *pct, Buf *b)
 {
     wchar_t wurl[512], host[256], path[512];
     URL_COMPONENTS uc;
@@ -366,6 +391,15 @@ static int http_get(const char *url, size_t max, long total, volatile int *pct, 
     c = WinHttpConnect(s, host, uc.nPort, 0);
     if (!c) goto end;
     r = WinHttpOpenRequest(c, L"GET", path, NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, uc.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0);
+    if (r && token) {   /* the header would go along with a redirect */
+        DWORD off = WINHTTP_DISABLE_REDIRECTS;
+        wchar_t head[320];
+        int i, k = swprintf(head, 320, L"Authorization: Bearer ");
+        for (i = 0; token[i] && k < 319; i++) head[k++] = (wchar_t)token[i];
+        head[k] = 0;
+        if (!WinHttpSetOption(r, WINHTTP_OPTION_DISABLE_FEATURE, &off, sizeof off)
+            || !WinHttpAddRequestHeaders(r, head, (DWORD)-1, WINHTTP_ADDREQ_FLAG_ADD)) goto end;
+    }
     if (!r || !WinHttpSendRequest(r, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) || !WinHttpReceiveResponse(r, NULL)) goto end;
     if (!WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &sz, WINHTTP_NO_HEADER_INDEX) || status != 200) goto end;
     for (;;) {
@@ -384,13 +418,14 @@ end:
 }
 #else
 /* Linux build (tests only): the curl program */
-static int http_get(const char *url, size_t max, long total, volatile int *pct, Buf *b)
+static int http_get(const char *url, const char *token, size_t max, long total, volatile int *pct, Buf *b)
 {
-    char cmd[700], chunk[32768];
+    char cmd[1000], chunk[32768];
     FILE *f;
     size_t k;
     int ok = 1;
-    snprintf(cmd, sizeof cmd, "curl -fsSL --max-time 120 '%s'", url);
+    if (token) snprintf(cmd, sizeof cmd, "curl -fsS --max-time 120 -H 'Authorization: Bearer %s' '%s'", token, url);
+    else snprintf(cmd, sizeof cmd, "curl -fsSL --max-time 120 '%s'", url);
     if (!(f = popen(cmd, "r"))) return 0;
     while ((k = fread(chunk, 1, sizeof chunk, f)) > 0) { if (!buf_add(b, chunk, k, max)) { ok = 0; break; } progress(pct, b->n, total); }
     return pclose(f) == 0 && ok;
@@ -400,8 +435,15 @@ static int http_get(const char *url, size_t max, long total, volatile int *pct, 
 int dw_update_check(const char *current, DwUpdate *u)
 {
     Buf b = { 0 };
-    int r = -1;
-    if (http_get(DW_UPDATE_LIST, MAX_LIST, 0, NULL, &b) && b.n) r = dw_update_parse((char *)b.p, b.n, current, u);
+    char token[256];
+    int r = -1, ok = 0;
+    if (dw_update_token(token, sizeof token)) {
+        ok = http_get(DW_UPDATE_LIST, token, MAX_LIST, 0, NULL, &b);
+        fprintf(stderr, "[update] GitHub token: %s\n", ok ? "used" : "failed, trying without it");
+        if (!ok) b.n = 0;
+    }
+    if (!ok) ok = http_get(DW_UPDATE_LIST, NULL, MAX_LIST, 0, NULL, &b);
+    if (ok && b.n) r = dw_update_parse((char *)b.p, b.n, current, u);
     free(b.p);
     fprintf(stderr, "[update] this version %s, newer: %s\n", current, r > 0 ? u->version : r == 0 ? "none" : "could not check");
     return r;
@@ -416,7 +458,7 @@ int dw_update_fetch(const DwUpdate *u, const char *folder, volatile int *pct, ch
     FILE *f;
     int rc = DW_UP_NETWORK, ok;
     snprintf(url, sizeof url, DW_UPDATE_FILES "/v%s/" ASSET, u->version, u->version);
-    if (http_get(url, MAX_ZIP, u->size, pct, &b)) {
+    if (http_get(url, NULL, MAX_ZIP, u->size, pct, &b)) {
         rc = DW_UP_DAMAGED;
         if (b.n == (size_t)u->size) {
             dw_sha256_hex(b.p, b.n, hex);
