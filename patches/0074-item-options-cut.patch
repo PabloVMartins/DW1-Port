@@ -1,0 +1,71 @@
+# port: the options of an item were cut: the labels of a translation, and the box in widescreen
+--- a/src/main/inventory.c
++++ b/src/main/inventory.c
+@@ -166,6 +166,10 @@
+ /* port: in widescreen the boxes and their two columns are wider (src/platform/menu_pages.c) */
+ void dwInventoryBox(RECT *r);
+ int32_t dwInventoryExtra(void);
++/* port: and the options of an item are as wide as their longest translated label */
++int32_t dwItemOptionExtra(const char *labels, int32_t size);
++int32_t dwItemOptionPlace(const char *labels, int32_t size, int32_t i, int32_t *u, int32_t *v);
++#define OPTION_EXTRA dwItemOptionExtra(ITEM_MENU_LABELS[0], sizeof ITEM_MENU_LABELS[0])
+ 
+ int32_t getItemOptionColor(int32_t mode)
+ {
+@@ -222,7 +226,10 @@
+ 		drawInventoryTextLine(i * 2);
+ 	}
+ 	for (i = 0; i < 4; i++) {
+-		drawString(ITEM_MENU_LABELS[i], 0xc0, i * 12);
++		int32_t u, v; /* port */
++
++		dwItemOptionPlace(ITEM_MENU_LABELS[0], sizeof ITEM_MENU_LABELS[0], i, &u, &v);
++		drawString(ITEM_MENU_LABELS[i], u, v);
+ 	}
+ }
+ 
+@@ -252,7 +259,7 @@
+ 		} else {
+ 			y = UI_BOX_DATA[0].finalPos.y + 0x20 + (row - 6) * 0x12;
+ 		}
+-		setRECT(&finalPos, x, y, 0x3a, 0x54);
++		setRECT(&finalPos, x, y, 0x3a + OPTION_EXTRA, 0x54);
+ 		startX = x - 3;
+ 		startY = UI_BOX_DATA[0].finalPos.y + 7 + (INVENTORY_POINTER / 2 - INVENTORY_TYPE_OFFSET) * 0x12;
+ 		setRECT(&startPos, startX, startY, 0x8a + dwInventoryExtra(), 0x12);
+@@ -667,7 +674,7 @@
+ 		setRECT(&r1, UI_BOX_DATA[2].finalPos.x + UI_BOX_DATA[2].finalPos.w, UI_BOX_DATA[2].finalPos.y, 0x48, 0x42);
+ 		x = UI_BOX_DATA[2].finalPos.x + 9;
+ 		y = UI_BOX_DATA[2].finalPos.y + 6 + ITEM_MENU_SELECTED * 0x12;
+-		setRECT(&r2, x, y, 0x28, 0x10);
++		setRECT(&r2, x, y, 0x28 + OPTION_EXTRA, 0x10);
+ 		createAnimatedUIBox(3, 1, 0, &r1, &r2,
+ 		                    (TickFunction)tickSortOption,
+ 		                    (RenderFunction)renderSortOption);
+@@ -686,11 +693,14 @@
+ 	y = box->finalPos.y + 6 + ITEM_MENU_SELECTED * 0x12;
+ 
+ 	for (i = 0; i < 4; ++i) {
++		int32_t u, v, w; /* port */
++
++		w = dwItemOptionPlace(ITEM_MENU_LABELS[0], sizeof ITEM_MENU_LABELS[0], i, &u, &v);
+ 		renderString(getItemOptionColor(i), x + 3,
+-		             box->finalPos.y + 8 + i * 0x12, 0x24, 0xc,
+-		             0xc0, i * 0xc, 6 - boxId, 1);
++		             box->finalPos.y + 8 + i * 0x12, w, 0xc,
++		             u, v, 6 - boxId, 1);
+ 	}
+-	renderSelectionCursor(x, y, 0x28, 0x10, 6 - boxId);
++	renderSelectionCursor(x, y, 0x28 + OPTION_EXTRA, 0x10, 6 - boxId);
+ }
+ 
+ void tickSortOption(void)
+@@ -738,7 +748,7 @@
+ 		setRECT(&r1, -0x40, -0x26, 0x80, 0x35);
+ 		x = UI_BOX_DATA[2].finalPos.x + 9;
+ 		y = UI_BOX_DATA[2].finalPos.y + 6 + ITEM_MENU_SELECTED * 0x12;
+-		setRECT(&r2, x, y, 0x28, 0x10);
++		setRECT(&r2, x, y, 0x28 + OPTION_EXTRA, 0x10);
+ 		createAnimatedUIBox(3, 1, 0, &r1, &r2,
+ 		                    (TickFunction)tickDropItemConfirmBox,
+ 		                    (RenderFunction)renderDropItemConfirmBox);

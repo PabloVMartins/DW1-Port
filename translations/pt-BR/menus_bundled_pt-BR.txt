@@ -396,11 +396,11 @@ Mover
 
 #8459A7F1
 =
-Ordem
+Ordenar
 
 #108524AC
 =
-Jogar
+Largar
 
 #957FD957
 =

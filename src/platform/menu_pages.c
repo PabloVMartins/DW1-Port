@@ -231,3 +231,35 @@ int32_t dwHelpPicture(int32_t line, int32_t x)
 	end = TEXT + dwHelpWidth(line) + GAP;
 	return end < LAST ? end : LAST;
 }
+
+/* ---- options of an item (patch 0074) ----
+ * The original draws 36 pixels of each label ("Move" is the longest). What the widest translated one needs
+ * more goes to the text, the selector and the box. */
+enum { LABEL = 36, LABEL_COLUMN = 60, LABEL_LONG = 72 };
+
+static int option_width(const char *label)
+{
+	int w = dwStringWidth(dwMenuLookup(label)) + 1;
+	return w < LABEL ? LABEL : w > LABEL_LONG ? LABEL_LONG : w;
+}
+
+int32_t dwItemOptionExtra(const char *labels, int32_t size)
+{
+	int i, most = LABEL;
+	for (i = 0; i < 4; i++) if (option_width(labels + i * size) > most) most = option_width(labels + i * size);
+	return most - LABEL;
+}
+
+/* Where label i is in the text area; returns its width. The column of the original, at the right of the names of
+ * the items, has only 60 pixels: up to two longer labels go to the free end of the line of "Are you sure?". */
+int32_t dwItemOptionPlace(const char *labels, int32_t size, int32_t i, int32_t *u, int32_t *v)
+{
+	int k, before = 0, w = option_width(labels + i * size);
+	for (k = 0; k < i; k++) before += option_width(labels + k * size) > LABEL_COLUMN;
+	if (w > LABEL_COLUMN && before < 2) {
+		*u = 0x6c + before * LABEL_LONG; *v = 0xc0;
+		return w;
+	}
+	*u = 0xc0; *v = i * 12;
+	return w < LABEL_COLUMN ? w : LABEL_COLUMN;
+}

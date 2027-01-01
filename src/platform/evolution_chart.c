@@ -287,8 +287,13 @@ static void render_page(void)
 /* ---- hooks of the player menu (patch 0037) ---- */
 int32_t dwChartOn(void) { return dw_expanded; }
 
-/* a box wider than the screen of the PS1 goes into the margins */
-int32_t dwBoxWide(int32_t box) { return UI_BOX_DATA[box].finalPos.w > 320; }
+/* a box that does not fit in the screen of the PS1 goes into the margins (the options of an item open
+ * over the left column of the wide inventory) */
+int32_t dwBoxWide(int32_t box)
+{
+	RECT *r = &UI_BOX_DATA[box].finalPos;
+	return r->x < -160 || r->x + r->w > 160;
+}
 
 /* width of the box of the chart, and of the other pages of the menus with it (src/platform/menu_pages.c) */
 int dwChartBoxWidth(void)

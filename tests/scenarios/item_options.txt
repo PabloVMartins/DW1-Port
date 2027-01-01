@@ -1,0 +1,29 @@
+# Options of an item in widescreen: the left edge of the box was cut (patch 0074).
+set videos 0
+set widescreen 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+985 0
+do 850 item 38 5
+do 900 teleport 1 0
+1100 10
+1106 0
+1160 40
+1166 0
+1260 40
+1266 0
+# the blue line of the left side, and of the right side with the whole labels of the translation
+lit 1320 49 46 1 70 150
+lit 1320 127 46 1 70 150
+# the last letter of "Ordenar", which does not fit in the column of the original
+lit 1320 111 87 1 6 150
+end 1330
