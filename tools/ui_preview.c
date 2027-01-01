@@ -57,7 +57,7 @@ int main(int argc, char **argv)
         ui.rom[p].title = disc[p][0]; ui.rom[p].serial = disc[p][1];
     }
     if (getenv("UI_MODE")) dw_mode_set(atoi(getenv("UI_MODE")));   /* DW_MODE_* */
-    if (getenv("UI_DISCS")) {   /* 0 = nothing installed, 1 = the game is, 2 = one disc wrong, 3 = installing, 4 = failed */
+    if (getenv("UI_DISCS")) {   /* 0 = nothing installed, 1 = the game is, 2 = one disc wrong, 3 = installing, 4 = failed, 5 = still looking */
         int st = atoi(getenv("UI_DISCS"));
         ui.data_ok = st > 0; ui.species_ok = 0;
         if (st > 1) for (p = 0; p < 4; p++) {
@@ -67,6 +67,7 @@ int main(int argc, char **argv)
         if (st == 2) { ui.rom_focus = 1; ui.sel = 20; ui.caret = 40; }
         if (st == 3) { ui.installing = 1; ui.inst_pct = 43; }
         if (st == 4) ui.inst_err = 5;
+        if (st == 5) { ui.checking = 1; for (p = 0; p < 4; p++) ui.rom[p].state = 4; }
     }
     if (getenv("UI_UPDATE")) {   /* UP_* state of the updates */
         ui.up_state = atoi(getenv("UI_UPDATE")); ui.up_pct = 43; ui.up_err = 1;

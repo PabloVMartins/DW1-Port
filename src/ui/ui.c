@@ -543,7 +543,10 @@ static const char *fit_tail(int f, float size, const char *s, float w)
 }
 
 /* what the chosen mode still needs before the game can start */
-static int must_install(const Ui *ui) { return !ui->data_ok || (dw_cfg.new_species && !ui->species_ok); }
+static int must_install(const Ui *ui) { return !ui->data_ok || (dw_cfg.new_species && !ui->species_ok && !ui->checking); }
+
+/* the chosen mode needs the new Digimon, and it is not known yet whether they are there */
+static int must_wait(const Ui *ui) { return ui->data_ok && dw_cfg.new_species && ui->checking; }
 
 /* the discs of the next thing to install are all there: the game first, then the new Digimon */
 static int can_install(const Ui *ui)
@@ -551,7 +554,7 @@ static int can_install(const Ui *ui)
     int i;
     if (ui->installing || !ui->nrom) return 0;
     if (!ui->data_ok) return ui->rom[0].state == 1;
-    if (ui->species_ok) return 0;
+    if (ui->species_ok || ui->checking) return 0;
     for (i = 1; i < ui->nrom; i++) if (ui->rom[i].state != 1) return 0;
     return 1;
 }
@@ -584,6 +587,9 @@ static int install_box(const Ui *ui, float y, const char *btn)
     else if (!ui->data_ok) {
         t = T("Falta instalar o jogo", "The game still needs to be installed");
         d = T("Indique o disco de Digimon World. É feito uma vez só.", "Point to the Digimon World disc. It is done only once.");
+    } else if (ui->checking) {
+        t = T("Conferindo os arquivos...", "Checking the files...");
+        d = T("Em um disco lento, pode levar alguns segundos.", "On a slow disk, it may take a few seconds.");
     } else if (!ui->species_ok) {
         t = need ? T("Falta montar os Digimon novos", "The new Digimon still need to be built") : T("Digimon novos: só para o modo Ascension", "New Digimon: only for the Ascension mode");
         d = T("Eles são feitos a partir dos seus outros discos, uma vez só.", "They are made from your other discs, only once.");
@@ -697,7 +703,8 @@ static void page_files(Ui *ui, float y)
         snprintf(s, sizeof s, "%s  ·  %s", ui->rom[i].title, ui->rom[i].serial);
         w = text(F_BOLD, 14, MAIN_X, y + 22, C_TEXT, 0, s);
         text(F_REG, 12, MAIN_X + w + 12, y + 22, C_DIM, 0, i ? T("Digimon novos", "new Digimon") : T("o jogo", "the game"));
-        if (st == 1) { m = ok ? T("Instalado", "Installed") : T("Disco reconhecido", "Disc recognized"); c = C_GREEN; }
+        if (st == 4) m = T("Conferindo...", "Checking...");
+        else if (st == 1) { m = ok ? T("Instalado", "Installed") : T("Disco reconhecido", "Disc recognized"); c = C_GREEN; }
         else if (ok) { m = st ? T("Já instalado (este arquivo não serve)", "Already installed (this file is not usable)") : T("Instalado", "Installed"); c = st ? C_MUTED : C_GREEN; }
         else if (st == 2) { m = T("Não consegui abrir este arquivo", "Could not open this file"); c = C_RED; }
         else if (st == 3) { snprintf(s, sizeof s, T("Não é o disco certo (%s)", "Not the right disc (%s)"), ui->rom[i].serial); m = s; c = C_RED; }
@@ -1250,8 +1257,9 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
                 else ui->page = UI_PAGE_FILES;
             }
         } else {
-        int off = ui->up_state == UP_DOWNLOADING;   /* the update is about to close the launcher */
-        float w = off ? 190 : 146, mx = bx + w + 3, tx = bx + w / 2 - (ptext(2, 0, 0, 0, 0, T("Jogar", "Play"), 0) + 22) / 2;   /* Play and, beside it, the button of the other ways to play */
+        int wait = must_wait(ui), off = wait || ui->up_state == UP_DOWNLOADING;   /* the update is about to close the launcher */
+        const char *lb = wait ? T("Aguarde", "Wait") : T("Jogar", "Play");
+        float w = off ? 190 : 146, mx = bx + w + 3, tx = bx + w / 2 - (ptext(2, 0, 0, 0, 0, lb, 0) + 22) / 2;   /* Play and, beside it, the button of the other ways to play */
         if (off) rrect(bx, by, w, 42, 10, C_PANEL2, 255);
         else {
             int hm = hover(mx, by, 41, 42) || menu;
@@ -1263,14 +1271,14 @@ void ui_frame(Ui *ui, uint32_t *fb, int fw, int fh, float scale, const UiInput *
             if (clicked(mx, by, 41, 42)) ui->more = 1;
         }
         tri(tx, by + 14, tx, by + 28, tx + 12, by + 21, off ? C_DIM : C_DARK);
-        ptext(2, tx + 22, by + 28, off ? C_DIM : C_DARK, 0, T("Jogar", "Play"), 1);
-        if (clicked(bx, by, w, 42)) ui->action = UI_PLAY;
+        ptext(2, tx + 22, by + 28, off ? C_DIM : C_DARK, 0, lb, 1);
+        if (!off && clicked(bx, by, w, 42)) ui->action = UI_PLAY;
         }
     }
     if (was_focus >= 0) {   /* the path field has the keyboard */
         if (in->key_enter || in->key_esc) ui->rom_focus = -1;
     } else if (!was_capturing) {
-        if (!must_install(ui) && (in->key_enter || in->pad_start)) ui->action = UI_PLAY;
+        if (!must_install(ui) && !must_wait(ui) && (in->key_enter || in->pad_start)) ui->action = UI_PLAY;
         else if (must_install(ui) && in->key_enter && can_install(ui)) ui->action = UI_INSTALL;
         if (in->key_esc) ui->action = UI_QUIT;
     }
