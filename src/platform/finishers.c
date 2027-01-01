@@ -10,8 +10,8 @@
  * and the number 200 in the list `moves` stands for this move.
  *
  * The clock is the frame of the attacker's animation until the hit, then the ticks since the hit. All the
- * shapes are made of triangles with light added over the picture, so no texture is needed; only effect 9, a scene
- * from another disc (finisher.bin), has its own. */
+ * shapes are made of triangles with light added over the picture, so no texture is needed; only effects 9 and 10, scenes
+ * from another disc (finisher.bin), have their own. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -990,7 +990,7 @@ static void draw_light_bow(float t, float after)
 	}
 }
 
-/* ---- 9: a scene from the disc of Digital Card Battle. converter/lib/scene.js runs the scripts of the attack and writes what they show in
+/* ---- 9 and 10: a scene from the disc of Digital Card Battle. converter/lib/scene.js runs the scripts of the attack and writes what they show in
  * each frame, 60 per second, to finisher.bin of the species; here it is only played: the pictures, the pieces of the models, the
  * rings, the lines and the sounds. Side 0 is around the attacker, side 1 around the target; both look at each other, along -z ---- */
 #define SCENE_SCALE 0.86f                    /* of the models of that disc, as in the recipes */
@@ -1000,7 +1000,7 @@ static void draw_light_bow(float t, float after)
 #define PAGE_Y 256                           /* what is in them goes back at the end */
 static struct Scene {
 	uint8_t *data, *image[16], *piece[32], *sprite, *ring, *sound[16], *heard, **frame;
-	int frames, start, hit, images, pieces, sprites, rings, sounds, cues;
+	int frames, start, hit, images, pieces, sprites, rings, sounds, cues, stiff;
 } scenes[NUM_DIGIMON_NEW];
 static struct { struct Scene *s; int next; uint16_t kept[128 * 256]; } show;
 void dw_pcm_play(int voice, const int16_t *pcm, int n, int rate, int volume);   /* psx_snd.c */
@@ -1018,7 +1018,7 @@ int dw_finisher_scene(int type, uint8_t *d, uint32_t size)
 	memset(s, 0, sizeof *s);
 	if (size < 24 || (size & 3) || memcmp(d, "DWF1", 4)) return 0;
 	s->frames = h16(d + 4); s->start = h16(d + 6); s->hit = h16(d + 8); s->images = h16(d + 10); s->pieces = h16(d + 12);
-	s->sprites = h16(d + 14); s->rings = h16(d + 16); s->sounds = h16(d + 18); s->cues = h16(d + 20);
+	s->sprites = h16(d + 14); s->rings = h16(d + 16); s->sounds = h16(d + 18); s->cues = h16(d + 20); s->stiff = h16(d + 22);
 	if (s->frames < 1 || s->frames > 2000 || s->images < 0 || s->images > 16 || s->pieces < 0 || s->pieces > 32 || s->sprites < 0 || s->rings < 0 || s->sounds < 0 || s->sounds > 16 || s->cues < 0) goto bad;
 	for (i = 0; i < s->images; i++) {
 		s->image[i] = d + o; TAKE(8);
@@ -1128,6 +1128,7 @@ static void rotation(float *m, int x, int y, int z)
 static P3 bent(const uint8_t *t, int what, int frame, float speed)
 {
 	float x = h16(t), z = h16(t + 4), s = clamp01((z + 160) / 360), a = frame * speed + what * 1.7f;
+	if (show.s->stiff) return v3(x, h16(t + 2), z);
 	return v3(x + 75 * s * s * sinf(a - 2.2f * s) - 10 * (1 - s) * sinf(a), h16(t + 2), z);
 }
 static void piece(int what, const P3 *corner, int b)               /* `corner`: of all its triangles, in the world */
@@ -1148,26 +1149,27 @@ static void piece(int what, const P3 *corner, int b)               /* `corner`: 
 		}
 		/* only the side that faces the camera */
 		if (near || (p[1].vx - p[0].vx) * (p[2].vy - p[0].vy) - (p[1].vy - p[0].vy) * (p[2].vx - p[0].vx) >= 0) continue;
-		textured(p, uv, c, 3, t[24], t[25], -1, z / 3);
+		textured(p, uv, c, 3, t[24], t[25], t[35] ? t[35] - 1 : -1, z / 3);
 	}
 }
 static P3 corners[PIECE_MAX * 3];
-/* out of the water and straight into the target, in an arc. v: place, size, where it hits (from the middle of the target), how much of
- * the way is done, and where it was looking at */
-static void leaping(int what, const int *v, const Side *side, int frame)
+/* out of the water and straight into the target, in an arc (a stiff one without it). v: place, size, where it hits (from the middle of the target), how much of
+ * the way is done, where it was looking at, and for what it draws behind it how long this is and where it begins */
+static void leaping(int what, const int *v, const Side *side, int frame, int light)
 {
 	const uint8_t *t = show.s->piece[what] + 4;
 	const DigimonPara *size = &DIGIMON_DATA[fx.dst->type];
 	P3 d = side[0].d, a = placed(&side[0], v[0], v[1], v[2]), to = side[1].o, go, x, y, z, at;
-	float u = v[6] / 4096.0f, k = v[3] / 4096.0f * side[0].k, turn = clamp01(u * 5), l, high;
+	float u = v[6] / 4096.0f, k = v[3] / 4096.0f * side[0].k, turn = clamp01(u * 5), l, high, gone;
 	int n = (int)h32(show.s->piece[what]) * 3, i;
 	to = v3(to.x - d.z * v[4] - d.x * size->radius * 0.5f, to.y - size->height / 2 + v[5], to.z + d.x * v[4] - d.z * size->radius * 0.5f);
 	go = v3(to.x - a.x, to.y - a.y, to.z - a.z);
-	high = 0.3f * hypotf(go.x, go.z);
+	high = show.s->stiff ? 0 : 0.3f * hypotf(go.x, go.z);
 	at = v3(a.x + go.x * u, a.y + go.y * u - 4 * high * u * (1 - u), a.z + go.z * u);
 	go.y -= 4 * high * (1 - 2 * u);
 	l = sqrtf(go.x * go.x + go.y * go.y + go.z * go.z);
 	if (l < 1) return;
+	gone = l * u;                                                  /* nothing is drawn behind the place it left from */
 	x = v3(-d.z * v[7] - d.x * v[9], v[8], d.x * v[7] - d.z * v[9]);
 	go = v3(x.x / 4096 * (1 - turn) + go.x / l * turn, x.y / 4096 * (1 - turn) + go.y / l * turn, x.z / 4096 * (1 - turn) + go.z / l * turn);
 	l = sqrtf(go.x * go.x + go.y * go.y + go.z * go.z);
@@ -1177,10 +1179,12 @@ static void leaping(int what, const int *v, const Side *side, int frame)
 	y = v3(z.y * x.z - z.z * x.y, z.z * x.x - z.x * x.z, z.x * x.y - z.y * x.x);
 	for (i = 0; i < n; i++) {
 		P3 p = bent(t + i / 3 * 36 + i % 3 * 6, what, frame, 0.55f);
+		if (v[10]) p.z = p.z * v[10] / 4096.0f + v[11];
 		p.x *= k; p.y *= k; p.z *= k;
+		if (v[10] && p.z > gone) p.z = gone;
 		corners[i] = v3(at.x + x.x * p.x + y.x * p.y + z.x * p.z, at.y + x.y * p.x + y.y * p.y + z.y * p.z, at.z + x.z * p.x + y.z * p.y + z.z * p.z);
 	}
-	piece(what, corners, 256);
+	piece(what, corners, light);
 }
 static void scene_item(const uint8_t *q, const Side *side, int frame)
 {
@@ -1189,7 +1193,7 @@ static void scene_item(const uint8_t *q, const Side *side, int frame)
 	int kind = q[0] & 15, face = q[0] >> 5 & 1, b = h16(q + 2), v[12], i, j;
 	float m[9];
 	for (i = 0; i < 12; i++) v[i] = h16(q + 4 + i * 2);
-	if (kind == 3) { leaping(q[1], v, side, frame); return; }
+	if (kind == 3) { leaping(q[1], v, side, frame, b); return; }
 	if (kind == 2) {
 		Col c = { v[6], v[7], v[8] };
 		streak(placed(w, v[0], v[1], v[2]), placed(w, v[3], v[4], v[5]), 3, dim(c, b / 256.0f), dim(c, b / 256.0f));
@@ -1202,7 +1206,7 @@ static void scene_item(const uint8_t *q, const Side *side, int frame)
 		for (i = 0; i < n; i++) {
 			P3 a = bent(t + i / 3 * 36 + i % 3 * 6, q[1], frame, 0.22f);
 			a = turned(m, a.x, a.y, a.z);
-			corners[i] = placed(w, v[0] + a.x, v[1] + a.y + 5 * sinf(frame * 0.09f + q[1] * 2.1f), v[2] + a.z);
+			corners[i] = placed(w, v[0] + a.x, v[1] + a.y + (s->stiff ? 0 : 5 * sinf(frame * 0.09f + q[1] * 2.1f)), v[2] + a.z);
 		}
 		piece(q[1], corners, b);
 		return;
@@ -1211,17 +1215,18 @@ static void scene_item(const uint8_t *q, const Side *side, int frame)
 		P3 at = placed(w, v[0], v[1], v[2]);
 		DVECTOR o, p[4];
 		int z;
-		float u = unit_at(at, &o, &z) * w->k * v[6] / 4096.0f, cs = cosf(v[5] * 6.2831853f / 4096), sn = sinf(v[5] * 6.2831853f / 4096);
+		float tall = 1, u = unit_at(at, &o, &z) * w->k * v[6] / 4096.0f, cs = cosf(v[5] * 6.2831853f / 4096), sn = sinf(v[5] * 6.2831853f / 4096);
 		if (z < 8) return;
 		rotation(m, v[3], v[4], v[5]);
 		for (i = 0; i < 9; i++) m[i] *= v[6] / 4096.0f;
+		if (s->stiff) tall = v[6] ? (float)v[7] / v[6] : 1;
 		if (kind == 0) {
 			const uint8_t *g = s->sprite + q[1] * 20;
 			int half[2] = { h16(g + 8) * 2, h16(g + 10) * 2 }, light = h16(g + 14) * b / 256;
 			Col c[4] = { { light, light, light }, { light, light, light }, { light, light, light }, { light, light, light } };
 			uint8_t uv[4][2];
 			for (i = 0; i < 4; i++) {
-				float x = i & 1 ? half[0] : -half[0], y = i & 2 ? half[1] : -half[1];
+				float x = i & 1 ? half[0] : -half[0], y = (i & 2 ? half[1] : -half[1]) * tall;
 				uv[i][0] = (uint8_t)h16(g + (i & 1) * 2); uv[i][1] = (uint8_t)h16(g + 4 + (i >> 1) * 2);
 				if (face) { p[i].vx = (short)lroundf(o.vx + (x * cs - y * sn) * u); p[i].vy = (short)lroundf(o.vy + (x * sn + y * cs) * u); }
 				else { P3 a = turned(m, x, y, 0); if (project(placed(w, v[0] + a.x, v[1] + a.y, v[2] + a.z), &p[i]) < 8) return; }
@@ -1237,6 +1242,8 @@ static void scene_item(const uint8_t *q, const Side *side, int frame)
 				float xy[4][2] = { { sinf(a0) * r0, cosf(a0) * r0 }, { sinf(a1) * r0, cosf(a1) * r0 }, { sinf(a0) * r1, cosf(a0) * r1 }, { sinf(a1) * r1, cosf(a1) * r1 } };
 				Col k[4] = { c[j], c[j], c[j + 1], c[j + 1] };
 				int e, zs = 0;
+				for (e = 0; e < 4; e++) xy[e][1] *= tall;
+				if (face && tall != 1) for (e = 0; e < 4; e++) { float x = xy[e][0], y = xy[e][1]; xy[e][0] = x * cs - y * sn; xy[e][1] = x * sn + y * cs; }
 				for (e = 0; e < 4; e++) {
 					if (face) { p[e].vx = (short)lroundf(o.vx + xy[e][0] * u); p[e].vy = (short)lroundf(o.vy + xy[e][1] * u); zs += z; }
 					else { P3 a = turned(m, xy[e][0], xy[e][1], 0); int l = project(placed(w, v[0] + a.x, v[1] + a.y - 4, v[2] + a.z), &p[e]); if (l < 8) break; zs += l; }
@@ -1273,6 +1280,7 @@ static const Effect EFFECTS[] = {
 	{ 39, 5, 1, 32, 1, 2, { 29, 7 }, draw_neko_punch },
 	{ 49, 8, 0, 40, 1, 2, { 29, 7 }, draw_light_bow },
 	{ 80, 3, 0, 24, -1, -1, { -1, -1 }, draw_scene },
+	{ 59, 1, 0, 50, -1, -1, { -1, -1 }, draw_scene },
 };
 #define NUM_EFFECTS ((int)(sizeof EFFECTS / sizeof EFFECTS[0]))
 
