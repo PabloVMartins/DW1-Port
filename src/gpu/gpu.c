@@ -1409,9 +1409,9 @@ static void rect(Gpu *g, const uint32_t *w, int n)
 /* a frame that was built but will not be drawn */
 void dw_gpu_frame_dropped(void)
 {
-    extern uint32_t dw_pgxp_frame;
+    extern uint32_t dw_pgxp_frame, dw_pgxp_pass;
     ws_ntiles = 0; hud_n = 0;
-    dw_pgxp_frame += 4;
+    dw_pgxp_frame += 4; dw_pgxp_pass += 2;
 }
 
 static int gp0_cmd_words(const uint32_t *w, int n)

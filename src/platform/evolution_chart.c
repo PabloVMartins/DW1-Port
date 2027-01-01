@@ -42,6 +42,8 @@ int dwStringWidth(const char *str);
 int dw_ws_margin_px(void);
 void dw_hud_begin(int side);
 void dw_hud_end(void);
+extern unsigned char *GsGetWorkBase(void);
+int dw_pgxp_lookup_id(const void *addr, uint32_t val, float *x, float *y, float *z, uint32_t *id);
 
 enum { ROWS = 8, CELL = 19, PAD = 3, GAP = 4, TOP = -82, LEVELS = 6, MAX_SPECIES = 256 };
 enum { TEXT_X = 704, TEXT_Y = 256, ICONS_V = 72, FRAME2_V = 200, PALETTES_V = 220 };
@@ -287,8 +289,13 @@ static void render_page(void)
 /* ---- hooks of the player menu (patch 0037) ---- */
 int32_t dwChartOn(void) { return dw_expanded; }
 
-/* a box wider than the screen of the PS1 goes into the margins */
-int32_t dwBoxWide(int32_t box) { return UI_BOX_DATA[box].finalPos.w > 320; }
+/* a box that does not fit in the screen of the PS1 goes into the margins (the options of an item open
+ * over the left column of the wide inventory) */
+int32_t dwBoxWide(int32_t box)
+{
+	RECT *r = &UI_BOX_DATA[box].finalPos;
+	return r->x < -160 || r->x + r->w > 160;
+}
 
 /* width of the box of the chart, and of the other pages of the menus with it (src/platform/menu_pages.c) */
 int dwChartBoxWidth(void)
@@ -330,10 +337,21 @@ void dwChartTick(void)
 	}
 }
 
+/* for the scenarios: everything in the chart is drawn at whole pixels, so a position with a fraction was left by
+ * something else drawn before at the same address, and would make an icon shake */
+int dw_chart_shake;
+static void count_shake(const uint32_t *from, const uint32_t *to)
+{
+	float x, y, z;
+	uint32_t id;
+	for (; from < to; from++) dw_chart_shake += dw_pgxp_lookup_id(from, *from, &x, &y, &z, &id);
+}
+
 static void open_chart(void)
 {
 	RECT r;
 	int k;
+	dw_chart_shake = 0;
 	layout();
 	setRECT(&r, 0, 12, 256, 216);
 	clearTextSubArea(&r);
@@ -350,6 +368,7 @@ void dwChartRender(void)
 {
 	extern int32_t MOD_RENDER_PASS;
 	int v = view_w(), left = -v / 2, right = (box_width() - 300) / 2 + 14, k;
+	uint32_t *start;
 	if (MENU_STATE == 0) {
 		if (MOD_RENDER_PASS) return;
 		open_chart();
@@ -357,6 +376,7 @@ void dwChartRender(void)
 	}
 	follow();                                        /* the widescreen option may have changed */
 	dw_hud_begin(4);
+	start = (uint32_t *)GsGetWorkBase();
 	if (MENU_STATE >= 2) {
 		renderRectPolyFT4((int16_t)(left + cells[cursor].x - scroll - 4), (int16_t)(cells[cursor].y - 1), 24, 20, 0, 0xe8, 0x18, 0x7dc7, ZC, 0);
 		if (shown == cells[cursor].type) renderString(0, (int16_t)left, 0x54, 150, 12, 0, NAME_V, ZC, 0);
@@ -382,5 +402,6 @@ void dwChartRender(void)
 	renderString(0, (int16_t)(right - 0xe), 0x54, 0x3c, 12, 12, FOOTER_V, ZC, 1);
 	renderString(7, (int16_t)(right + 0x3a), 0x54, 12, 12, 0x48, FOOTER_V, ZC, 1);
 	renderString(0, (int16_t)(right + 0x46), 0x54, 0x3c, 12, 0x54, FOOTER_V, ZC, 1);
+	count_shake(start, (uint32_t *)GsGetWorkBase());
 	dw_hud_end();
 }

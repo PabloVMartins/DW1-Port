@@ -813,7 +813,7 @@ static int wrong_names(void)
 void dwc_care_state(char *out, int n)
 {
 	extern int32_t dwSpriteNpcCount(void);
-	extern int dw_menu_shake;
+	extern int dw_menu_shake, dw_chart_shake;
 	extern uint8_t VHB_HEADER_VLALL[], VHB_HEADER_VBALL_0[];
 	const Entity *t = ENTITY_TABLE[0], *q = ENTITY_TABLE[1];
 	int dw_face_now(const Entity *e, int mouth, int *sum);
@@ -823,10 +823,10 @@ void dwc_care_state(char *out, int n)
 		dx = (int)(t->posData->location.vx - q->posData->location.vx);
 		dz = (int)(t->posData->location.vz - q->posData->location.vz);
 	}
-	snprintf(out, (size_t)n, " scenery=%d discipline=%d happiness=%d animation=%d figure=%d voice=%d voice_daily=%d near=%d still=%d smooth=%d in_margin=%d popped_in=%d hidden=%d dialogue=%d blocked_items=%d drift=%d menu_shake=%d rare=%d wrong_names=%d eyes=%d mouth=%d texture=%d", (int)dwSpriteNpcCount(), (int)PARTNER_PARA.discipline, (int)PARTNER_PARA.happiness,
+	snprintf(out, (size_t)n, " scenery=%d discipline=%d happiness=%d animation=%d figure=%d voice=%d voice_daily=%d near=%d still=%d smooth=%d in_margin=%d popped_in=%d hidden=%d dialogue=%d blocked_items=%d drift=%d menu_shake=%d chart_shake=%d rare=%d wrong_names=%d eyes=%d mouth=%d texture=%d", (int)dwSpriteNpcCount(), (int)PARTNER_PARA.discipline, (int)PARTNER_PARA.happiness,
 	         (int)PARTNER_ENTITY.digimonEntity.entity.anim.animId, (int)PARTNER_ENTITY.digimonEntity.entity.flatSprite, voice_size(VHB_HEADER_VBALL_0), voice_size(VHB_HEADER_VLALL),
 	         abs(dx) < 800 && abs(dz) < 800 && dx * dx + dz * dz < 800 * 800,
-	         was_x[3] == was_x[0] && was_z[3] == was_z[0], smooth(), in_margin(), popped_in(), hidden(), dialogue(), blocked_items(), drift_now, dw_menu_shake, rare_here(), wrong_names(), eyes, mouth, texture);
+	         was_x[3] == was_x[0] && was_z[3] == was_z[0], smooth(), in_margin(), popped_in(), hidden(), dialogue(), blocked_items(), drift_now, dw_menu_shake, dw_chart_shake, rare_here(), wrong_names(), eyes, mouth, texture);
 }
 
 /* test hook: DW_TEST_PANEL_TEST="frame:group:item:dir[:big];..." runs actions at given frames */
