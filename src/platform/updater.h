@@ -19,6 +19,7 @@ int dw_update_cleanup(const char *folder);               /* removes what the las
 
 /* pieces used by tests/test_updater.c */
 int dw_update_parse(const char *json, size_t n, const char *current, DwUpdate *u);
+int dw_update_token(char *out, size_t n);                 /* 1 = the user set a GitHub token */
 int dw_version_compare(const char *a, const char *b);    /* <0, 0, >0; -99 = not a version */
 unsigned char *dw_unzip_exe(const unsigned char *z, size_t n, size_t *out_n);
 void dw_sha256_hex(const unsigned char *p, size_t n, char hex[65]);

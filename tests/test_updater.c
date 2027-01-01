@@ -24,6 +24,17 @@ static unsigned char *load(const char *p, size_t *n)
     return b;
 }
 
+/* what is in the file named by DW_GITHUB_TOKEN_FILE */
+static int token(const char *text, char *out, size_t n)
+{
+    FILE *f = fopen("token.txt", "wb");
+    int r;
+    fputs(text, f); fclose(f);
+    r = dw_update_token(out, n);
+    remove("token.txt");
+    return r;
+}
+
 int main(int argc, char **argv)
 {
     DwUpdate u;
@@ -51,6 +62,18 @@ int main(int argc, char **argv)
     CHECK(!strcmp(hex, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
     dw_sha256_hex((const unsigned char *)"", 0, hex);
     CHECK(!strcmp(hex, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"));
+    {
+        static char var[] = "DW_GITHUB_TOKEN_FILE=token.txt";
+        char t[32];
+        CHECK(!dw_update_token(t, sizeof t));   /* no variable */
+        putenv(var);
+        CHECK(!dw_update_token(t, sizeof t));   /* no file */
+        CHECK(token("\xEF\xBB\xBFgithub_pat_1aB\r\n", t, sizeof t) && !strcmp(t, "github_pat_1aB"));
+        CHECK(!token("", t, sizeof t));
+        CHECK(!token("abc\r\nX-Other: 1", t, sizeof t));   /* never another header */
+        CHECK(!token("abc'; ls", t, sizeof t));
+        CHECK(!token("0123456789012345678901234567890123456789", t, sizeof t));   /* does not fit */
+    }
     if (argc > 3) {   /* <zip> <its .exe> <sha256 of the zip> */
         size_t zn, en, on = 0, i;
         unsigned char *z = load(argv[1], &zn), *e = load(argv[2], &en), *o = dw_unzip_exe(z, zn, &on), *cut;

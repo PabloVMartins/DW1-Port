@@ -41,13 +41,14 @@ typedef struct {
     /* information shown (filled in by the window) */
     int data_ok;
     int species_ok;                    /* the new Digimon are built */
+    int checking;                      /* still looking whether they are (species_ok is not known yet) */
     /* ROMs used by the port (filled by the window): the first is the game, the others are for the new Digimon */
     int nrom;
     struct {
         const char *title;      /* e.g. "Digimon World (USA)" */
         const char *serial;     /* e.g. "SLUS-01032" */
         char path[1100];        /* typed / chosen path */
-        int state;              /* 0 = empty, 1 = valid, 2 = cannot open, 3 = wrong game */
+        int state;              /* 0 = empty, 1 = valid, 2 = cannot open, 3 = wrong game, 4 = still looking */
     } rom[UI_MAXROM];
     int rom_focus;              /* text field with the keyboard focus (-1 = none) */
     int caret, sel, view;       /* of that field, in bytes: cursor, other end of the selection, first byte shown */

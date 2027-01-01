@@ -173,16 +173,75 @@ static void clean_path(char *s)
     if (i) memmove(s, s + i, strlen(s + i) + 1);
 }
 
-static void rom_validate(Ui *ui, int i)
+static int rom_state(int disc, const char *path)
 {
-    int r;
-    char p[1100];
+    int r = dw_disc_check(disc, path);
+    return r == 0 ? 1 : (r == 3 ? 3 : 2);
+}
+
+/* the path of a row, cleaned and kept in the settings */
+static const char *rom_path(Ui *ui, int i)
+{
+    char p[1100], *cfg = dw_cfg.disc_path[rom_disc[i]];
     snprintf(p, sizeof p, "%s", ui->rom[i].path);
     clean_path(p);
-    snprintf(dw_cfg.disc_path[rom_disc[i]], sizeof dw_cfg.disc_path[0], "%s", p);
-    if (!p[0]) { ui->rom[i].state = 0; return; }
-    r = dw_disc_check(rom_disc[i], p);
-    ui->rom[i].state = r == 0 ? 1 : (r == 3 ? 3 : 2);
+    snprintf(cfg, sizeof dw_cfg.disc_path[0], "%s", p);
+    return cfg;
+}
+
+static void rom_validate(Ui *ui, int i)
+{
+    const char *p = rom_path(ui, i);
+    ui->rom[i].state = p[0] ? rom_state(rom_disc[i], p) : 0;
+}
+
+/* what the launcher finds out by reading the disk, in a thread: on a slow disk it takes seconds,
+   and the window would stay black. Only this thread writes the results; it may outlive the window. */
+static struct {
+    char species[1100], path[UI_MAXROM][1100];
+    int disc[UI_MAXROM], n;
+    SDL_AtomicInt ready, state[UI_MAXROM];   /* ready: -1 = looking; state: 4 = looking */
+} look;
+
+static int SDLCALL look_thread(void *arg)
+{
+    int i;
+    (void)arg;
+    SDL_SetAtomicInt(&look.ready, dw_species_ready(look.species));   /* first: Play waits for it */
+    for (i = 0; i < look.n; i++) if (look.path[i][0]) SDL_SetAtomicInt(&look.state[i], rom_state(look.disc[i], look.path[i]));
+    return 0;
+}
+
+/* passes on what the thread found; a path changed in the meantime was already checked. 1 = still looking */
+static int look_update(Ui *ui)
+{
+    int i, more = 0;
+    if (ui->checking) {
+        int r = SDL_GetAtomicInt(&look.ready);
+        if (r >= 0) { ui->species_ok = r; ui->checking = 0; } else more = 1;
+    }
+    for (i = 0; i < ui->nrom; i++)
+        if (ui->rom[i].state == 4 && (ui->rom[i].state = SDL_GetAtomicInt(&look.state[i])) == 4) more = 1;
+    return more;
+}
+
+static void look_start(Ui *ui, const char *species)
+{
+    SDL_Thread *t;
+    int i;
+    snprintf(look.species, sizeof look.species, "%s", species);
+    look.n = ui->nrom;
+    SDL_SetAtomicInt(&look.ready, -1);
+    ui->checking = 1;
+    for (i = 0; i < ui->nrom; i++) {
+        snprintf(look.path[i], sizeof look.path[i], "%s", rom_path(ui, i));
+        look.disc[i] = rom_disc[i];
+        ui->rom[i].state = look.path[i][0] ? 4 : 0;
+        SDL_SetAtomicInt(&look.state[i], ui->rom[i].state);
+    }
+    t = SDL_CreateThread(look_thread, "look", NULL);
+    if (t) SDL_DetachThread(t);
+    else { look_thread(NULL); look_update(ui); }
 }
 
 static void list_discs(Ui *ui)
@@ -195,7 +254,6 @@ static void list_discs(Ui *ui)
         rom_disc[k] = i;
         ui->rom[k].title = dw_discs[i].title; ui->rom[k].serial = dw_discs[i].serial;
         snprintf(ui->rom[k].path, sizeof ui->rom[k].path, "%s", dw_cfg.disc_path[i]);
-        rom_validate(ui, k);
     }
 }
 
@@ -255,6 +313,17 @@ static SDL_Thread *update_start(Ui *ui, int fetch)
     return t;
 }
 
+/* how long each step until the first picture took, for the log: a slow one leaves the window black */
+static char steps[400];
+static void step(const char *name)
+{
+    static Uint64 last;
+    Uint64 now = SDL_GetTicksNS();
+    size_t n = strlen(steps);
+    if (name) snprintf(steps + n, sizeof steps - n, " %s %d", name, (int)((now - last) / 1000000));
+    last = now;
+}
+
 int dw_launcher_run(const char *ini_path, int data_ok)
 {
     SDL_Window *win;
@@ -266,13 +335,17 @@ int dw_launcher_run(const char *ini_path, int data_ok)
     Child child;
     SDL_Thread *inst_thr = NULL, *up_thr = NULL;
     char folder[1024], species[1100];
-    int mode, typing = 0;
+    int mode, typing = 0, looking = 1, shown = 0;
     Ui ui;
 
     SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON, "1");
     SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON_SMALL, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return 1;          /* no window: go on to the game */
+    step(NULL);
+    if (!SDL_Init(SDL_INIT_VIDEO)) return 1;
+    step("video");
+    if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) return 1;          /* no window: go on to the game */
+    step("gamepad");
     /* language: the saved choice, or the system's ("auto"): Portuguese for pt*, English otherwise */
     if (dw_cfg.language == 0 || dw_cfg.language == 1) dw_ui_en = dw_cfg.language;
     else {
@@ -283,7 +356,12 @@ int dw_launcher_run(const char *ini_path, int data_ok)
         SDL_free(loc);
     }
     win = SDL_CreateWindow("Digimon World Ascension v" DW_VERSION, UI_W, UI_H, SDL_WINDOW_HIGH_PIXEL_DENSITY);
-    ren = win ? SDL_CreateRenderer(win, NULL) : NULL;
+    step("window");
+    /* ui.c draws everything on the processor; the graphics card would only show the finished picture, and its
+       driver can take seconds to wake up (8 s after turning the computer on), with the window black */
+    ren = win ? SDL_CreateRenderer(win, SDL_SOFTWARE_RENDERER) : NULL;
+    if (win && !ren) ren = SDL_CreateRenderer(win, NULL);
+    step("renderer");
     if (!ren) { if (win) SDL_DestroyWindow(win); return 1; }
 
     ui_init(&ui);
@@ -297,13 +375,14 @@ int dw_launcher_run(const char *ini_path, int data_ok)
     }
     snprintf(species, sizeof species, "%s/New Digimon", folder);
     if (dw_cfg_fresh) { dw_mode_set(DW_MODE_ORIGINAL); dw_cfg_fresh = 0; dw_config_save(ini_path); }
-    ui.species_ok = dw_species_ready(species);
     list_discs(&ui);
     mode = dw_cfg.new_species;
     card_info(&ui);
+    look_start(&ui, species);
     snprintf(upd.folder, sizeof upd.folder, "%s", folder);
     if (dw_cfg.check_updates) up_thr = update_start(&ui, 0);
 
+    step("files");
     while (result < 0) {
         SDL_Event e;
         UiInput in;
@@ -312,7 +391,7 @@ int dw_launcher_run(const char *ini_path, int data_ok)
         const char *padname = NULL;
         float scale;
         memset(&in, 0, sizeof in);
-        SDL_WaitEventTimeout(NULL, ui.installing || up_thr ? 100 : 250);      /* redraws only on events (or 4x per second) */
+        SDL_WaitEventTimeout(NULL, looking ? 30 : ui.installing || up_thr ? 100 : 250);      /* redraws only on events (or 4x per second) */
         while (SDL_PollEvent(&e)) {
             switch (e.type) {
             case SDL_EVENT_QUIT: result = 0; break;
@@ -369,6 +448,7 @@ int dw_launcher_run(const char *ini_path, int data_ok)
                 break;
             }
         }
+        if (!shown) step("events");
         if (child_on) {   /* the game is open: the launcher stays minimized and reacts to nothing */
             if (result == 0) result = -1;
             if (child_running(&child)) { SDL_Delay(150); continue; }
@@ -387,6 +467,7 @@ int dw_launcher_run(const char *ini_path, int data_ok)
             SDL_free(ids);
         }
         snprintf(ui.pad_name, sizeof ui.pad_name, "%s", pad && SDL_GetGamepadName(pad) ? SDL_GetGamepadName(pad) : "");
+        if (!shown) step("pad");
         SDL_GetMouseState(&in.mx, &in.my);
         in.mdown = mdown;
         in.shift = (SDL_GetModState() & SDL_KMOD_SHIFT) != 0;
@@ -415,6 +496,7 @@ int dw_launcher_run(const char *ini_path, int data_ok)
                 inst_thr = NULL;
                 if (job.rc == 0) {
                     ui.data_ok = 1; ui.message[0] = 0;
+                    ui.checking = 0;
                     ui.species_ok = dw_species_ready(species);
                     dw_config_save(ini_path);
                     if (!job.is_species && dw_cfg.new_species) inst_thr = install_start(&ui, folder, species);   /* the new Digimon too, if their discs are there */
@@ -422,6 +504,7 @@ int dw_launcher_run(const char *ini_path, int data_ok)
                 else ui.inst_err = job.rc;
             }
         }
+        looking = look_update(&ui);
         if (up_thr) {
             ui.up_pct = upd.pct;
             if (upd.done) {
@@ -481,10 +564,16 @@ int dw_launcher_run(const char *ini_path, int data_ok)
             break; }
         case UI_BACKUP_CARD: backup_card(&ui); card_info(&ui); break;
         }
+        if (!shown) step("drawing");
         SDL_UpdateTexture(tex, NULL, fb, pw * 4);
         SDL_RenderClear(ren);
         SDL_RenderTexture(ren, tex, NULL, NULL);
         SDL_RenderPresent(ren);
+        if (!shown) {
+            shown = 1;
+            step("present");
+            fprintf(stderr, "[launcher] %s, ms:%s\n", SDL_GetRendererName(ren), steps);
+        }
     }
     dw_config_save(ini_path);   /* closing the window keeps the choices too */
     if (pad) SDL_CloseGamepad(pad);
