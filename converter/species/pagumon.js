@@ -1,8 +1,8 @@
 // Pagumon: a body of our own, with two long ears that end in three points and are moved for each occasion. The jumps, the stretching
 // and the sounds are the ones of Koromon, from the disc of Digimon World.
 import * as A from "../lib/anim.js";
-import { file, sizes, world, level, lift, swing, faces, unpack, bytes, voice, picture } from "../lib/soft.js";
-import { normals, tmd, resize, skin, cross, unit } from "../lib/mold.js";
+import { file, sizes, world, level, lift, swing, faces, pose, unpack, bytes, voice, picture } from "../lib/soft.js";
+import { normals, tmd, resize, skin, tube, unit } from "../lib/mold.js";
 import { TEXTURE, FIGURES, PALETTE, ICON } from "./pagumon_assets.js";
 
 const SIZE = 0.72;      // of Koromon
@@ -45,16 +45,8 @@ const POSES = {
 const LEFT = { 23: [[1, ...REST], [6, 24, 0, 24, 0], [26, 24, 0, 24, 0], [45, ...REST]] };
 
 function body() {
-  const rows = [[-69, 0], [-67, 0.22], [-60, 0.45], [-48, 0.66], [-31, 0.83], [-11, 0.95], [9, 1], [27, 0.97], [43, 0.86], [56, 0.69], [68, 0.45], [68, 0]];
-  return skin(rows.map(([y, w]) => Array.from({ length: 20 }, (_, j) => { const a = Math.PI * 2 * j / 20; return [88 * w * Math.sin(a), y, -84 * w * Math.cos(a)]; })));
-}
-// a round tube through the places of L: [x, y, z, radius]; flat: how thick from the front to the back
-function tube(L, flat = FLAT, sides = 12) {
-  const S = skin(L.map((p, i) => {
-    const a = L[Math.max(0, i - 1)], b = L[Math.min(L.length - 1, i + 1)], dir = unit([0, 1, 2].map((j) => b[j] - a[j])), u = unit(cross(dir, [0, 0, 1])), v = cross(u, dir);
-    return Array.from({ length: sides }, (_, j) => { const q = Math.PI * 2 * j / sides, c = Math.cos(q) * p[3], s = Math.sin(q) * p[3] * flat; return [0, 1, 2].map((k) => p[k] + u[k] * c + v[k] * s); });
-  }));
-  return S;
+  const rows = [[-70, 0], [-59, 0.49], [-32, 0.85], [9, 1.03], [46, 0.86], [68, 0.48], [68, 0]];
+  return skin(rows.map(([y, w]) => Array.from({ length: 12 }, (_, j) => { const a = Math.PI * 2 * j / 12; return [88 * w * Math.sin(a), y, -84 * w * Math.cos(a)]; })));
 }
 // a place of the ear, k from 0 to 6, on a curve through all of them
 function curve(k) {
@@ -64,33 +56,20 @@ function curve(k) {
 // The end of the ear, one skin: it gets wider and splits in three. The last ring of 16 places is shared by the three points, with
 // one more place in each of the two valleys, so that nothing shows where they begin
 function fork(o) {
-  const V = [], T = [], add = (p) => V.push(p) - 1, cut = Math.acos(0.36), turn = [0, 0.33, 0.67, 1].map((t) => cut * t);
-  const angles = [...turn, Math.PI / 2, ...turn.map((a) => Math.PI - a).reverse(), ...turn.slice(1).map((a) => Math.PI + a), Math.PI * 1.5, ...turn.slice(1).map((a) => Math.PI * 2 - a).reverse()];
-  const join = (a, b) => a.forEach((x, i) => { const k = (i + 1) % a.length; T.push([x, a[k], b[i]], [a[k], b[k], b[i]]); });
-  const frame = (k) => { const p = curve(k), q = curve(Math.min(6, k + 0.05)), g = curve(k - 0.05), d = unit([0, 1, 2].map((j) => q[j] - g[j])); return { p: p.map((x, j) => j < 3 ? x - o[j] : x), d }; };
-  // up: from the middle to the upper edge of the ear
-  const ring = (k, w, out = 0) => { const { p, d } = frame(k); return angles.map((a) => { const c = Math.cos(a) * p[3] * w, s = Math.sin(a) * p[3] * w * FLAT; return add([p[0] + d[0] * out * p[3] + d[1] * c, p[1] + d[1] * out * p[3] - d[0] * c, p[2] - s]); }); };
-  const rows = [ring(4, 0.02, -1), ring(4, 0.55, -0.8), ring(4, 0.86, -0.4), ring(4, 1), ring(4.7, 1), ring(5.4, 1), ring(6, 1)];
-  rows.slice(1).forEach((x, i) => join(rows[i], x));
-  const L = rows.at(-1), { p, d } = frame(6), valley = [1, -1].map((s) => add([p[0] + d[0] * 2 + d[1] * s * 0.36 * p[3], p[1] + d[1] * 2 - d[0] * s * 0.36 * p[3], p[2]]));
-  const loops = [[valley[0], ...L.slice(13), ...L.slice(0, 4)], [valley[0], L[3], L[4], L[5], valley[1], L[11], L[12], L[13]], [valley[1], ...L.slice(5, 12)]];
-  loops.forEach((l, n) => {
-    const from = [0, 1, 2].map((j) => l.reduce((s, i) => s + V[i][j], 0) / l.length), to = POINTS[n], dir = unit(to.map((x, j) => x - from[j])), long = Math.hypot(...to.map((x, j) => x - from[j]));
-    const side = unit([dir[1], -dir[0], 0]), at = l.map((i) => { const q = V[i].map((x, j) => x - from[j]); return Math.atan2(-q[2], q[0] * side[0] + q[1] * side[1]); });
-    let last = l;
-    for (const [t, w, own] of [[0.3, 11.5, 0.6], [0.6, 11, 1], [0.82, 9.6, 1], [0.94, 6.2, 1], [1, 0.1, 1]]) {
-      const now = l.map((i, q) => { const a = at[q], c = Math.cos(a) * w, s = Math.sin(a) * w * 0.95, m = from.map((x, j) => x + dir[j] * long * t); return add([0, 1, 2].map((j) => (m[j] + side[j] * c - (j === 2 ? s : 0)) * own + (V[i][j] + dir[j] * long * t) * (1 - own))); });
-      join(last, now); last = now;
-    }
+  const at = (k, w, out = 0) => { const p = curve(k), q = curve(Math.min(6, k + 0.05)), g = curve(Math.max(0, k - 0.05)), d = unit([0, 1, 2].map((j) => q[j] - g[j])); return [0, 1, 2].map((j) => p[j] - o[j] + d[j] * out * p[3]).concat(p[3] * w); };
+  const palm = tube([at(4, 0, -0.5), at(4, 1.05), at(6, 1.05), at(6, 0, 0.5)], FLAT, 6), V = palm.V, T = palm.T, c = at(6, 1);
+  POINTS.forEach((p, i) => {
+    const from = [c[0] - 6, c[1] + (i - 1) * 13, c[2], 13.5], mid = from.slice(0, 3).map((x, j) => x + (p[j] - x) * 0.62).concat(12), S = tube([from, mid, [...p, 0.1]], 1, 4), n = V.length;
+    V.push(...S.V); T.push(...S.T.map((t) => t.map((x) => x + n)));
   });
-  return { V, T: T.map(([a, b, c]) => [a, c, b]) };
+  return { V, T };
 }
 function ear(side) {
   const flip = (S) => side > 0 ? S : { V: S.V.map(([x, y, z]) => [-x, y, z]), T: S.T.map(([a, b, c]) => [a, c, b]) };
   // each piece is round at both ends, so that no hole shows when it bends
   const piece = (from, to, o) => {
     const at = (k, w, out = 0) => { const p = curve(k), e = 0.05, q = curve(Math.min(6, k + e)), g = curve(Math.max(0, k - e)), dir = unit([0, 1, 2].map((j) => q[j] - g[j])); return [0, 1, 2].map((j) => p[j] - o[j] + dir[j] * out * p[3]).concat(p[3] * w); };
-    return tube([at(from, 0, -1), at(from, 0.55, -0.8), at(from, 0.86, -0.4), ...[0, 0.33, 0.67, 1].map((t) => at(from + (to - from) * t, 1)), at(to, 0.86, 0.4), at(to, 0.55, 0.8), at(to, 0, 1)]);
+    return tube([at(from, 0, -0.5), ...[0, 1].map((t) => at(from + (to - from) * t, 1.05)), at(to, 0, 0.5)], FLAT, 6);
   };
   const O = [[0, 0, 0], AT[1], AT[1].map((x, j) => x + AT[2][j])], parts = [piece(0, 2, O[0]), piece(2, 4, O[1]), fork(O[2])];
   // the texture goes along the ear; the end of each point is light blue
@@ -101,13 +80,6 @@ function ear(side) {
 }
 const around = ([x, y, z]) => [Math.round(Math.atan2(Math.abs(x), -z * 88 / 84) / Math.PI * TURN), Math.max(0, Math.min(95, Math.round((y - TOP) * TALL)))];
 
-const ease = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
-function pose(L, f) {
-  const i = L.findIndex((k) => k[0] >= f);
-  if (i <= 0) return (i ? L.at(-1) : L[0]).slice(1);
-  const [a, b] = [L[i - 1], L[i]], t = ease((f - a[0]) / (b[0] - a[0]));
-  return [1, 2, 3, 4, 5].map((j) => (a[j] || 0) + ((b[j] || 0) - (a[j] || 0)) * t);
-}
 function ears(M, c, k) {
   const calm = STEPS.includes(k), P = c.N - 1, deg = 2048 / 180;
   EARS.forEach((chain, n) => {

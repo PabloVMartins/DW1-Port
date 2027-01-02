@@ -1,4 +1,4 @@
-# The gray egg with purple bands, the last one of the choice: Zurumon hatches, becomes Pagumon and then a Rookie of his line
+# The gray egg with purple bands, the last but one of the choice: Zurumon hatches, becomes Pagumon and then a Rookie of his line
 set videos 0
 set expanded 1
 set widescreen 1
@@ -16,6 +16,8 @@ set widescreen 1
 210 0
 2580 8000
 2586 0
+2596 8000
+2602 0
 2640 40
 2646 0
 4014 4000

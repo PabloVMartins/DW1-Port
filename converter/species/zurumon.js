@@ -2,7 +2,7 @@
 // stretching and the sounds are the ones of Botamon, from the disc of Digimon World; it sleeps and faints as slime does, melting
 // on the ground.
 import * as A from "../lib/anim.js";
-import { file, sizes, world, level, lift, faces, unpack, bytes, voice, picture } from "../lib/soft.js";
+import { file, sizes, world, level, lift, faces, ease, melt, unpack, bytes, voice, picture } from "../lib/soft.js";
 import { normals, tmd, resize, skin } from "../lib/mold.js";
 import { TEXTURE, FIGURES, PALETTE, ICON } from "./zurumon_assets.js";
 import { EGG } from "./zurumon_egg.js";
@@ -22,17 +22,16 @@ const MOUTHS = ["003016083800", "003816083800", "163016083800", "163816083800"];
 const EYE = { 0x2a: 0, 0x0c: 4, 0x12: 1, 0x18: 1, 0x1e: 2, 0x24: 2 }, MOUTH = { 0x0c: 0, 0x12: 1, 0x18: 1, 0x1e: 2 };
 const HAPPY = [5, 11, 42], ILL = [1, 14, 15, 16, 17, 18, 34], ANGRY = [33, 35, 36, 37, 46], STEPS = [2, 3, 4, 27, 35, 36];
 
-const ease = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 // The whole slime is one skin of rings, from the top to the ground. In front it is a ball; behind, each ring goes further out and
 // lower, until the last one draws the edge
 // ring: [height in front, size of the ball there, height behind, how far it goes towards the edge]
-const RINGS = [[-68, 0, -68, 0], [-66, 0.25, -66, 0], [-60, 0.5, -60, 0.01], [-50, 0.71, -49, 0.04], [-36, 0.88, -32, 0.1], [-20, 0.98, -12, 0.2], [-3, 1, 6, 0.35], [13, 0.95, 20, 0.55], [26, 0.83, 28, 0.78], [36, 0.69, 33, 0.94], [41, 0.6, 39, 1], [44, 0.54, 44, 0.97], [44, 0, 44, 0]];
+const RINGS = [[-68, 0, -68, 0], [-63, 0.42, -63, 0.01], [-49, 0.74, -48, 0.05], [-31, 0.94, -26, 0.13], [3, 1.03, 11, 0.42], [29, 0.82, 29, 0.84], [44, 0.54, 42, 1], [44, 0, 44, 0]];
 function slime() {
   const edge = [], mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t), polar = (q) => [Math.atan2(q[0], q[1]), Math.hypot(...q)];
   TIPS.forEach((t, i) => {
     const [a, b] = [VALLEYS[i], VALLEYS[i + 1]], mid = mix(a, b, 0.5), d = [t[0] - mid[0], t[1] - mid[1]], h = Math.hypot(...d), s = [-d[1] / h, d[0] / h], q = Math.sign((a[0] - mid[0]) * s[0] + (a[1] - mid[1]) * s[1]);
     const at = (k, w) => [mid[0] + d[0] * k + s[0] * q * w, mid[1] + d[1] * k + s[1] * q * w];
-    edge.push([a, i], [at(0.55, 11), i], [at(0.92, 7), i], [t, i], [at(0.92, -7), i], [at(0.55, -11), i]);
+    edge.push([a, i], [t, i]);
   });
   edge.push([VALLEYS.at(-1), 6]);
   // the angle of each column (0 = behind), its edge, and the edge without the tips
@@ -40,7 +39,7 @@ function slime() {
     const [a, out] = polar(q), i = Math.max(0, Math.min(6, plain.findIndex((v) => v[0] <= a) - 1)), [u, v] = [plain[i], plain[i + 1]], t = Math.max(0, Math.min(1, (u[0] - a) / (u[0] - v[0])));
     return { a, out, flat: u[1] + (v[1] - u[1]) * t + 8, tip };
   });
-  const first = col[0].a, FRONT = 15;
+  const first = col[0].a, FRONT = 8;
   for (let i = 1; i < FRONT; i++) col.push({ a: -first - (2 * Math.PI - 2 * first) * i / FRONT, out: 56, flat: 56, tip: -1 });
   const V = [], T = [], M = [], n = col.length;
   for (const [y, w, low, far] of RINGS) for (const { a, out, flat, tip } of col) {
@@ -62,8 +61,8 @@ function slime() {
 }
 // a loose drop: flat, longer than wide, with an orange mark on top
 function drop(r) {
-  return skin([0, 1, 2, 3, 4, 5, 6].map((i) => Array.from({ length: 10 }, (_, j) => {
-    const a = Math.PI * i / 6, b = Math.PI * 2 * j / 10, z = -Math.sin(a) * Math.cos(b);
+  return skin([0, 1, 2, 3].map((i) => Array.from({ length: 6 }, (_, j) => {
+    const a = Math.PI * i / 3, b = Math.PI * 2 * j / 6, z = -Math.sin(a) * Math.cos(b);
     return [r * Math.sin(a) * Math.sin(b) * (1 - 0.25 * z), Math.min(0, -0.6 * r * Math.cos(a) - 0.45 * r), r * 1.3 * z];
   })));
 }
@@ -72,14 +71,6 @@ const part = (S, uv) => [{ ...S, N: normals(S), uv }];
 const mark = (along, side) => [224 + Math.round(30 * side), 45 + Math.round(49 * Math.max(0, Math.min(1, along)))];
 const marked = (r) => ([x, y, z]) => y > -0.7 * r ? mark(0, 0) : mark(0.74 + z / r * 0.35, Math.min(1, Math.abs(x) / r / 0.8));
 
-// size of the body from key frames [frame, wide, high], the base always on the ground
-function melt(c, keys) {
-  for (let f = 1; f <= c.N; f++) {
-    const i = Math.max(1, keys.findIndex((k) => k[0] >= f)), [a, b] = [keys[i - 1], keys[i]], t = ease((f - a[0]) / (b[0] - a[0])), [w, h] = [1, 2].map((j) => (a[j] + (b[j] - a[j]) * t) * 4096);
-    c.r[f][1] = [0, 0, 0]; c.r[f][2] = [0, 0, 0]; c.l[f][1] = [0, Math.round(-FLOOR * h / 4096), 0]; c.l[f][2] = [0, 0, 0];
-    c.s[f][1] = [4096, 4096, 4096]; c.s[f][2] = [w, h, w].map(Math.round);
-  }
-}
 // the end flows all the time, and is pushed by the body: up when it falls, down when it jumps
 function flow(M, c) {
   const round = c.loops.some((p) => p.s === 1 && p.e === c.N), P = c.N - 1;
@@ -130,13 +121,13 @@ export async function build({ dw1 }, step) {
     }
     let eyes = g.tex.filter((t) => t.b[0] === 0).map((t) => [t.f, EYE[t.b[1]]]), mouths = g.tex.filter((t) => t.b[0] === 16).map((t) => [t.f, MOUTH[t.b[1]]]);
     if (k === 9) {      // a yawn, and then it melts and sleeps as a puddle
-      melt(c, [[1, 1, 1], [8, 1.1, 0.88], [18, 0.86, 1.24], [25, 0.9, 1.16], [36, 1.22, 0.68], [42, 1.16, 0.74], [c.N, 1.36, 0.5]]);
+      melt(c, FLOOR, [[1, 1, 1], [8, 1.1, 0.88], [18, 0.86, 1.24], [25, 0.9, 1.16], [36, 1.22, 0.68], [42, 1.16, 0.74], [c.N, 1.36, 0.5]]);
       eyes = [[1, 0], [5, 1], [10, 2]]; mouths = [[1, 0], [9, 1], [13, 2], [24, 1], [29, 0]];
     } else if (k === 43) {      // it wavers and spreads on the ground
-      melt(c, [[1, 1, 1], [5, 0.84, 1.24], [11, 1.3, 0.62], [15, 1.2, 0.74], [22, 1.62, 0.32], [c.N, 1.7, 0.27]]);
+      melt(c, FLOOR, [[1, 1, 1], [5, 0.84, 1.24], [11, 1.3, 0.62], [15, 1.2, 0.74], [22, 1.62, 0.32], [c.N, 1.7, 0.27]]);
       eyes = [[1, 5], [9, 1], [15, 2]]; mouths = [[1, 2], [9, 3]];
     } else if (k === 44) {      // and gathers itself again
-      melt(c, [[1, 1.7, 0.27], [8, 1.7, 0.27], [18, 1.35, 0.55], [26, 0.84, 1.26], [32, 1.1, 0.9], [c.N, 1, 1]]);
+      melt(c, FLOOR, [[1, 1.7, 0.27], [8, 1.7, 0.27], [18, 1.35, 0.55], [26, 0.84, 1.26], [32, 1.1, 0.9], [c.N, 1, 1]]);
       eyes = [[1, 2], [12, 1], [24, 0]]; mouths = [[1, 3], [22, 0]];
     } else level(want, now, c.loops).forEach((y, i) => { c.l[i + 1][1][1] += y; });
     if (k === 0) eyes = [[1, 0], [19, 2], [21, 0]];

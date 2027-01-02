@@ -38,16 +38,16 @@ export function resize(clips, size, steps = []) {
   return clips;
 }
 // The pieces in the format of the game (TMD): triangles with texture and light, all with the first palette. A piece is a list of
-// surfaces { V: points, T: triangles, N: normals, uv: (point, normal, index) => place in the texture }. size: 1 = as it was drawn; the clips go through resize() with the same one
+// surfaces { V: points, T: triangles, N: normals, uv: (point, normal, index) => place in the texture, pal: another palette }. size: 1 = as it was drawn; the clips go through resize() with the same one
 export function tmd(pieces, size = 1) {
   const made = pieces.map((parts) => {
     const V = [], N = [], P = [];
-    for (const { V: v, T, N: n, uv } of parts) {
+    for (const { V: v, T, N: n, uv, pal = 0 } of parts) {
       const o = V.length;
       v.forEach((p, i) => { V.push(p.map((x) => Math.round(x * size))); N.push(n[i].map((x) => Math.round(x * 4096))); });
       for (const t of T) {
         const [a, b, c] = t.map((i) => V[o + i]);
-        if (cross(sub(b, a), sub(c, a)).some((x) => x)) P.push(t.map((i) => ({ i: o + i, uv: uv(v[i], n[i], i) })));
+        if (cross(sub(b, a), sub(c, a)).some((x) => x)) P.push(t.map((i) => ({ i: o + i, uv: uv(v[i], n[i], i), pal })));
       }
     }
     return { V, N, P };
@@ -62,7 +62,7 @@ export function tmd(pieces, size = 1) {
       const o = 12 + at + k * 28;
       b.set([9, 6, 0, 0x34], o);
       p.forEach(({ i, uv }, j) => { b.set(uv, o + 4 + j * 4); d.setUint16(o + 16 + j * 4, i, true); d.setUint16(o + 18 + j * 4, i, true); });
-      d.setUint16(o + 6, 488 << 6, true); d.setUint16(o + 10, 5, true);
+      d.setUint16(o + 6, 488 + p[0].pal << 6, true); d.setUint16(o + 10, 5, true);
     });
     [...V, ...N].forEach((p, k) => p.forEach((x, j) => d.setInt16(12 + v + k * 8 + j * 2, x, true)));
     at = v + (V.length + N.length) * 8;
@@ -79,3 +79,12 @@ export function skin(rings) {
   }
   return { V, T };
 }
+// A round tube through the places of L: [x, y, z, radius]. flat: how thick it is towards `ref`, which must not be the way it goes
+export function tube(L, flat = 1, sides = 12, ref = [0, 0, 1]) {
+  return skin(L.map((p, i) => {
+    const a = L[Math.max(0, i - 1)], b = L[Math.min(L.length - 1, i + 1)], dir = unit([0, 1, 2].map((j) => b[j] - a[j])), u = unit(cross(dir, ref)), v = cross(u, dir);
+    return Array.from({ length: sides }, (_, j) => { const q = Math.PI * 2 * j / sides, c = Math.cos(q) * p[3], s = Math.sin(q) * p[3] * flat; return [0, 1, 2].map((k) => p[k] + u[k] * c + v[k] * s); });
+  }));
+}
+// the same piece on the other side (-x)
+export const mirror = (S) => ({ V: S.V.map(([x, y, z]) => [-x, y, z]), T: S.T.map(([a, b, c]) => [a, c, b]) });

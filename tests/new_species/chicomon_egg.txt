@@ -1,4 +1,4 @@
-# The teal egg of Chicomon: a natural death, the fifth egg (the third from the end) in the choice, and then the whole line up to
+# The teal egg of Chicomon: a natural death, the fifth egg (the fourth from the end) in the choice, and then the whole line up to
 # Veemon (who asks for 15 to 25 kg). Without patch 0047 there are only four eggs, and Chicomon becomes a Koromon.
 set videos 0
 set expanded 1
@@ -17,10 +17,12 @@ set widescreen 1
 210 0
 2580 8000
 2586 0
-2600 8000
-2606 0
-2620 8000
-2626 0
+2596 8000
+2602 0
+2612 8000
+2618 0
+2628 8000
+2634 0
 2640 40
 2646 0
 4014 4000
