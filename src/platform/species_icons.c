@@ -76,7 +76,7 @@ const uint16_t *dw_icon_palette(int palette)
 }
 
 /* second pictures drawn for the port. The babies of the disc do more than crouch, and their icons are recognized by the
-   sum (FNV-1a) of their 128 bytes: another icon in the folder of the species goes to crouch(). One digit is one pixel,
+   sum (FNV-1a) of their 128 bytes: another icon in the folder of the species goes to crouch(). One hexadecimal digit is one pixel,
    the color of its palette; a dot is transparent */
 static const struct { uint32_t sum; char rows[16][17]; } DRAWN[] = {
 	/* Chicomon: as Punimon, flat and wider at the base */
@@ -155,6 +155,44 @@ static const struct { uint32_t sum; char rows[16][17]; } DRAWN[] = {
 		"...18181888891..",
 		"....111111111...",
 	} },
+	/* Leafmon: the leaf and the head go down, and the eyes keep their light */
+	{ 0x30f9a0c2, {
+		"................",
+		"................",
+		"................",
+		"................",
+		"......777777....",
+		"....778888877...",
+		"...78..2....78..",
+		".......2.2...8..",
+		".....222222..8..",
+		"....16116122.2..",
+		"....1611612222..",
+		"...2144111122...",
+		"....34511123....",
+		".....3333333....",
+		"................",
+		"................",
+	} },
+	/* Minomon: the head goes down, and the pacifier stays whole */
+	{ 0xe050e2a2, {
+		"................",
+		".....11.57.11...",
+		"....1217..1221..",
+		"...1211112341...",
+		"...1344441341...",
+		"..1322223331....",
+		".1c12221c1231...",
+		".1a18121a12341..",
+		".12b8891222341..",
+		".148989122341...",
+		"..119113444161..",
+		"..121151134151..",
+		"..11676711611...",
+		"...156716551....",
+		"....1656751.....",
+		".....11711......",
+	} },
 };
 
 /* second picture of an icon that has only one, as the ones of the disc move: the feet stay and the rest goes
@@ -182,12 +220,12 @@ static void crouch(const uint8_t *in, uint8_t *out)
 static void second_picture(const uint8_t *in, uint8_t *out)
 {
 	uint32_t sum = 0x811c9dc5;
-	int k, x, y;
+	int k, x, y, c;
 	for (k = 0; k < 16 * 8; k++) sum = (sum ^ in[k]) * 0x01000193;
 	for (k = 0; k < (int)(sizeof DRAWN / sizeof DRAWN[0]); k++) if (DRAWN[k].sum == sum) {
 		memset(out, 0, 16 * 8);
 		for (y = 0; y < 16; y++) for (x = 0; x < 16; x++)
-			if (DRAWN[k].rows[y][x] != '.') out[y * 8 + x / 2] |= (DRAWN[k].rows[y][x] - '0') << (x & 1) * 4;
+			if ((c = DRAWN[k].rows[y][x]) != '.') out[y * 8 + x / 2] |= (c <= '9' ? c - '0' : c - 'a' + 10) << (x & 1) * 4;
 		return;
 	}
 	crouch(in, out);

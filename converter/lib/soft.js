@@ -175,3 +175,19 @@ export function faces(c, eyes, mouths, EYES, MOUTHS) {
   c.tex = [...one(eyes, EYES), ...one(mouths, MOUTHS)].sort((a, b) => a.f - b.f);
   return c;
 }
+// The values of the key frames L, [frame, ...n values], in the frame f
+export const ease = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
+export function pose(L, f, n = 5) {
+  const i = L.findIndex((k) => k[0] >= f), at = (k) => Array.from({ length: n }, (_, j) => k[j + 1] || 0);
+  if (i <= 0) return at(i ? L.at(-1) : L[0]);
+  const [a, b] = [at(L[i - 1]), at(L[i])], t = ease((f - L[i - 1][0]) / (L[i][0] - L[i - 1][0]));
+  return a.map((x, j) => x + (b[j] - x) * t);
+}
+// Size of a body of one piece (bones 1 and 2, its base `floor` below the middle) from key frames [frame, wide, high]: always on the ground
+export function melt(c, floor, keys) {
+  for (let f = 1; f <= c.N; f++) {
+    const i = Math.max(1, keys.findIndex((k) => k[0] >= f)), [a, b] = [keys[i - 1], keys[i]], t = ease((f - a[0]) / (b[0] - a[0])), [w, h] = [1, 2].map((j) => (a[j] + (b[j] - a[j]) * t) * 4096);
+    c.r[f][1] = [0, 0, 0]; c.r[f][2] = [0, 0, 0]; c.l[f][1] = [0, Math.round(-floor * h / 4096), 0]; c.l[f][2] = [0, 0, 0];
+    c.s[f][1] = [4096, 4096, 4096]; c.s[f][2] = [w, h, w].map(Math.round);
+  }
+}
