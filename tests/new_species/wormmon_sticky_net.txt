@@ -1,0 +1,26 @@
+# Sticky Net, the finisher of Wormmon, in a battle: he blows the silk and throws the net (animation 50), its effect runs to the end and
+# the battle is won (it starts before the other techniques beat the enemy)
+set videos 0
+set widescreen 1
+set expanded 1
+38 800
+47 0
+117 4000
+122 0
+127 40
+133 0
+149 40
+156 0
+180 40
+186 0
+204 40
+985 0
+do 850 teleport 25 3
+do 1050 become 198
+do 1100 talk 0
+do 1110 mash 1
+do 1300 finishers 1
+do 1450 use_finisher
+within 1450 2700 animation=50
+within 2100 4500 digimon=198 game=0
+end 4510
