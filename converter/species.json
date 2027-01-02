@@ -275,7 +275,24 @@
       "MINOMON_skeleton.bin": "470d1034d39cc59a2840429b71e30890d1763bb1",
       "MINOMON_daily.VHB": "24e83d9bc6d6d15794dfc6b60671d986c048ce6d",
       "icon.tim": "3d35e3510040b9667775352869abccc37749a174",
-      "digimon.txt": "af29c56d736d0405308917913fa8287e57eb5b31"
+      "digimon.txt": "e1eede243de351eed94241d7131178152f1395d8"
+    }
+  },
+  {
+    "number": 198,
+    "name": "Wormmon",
+    "recipe": "wormmon",
+    "discs": [
+      "ra",
+      "dcb"
+    ],
+    "files": {
+      "WORMMON.MMD": "780fc53b627cf6cdbe03494486e98764cebd4bf3",
+      "WORMMON.TIM": "85132fb28c2eeeaa835f1feb9011111c1d89954d",
+      "WORMMON_skeleton.bin": "9c625cd5a4c321a58ff3777122bbedf7eb3dd2bd",
+      "icon.tim": "62239d8fee5c9ce0274f6c48b18ae21d17e505be",
+      "finisher.bin": "3215098c36e47fe04dcb35baff959c684ed1127e",
+      "digimon.txt": "6b8afd953eb4276d9450c49d6b310ab15e53869c"
     }
   }
 ]

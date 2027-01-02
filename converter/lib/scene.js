@@ -45,21 +45,21 @@ class Effect {                                                    // effect_obje
     Object.assign(this, { rand: run.rand, p: v("pos").map(s16), q: v("pos2").map(s16), rot0: v("rot").map(s16), drot: v("rot2").map(s16), arot: v("rotAccel").map(s16), s0: v("scale"), s1: v("scale2"), ds: v("scaleStep"), t: 0, count: 0, fade: 0, b: s16(g("brightness")) });
     for (const n of ["moveSpeed", "moveAccel", "period", "fadeMode", "speed", "mode", "wavePhase", "waveAmplitude", "waveFreq", "target"]) this[n] = s16(g(n));
     const on = this.target, source = s16(g("source"));
-    if (this.mode < 69 || this.mode > 72 || this.mode === 71 || on >= 0 && source !== -1 && (source || on || !run.head)) throw new Error(`script: movement ${this.mode}`);
+    if (![0, 57, 69, 70, 72].includes(this.mode) || on >= 0 && source !== -1 && (source || !run.head || on && run.head.length < 2)) throw new Error(`script: movement ${this.mode}`);
     // what it hangs from: nothing, another effect, or the body of the attacker
-    if (on >= 0) this.parent = source ? run.fx[on].e : { frame: () => run.head(run.f) };
+    if (on >= 0) this.parent = source ? run.fx[on].e : { frame: () => run.head(run.f, on) };
     const d = this.q.map((x, i) => x - this.p[i]), n = Math.hypot(...d);
-    this.dir = d.map((x) => n ? x / n : 0);
+    this.dir = d.map((x) => n ? x / n : 0); this.way = n;
     this.pos = [...this.p]; this.rot = [...this.rot0]; this.scale = [...this.s0];
   }
-  move() {                                                        // modes 69: still, 70: straight, 72: straight and swaying; then all of them fade away
+  move() {                                                        // modes 0 and 69: still, 57: straight to the second place and no further, 70: straight, 72: straight and swaying; then all of them fade away
     const { t, mode: m } = this;
     for (let i = 0; i < 3; i++) {
       const s = this.ds[i] * t + this.s0[i];
       if (this.scale[i] !== this.s1[i]) this.scale[i] = this.ds[i] >= 0 ? Math.min(s, this.s1[i]) : Math.max(s, this.s1[i]);
       this.rot[i] = this.rot0[i] + this.drot[i] * t + div(this.arot[i] * t * t, 64);
     }
-    const far = m === 69 ? 0 : this.moveSpeed * t + this.moveAccel * t * t;
+    const go = this.moveSpeed * t + this.moveAccel * t * t, far = m === 69 || !m ? 0 : m === 57 ? Math.min(go, this.way) : go;
     this.pos = this.p.map((p, i) => Math.floor(p + far * this.dir[i]));
     if (m === 72) this.pos[0] += Math.floor(this.waveAmplitude * 4 * sin((this.wavePhase + this.moveSpeed * t) * this.waveFreq));
     this.t++;
@@ -76,7 +76,7 @@ class Effect {                                                    // effect_obje
     else if (this.fadeMode === 4) { b += this.fade ? -this.speed : this.speed; if (b > 256) this.fade = 1; else if (b < 0) this.fade = 0; }
     else if (this.fadeMode === 2) b += this.speed;
     else if (this.fadeMode === 3) { if (!this.fade) { b += this.speed; if (b > 256) { b = 256; this.fade = 1; } } else if (this.fade === 1) { b -= this.speed; if (b < 0) { b = 0; this.fade = 2; } } }
-    else if (this.fadeMode) throw new Error(`script: fade ${this.fadeMode}`);
+    else if (this.fadeMode && this.fadeMode !== 5) throw new Error(`script: fade ${this.fadeMode}`);      // 5: as bright as it began, until its period ends
     return this.b = Math.max(0, Math.min(256, b));
   }
 }
@@ -311,23 +311,27 @@ function sound(pak, number) {
    in the disc is hit from behind.
    For things that are not fish: `stiff`: they do not swim, fly in a straight line, and what is stretched in the disc is stretched here;
    `leaping` and `trails`: slots of the script of the attacker with what flies, one for each of `leaps`, and with what each one draws
-   behind it; `skip`: slots of the script of the target left out (there they arrive a second time); `head(frame)`: place and axes of the body
-   of the attacker, for what hangs from it; `late`: nothing of the attacker's script is seen before the first thing flies; `lower`: how much
-   lower than in the disc it is then */
-export async function scene(dcb, { model, cast, hit, from, join, last, strike, leaps, splash, burst, stiff, leaping, trails, skip, late, lower = 0, head }) {
+   behind it; `skip`: slots of the script of the target left out (there they arrive a second time); `without`: the same for the script of the
+   attacker; `head(frame, bone)`: place and axes of the body of the attacker, for what hangs from it (without `bone`, only of its first one); `late`: nothing of the attacker's script is seen before the first thing flies; `lower`: how much
+   lower than in the disc it is then; `drop`: the same for the sprites of the script of the target; `both`: the models
+   are seen from behind too; `front`: how far ahead of its own middle what flies is drawn: with it, it stops in front of the target and
+   does not go past it; `stay`: frames that it stays there before it goes away */
+export async function scene(dcb, { model, cast, hit, from, join, last, strike, leaps, splash, burst, stiff, leaping, trails, skip, without, late, lower = 0, drop = 0, both, front = 0, stay = 0, head }) {
   const drive = (n) => drv(dcb.disc, dcb.disc.find(new RegExp(`(^|/)${n}\\.DRV$`))), pak = async (d, n) => chunks(await [...d].find(([k]) => k === n)[1].get());
   const E = await drive("E"), body = await pak(await drive("F"), `${String(model).padStart(3, "0")}.PAK`), bank = await pak(await drive("A"), "SE0.PAK");
   const out = new Out();
   let seed = 1;
   const rand = (n) => { seed = Math.imul(seed, 1103515245) + 12345 | 0; n = Math.abs(n); return n ? (seed >>> 16 & 32767) % n : 0; };
   const script = async (n, frames, models, more) => new Run(out, body.find((c) => c.t === SCRIPT && c.s === n).b, await pak(E, `${n}.PAK`), rand, frames, models, more);
-  const one = await script(cast, join + 40, true, { head }), two = await script(hit, last, !!stiff, { skip }), frames = Array.from({ length: join + last }, () => []);
+  const one = await script(cast, join + 40, true, { head, skip: without }), two = await script(hit, last, !!stiff, { skip }), frames = Array.from({ length: join + last }, () => []);
   // the pool fades while the target is hit: in the original the picture simply changes
   const GONE = 5, TAIL = -100, still = leaps.map(([f], i) => one.frames[f - 1].find((x) => x.kind === 4 && (leaping ? x.slot === leaping[i] : x.what === i)));
+  if (front) for (const i of new Set(still.map((x) => x.what))) out.pieces[i].forEach((t) => { t.p = t.p.map(([x, y, z]) => [x, y, z + front]); });
+  if (both) out.pieces = out.pieces.map((p) => [...p, ...p.map((t) => ({ ...t, p: [...t.p].reverse(), uv: [...t.uv].reverse(), c: [...t.c].reverse() }))]);
   leaps.forEach(([a, b, x, y], i) => {
-    for (let f = a; f < b + GONE; f++) {                           // it grows a little on the way and goes into the target
-      const u = Math.min(1, (f - a + 1) / (b - a)), m = still[i].m, size = Math.hypot(m[0], m[3], m[6]) * (1 + 0.3 * u) * (f < b ? 1 : 1 - (f - b) / GONE);
-      const v = [still[i].pos[0], still[i].pos[1] + lower, still[i].pos[2], size * 4096, x, y, u * 4096, ...[2, 5, 8].map((k) => -m[k] / Math.hypot(m[2], m[5], m[8]) * 4096)];
+    for (let f = a; f < b + stay + GONE; f++) {                           // it grows a little on the way and goes into the target
+      const u = Math.min(1, (f - a + 1) / (b - a)), m = still[i].m, size = Math.hypot(m[0], m[3], m[6]) * (1 + 0.3 * u) * (f < b + stay ? 1 : 1 - (f - b - stay) / GONE);
+      const v = [still[i].pos[0], still[i].pos[1] + lower, still[i].pos[2] - front * Math.hypot(m[0], m[3], m[6]), size * 4096, x, y, u * 4096, ...[2, 5, 8].map((k) => -m[k] / Math.hypot(m[2], m[5], m[8]) * 4096)];
       frames[f].push({ kind: 3, side: 0, what: still[i].what, v });
       const tail = trails && one.frames[f].find((e) => e.kind === 4 && e.slot === trails[i]);
       if (tail) { const long = (e, k) => Math.hypot(e.m[k], e.m[k + 3], e.m[k + 6]); frames[f].push({ kind: 3, side: 0, what: tail.what, b: tail.b, v: [...v, long(tail, 2) / long(tail, 0) * 4096, TAIL] }); }
@@ -340,7 +344,7 @@ export async function scene(dcb, { model, cast, hit, from, join, last, strike, l
     if (x.kind === 0) x = { ...x, pos: [x.pos[0], x.pos[1], x.pos[2] - splash] };
     const k = f < join ? 1 : 1 - (f - join) / 40; frames[f].push({ ...x, side: 0, b: Math.round((x.b ?? 256) * k) });
   }));
-  two.frames.forEach((l, f) => l.forEach((x) => frames[join + f].push({ ...x, ...(x.kind === 0 && { pos: [x.pos[0], x.pos[1], x.pos[2] - burst] }), side: 1 })));
+  two.frames.forEach((l, f) => l.forEach((x) => frames[join + f].push({ ...x, ...(x.kind === 0 && { pos: [x.pos[0], x.pos[1] + drop, x.pos[2] - burst] }), side: 1 })));
   const heard = [...one.sounds, ...two.sounds.map(([f, v, n]) => [f + join, v, n])].filter(([f, v], i, all) => !all.some((o, j) => j > i && o[0] === f && o[1] === v)), numbers = [...new Set(heard.map((s) => s[2]))].sort((a, b) => a - b);
   const w = [], u8 = (...v) => v.forEach((x) => w.push(x & 255)), i16 = (...v) => v.forEach((x) => { x = Math.max(-32768, Math.min(65535, Math.round(x))); u8(x, x >> 8); }), i32 = (x) => i16(x & 65535, x >>> 16), even = () => { while (w.length & 3) w.push(0); };
   const S = numbers.map((n) => sound(bank, n));
