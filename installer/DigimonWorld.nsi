@@ -5,7 +5,7 @@
 !include "FileFunc.nsh"
 
 !define NAME "Digimon World (native port)"
-!define VERSION "0.9.72 experimental"
+!define VERSION "0.9.73 experimental"
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\DigimonWorldNativePort"
 
 Name "${NAME}"
